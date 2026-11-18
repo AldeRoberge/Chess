@@ -129,7 +129,7 @@
         "params": {
           "provider": "openai",
           "aiKey": "",
-          "aiModel": "gpt-4.1-nano",
+          "aiModel": "gpt-4.1-mini",
           "voices": "2",
           "nameA": "Jean",
           "nameB": "Margot"

@@ -2,6 +2,8 @@ import { bus, pushLog } from "../core/bus";
 import type { ExperienceEvent } from "../core/events";
 import type { NodeSpec, Plugin } from "../core/types";
 import { Director, type DirectorOut, type PointerSample, type Seat } from "../experience/director";
+import { createEngine, type Engine } from "../chess/engine";
+import { LIVE_ID, LiveGame } from "../sim/liveGame";
 import { ScenarioRunner, SCENARIOS, scenarioById } from "../sim/scenarios";
 import { virtualTable } from "../sim/virtualTable";
 
@@ -45,30 +47,41 @@ const simPerson: NodeSpec = {
   },
 };
 
-interface ScenState { runner: ScenarioRunner | null; id: string }
-/** Plays a scripted game on the virtual table: the "fake players" for end-to-end tuning. */
+interface ScenState { runner: ScenarioRunner | LiveGame | null; id: string; engine: Engine | null; loading: boolean }
+/** Plays a scripted game on the virtual table (or a live Stockfish game, see LIVE_ID): the "fake players" for end-to-end tuning. */
 const scenario: NodeSpec<ScenState> = {
   type: "sim.scenario", title: "Scenario Player", category: "Tracking",
   inputs: [], outputs: [{ id: "events", type: "event" }, { id: "actions", type: "action" }],
   params: [
-    { id: "scenario", kind: "select", label: "Game", options: SCENARIOS.map((s) => s.id), value: SCENARIOS[0].id },
+    { id: "scenario", kind: "select", label: "Game", options: [...SCENARIOS.map((s) => s.id), LIVE_ID], labels: [...SCENARIOS.map((s) => s.name), "Live: Stockfish"], value: SCENARIOS[0].id },
+    { id: "eloW", kind: "number", label: "White Elo (live game)", min: 400, max: 3000, step: 50, value: 400 },
+    { id: "eloB", kind: "number", label: "Black Elo (live game)", min: 400, max: 3000, step: 50, value: 400 },
     { id: "play", kind: "bool", label: "Play", value: false },
     { id: "pauseMs", kind: "number", label: "Pause between moves (ms)", min: 500, max: 8000, step: 100, value: 2500 },
   ],
-  init: () => ({ runner: null, id: "" }),
+  init: () => ({ runner: null, id: "", engine: null, loading: false }),
   process(_i, { params, state, now, setFidelity }) {
     const events: ExperienceEvent[] = [];
     if (!params.play) { state.runner = null; setFidelity(null); return { events, actions: [] }; }
+    const live = params.scenario === LIVE_ID;
+    if (live && !state.engine) { // the engine loads once and is kept for later games
+      if (!state.loading) { state.loading = true; void createEngine().then((e) => { state.engine = e; state.loading = false; }); }
+      setFidelity(null);
+      return { events, actions: [] };
+    }
     if (!state.runner || state.id !== params.scenario) {
       state.id = String(params.scenario);
-      state.runner = new ScenarioRunner(virtualTable, scenarioById(state.id)!, Number(params.pauseMs));
+      state.runner = live
+        ? new LiveGame(virtualTable, state.engine!, { w: Number(params.eloW), b: Number(params.eloB) }, Number(params.pauseMs))
+        : new ScenarioRunner(virtualTable, scenarioById(state.id)!, Number(params.pauseMs));
       virtualTable.reset();
       events.push({ type: "scenario-start", t: now, data: { id: state.id } });
     }
     state.runner.pauseMs = Number(params.pauseMs);
+    if (state.runner instanceof LiveGame) state.runner.elo = { w: Number(params.eloW), b: Number(params.eloB) };
     state.runner.setHeld(bus.scenarioPaused, now);
     const actions = state.runner.step(now); // handed to the AI players, who carry them out on the table
-    setFidelity(state.runner.index / state.runner.scenario.moves.length);
+    setFidelity(state.runner instanceof ScenarioRunner ? state.runner.index / state.runner.scenario.moves.length : null);
     if (state.runner.done && !virtualTable.busy) { params.play = false; events.push({ type: "scenario-end", t: now, data: { id: state.id } }); }
     return { events, actions };
   },

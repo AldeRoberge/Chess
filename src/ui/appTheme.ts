@@ -38,6 +38,15 @@ export function setAppMode(m: ModePref) { mode = pickMode(m); write(MODE_KEY, mo
 export const nextMode = (m: ModePref): ModePref => MODES[(MODES.indexOf(m) + 1) % MODES.length];
 export function onAppTheme(f: () => void) { subs.add(f); return () => subs.delete(f); }
 
+/**
+ * Name of a browser extension that restyles pages (Dark Reader and its forks), or null.
+ * Dark Reader marks the page with a `darkreader` meta/style tag and `data-darkreader-*` attributes on <html>.
+ */
+export function detectRestyler(doc: Document = document): string | null {
+  const dr = doc.querySelector('meta[name="darkreader"], style.darkreader') || Array.from(doc.documentElement.attributes).some((a) => a.name.startsWith("data-darkreader"));
+  return dr ? "Dark Reader" : null;
+}
+
 /** Re-resolve when the OS scheme flips while the mode is "system". */
 export function watchSystemScheme() {
   if (typeof matchMedia !== "function") return;

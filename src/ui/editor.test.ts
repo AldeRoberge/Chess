@@ -36,7 +36,7 @@ beforeEach(() => {
 afterEach(() => { vi.restoreAllMocks(); });
 
 describe("NodeEditor rendering", () => {
-  it("exposes a colour for every port type", () => { expect(Object.keys(PORT_COLOR).sort()).toEqual(["any", "board", "clock", "event", "frame", "game", "obs", "pointer", "pose", "scene", "seat", "text"]); });
+  it("exposes a colour for every port type", () => { expect(Object.keys(PORT_COLOR).sort()).toEqual(["action", "any", "board", "clock", "event", "frame", "game", "obs", "player", "pointer", "pose", "scene", "seat", "text", "world"]); });
   it("draws one card per node with category colour, title, pins (typed, labelled), preview canvas and parameter widgets", () => {
     const { ed, a, b } = setup();
     expect(ed.root.querySelectorAll(".ne-node")).toHaveLength(3);
@@ -188,7 +188,7 @@ describe("wiring", () => {
     ptr(dot(ed, a.id, "o", "out"), "pointerdown"); drop(null); ptr(ed.root, "pointerup"); ed.frame(1); expect(ed.root.querySelector("path.drag")).toBeNull();
   });
   it("a cancelled pointer, lost capture or window blur ends a drag, and a right-click never starts one", () => {
-    const { ed, a } = setup(); const v = () => ed.view.x;
+    const { ed, a } = setup(); const v = () => (ed as any).view.x;
     for (const end of [(): unknown => ptr(ed.root, "pointercancel"), (): unknown => ptr(ed.root, "lostpointercapture"), (): unknown => window.dispatchEvent(new Event("blur"))]) {
       ptr(ed.root, "pointerdown", 0, 0); ptr(ed.root, "pointermove", 20, 0); const moved = v(); end(); ptr(ed.root, "pointermove", 90, 0);
       expect(v()).toBe(moved); // the pan stopped following the mouse

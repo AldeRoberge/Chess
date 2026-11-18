@@ -2,15 +2,17 @@ import { SceneRenderer } from "../scene/renderer";
 import { applySensor, renderLuminance } from "../sim/render3d";
 import { FRAME_H, FRAME_W, RIGS } from "../sim/rigs";
 import { virtualTable } from "../sim/virtualTable";
-import type { SetupConfig } from "../setup/config";
+import type { CameraSetup, SetupConfig } from "../setup/config";
 import type { CameraDevice } from "../setup/devices";
-import { evaluateEnv, runCheckAction, type Env } from "../setup/system";
+import { evaluateEnv, runCheckAction, type Check, type Env } from "../setup/system";
 import { fmtCorners, parseCorners } from "../plugins/shared";
 import { CornerPicker } from "./cornerPicker";
 import { activate, adjust, isFocusable, valueText, type Item } from "./menu";
 import { GamepadPoller, keyToAction, type NavAction } from "./nav";
+import type { VoiceSettings } from "../narrator/voice";
 import type { Sfx } from "./sfx";
 import { icon } from "./icons";
+import { drawSpinner, spinnerHTML, withSpinner } from "./spinner";
 import { STEPS, sceneStateFor, type StepCtx, type WizardState } from "./wizardSteps";
 
 export interface WizardDeps {
@@ -64,19 +66,23 @@ export class SetupWizard {
   private scr = new SceneRenderer();
   private lastFrame = 0;
   private onKey = (e: KeyboardEvent) => this.key(e);
+  /** One live thumbnail per camera on the cameras step, keyed by camera id. */
+  private camPreviews = new Map<string, CamPreview>();
+  private openCams = new Set<string>();
 
   constructor(public cfg: SetupConfig, private deps: WizardDeps, startStep = 0) {
     this.step = Math.max(0, Math.min(STEPS.length - 1, Math.floor(startStep) || 0));
-    this.state = { checks: null, detected: [], scanning: false, boardCam: 0, scenePreview: sceneStateFor(cfg) };
+    this.state = { checks: null, detected: [], scanning: false, boardCam: 0, scenePreview: sceneStateFor(cfg), groups: {}, tests: {} };
     this.canvas.width = FRAME_W; this.canvas.height = FRAME_H;
-    const head = el("header"); head.append(el("div", "halo-logo", "CE"), this.progress);
+    const brand = el("div", "halo-brand"); brand.innerHTML = `<span class="halo-brand-ic">${icon("knight", 22)}</span>`; brand.append(el("span", "halo-logo", "CE"));
+    const head = el("header"); head.append(brand, this.progress);
     if (deps.canCancel?.() !== false) { // first run can't be skipped, so there is nothing to close back to
       const x = el("button", "halo-close", "✕"); x.type = "button"; x.title = "Close setup (Esc)"; x.setAttribute("aria-label", "Close setup");
       x.onclick = () => this.cancel(); head.append(x);
     }
     const foot = el("footer", "halo-keys"); foot.innerHTML = "<span><b>↑↓</b> Select</span><span><b>←→</b> Adjust</span><span><b>Enter / A</b> Confirm</span><span><b>Esc / B</b> Back</span>";
     this.pane.append(this.title, this.blurb, this.extra, this.list, this.hint, this.nav); // previews first: they are what you drag
-    const body = el("div", "halo-body"); body.append(this.stepsEl, this.pane);
+    const body = el("div", "halo-body"); body.append(this.stepsEl, this.splitter(), this.pane);
     this.root.append(el("div", "halo-bg"), head, body, foot);
     this.canvas.addEventListener("pointerdown", (e) => this.pointer("down", e));
     this.canvas.addEventListener("pointermove", (e) => this.pointer("move", e));
@@ -86,6 +92,19 @@ export class SetupWizard {
   }
 
   mount(parent: HTMLElement) { parent.append(this.root); window.addEventListener("keydown", this.onKey); }
+
+  /** Vertical bar between the step list and the pane; dragging it sets the list's width (--steps-w). */
+  private splitter() {
+    const s = el("div", "halo-split"); s.setAttribute("role", "separator"); s.setAttribute("aria-orientation", "vertical"); s.setAttribute("aria-label", "Resize step list"); s.title = "Drag to resize";
+    s.addEventListener("pointerdown", (e) => {
+      const body = s.parentElement!, r = body.getBoundingClientRect(), pl = parseFloat(getComputedStyle(body).paddingLeft) || 0;
+      s.setPointerCapture(e.pointerId); e.preventDefault();
+      const move = (ev: PointerEvent) => { const w = Math.round(Math.min(480, Math.max(180, ev.clientX - r.left - pl))); body.style.setProperty("--steps-w", `${w}px`); };
+      const up = () => { s.removeEventListener("pointermove", move); s.removeEventListener("pointerup", up); s.removeEventListener("pointercancel", up); };
+      s.addEventListener("pointermove", move); s.addEventListener("pointerup", up); s.addEventListener("pointercancel", up);
+    });
+    return s;
+  }
   get stepId() { return STEPS[this.step].id; }
   /** Jump to a step by id (from the URL); ignored when unknown. Does not notify `onStep`. */
   setStep(id: string) {
@@ -93,7 +112,7 @@ export class SetupWizard {
     if (i < 0 || i === this.step) return;
     this.step = i; this.focus = 0; this.zone = "steps"; this.enterStep(); this.render();
   }
-  destroy() { window.removeEventListener("keydown", this.onKey); this.stopStream(); this.root.remove(); }
+  destroy() { window.removeEventListener("keydown", this.onKey); this.stopStream(); this.stopCamPreviews(); this.root.remove(); }
 
   // ---- context handed to the step definitions
   private ctx(): StepCtx {
@@ -103,6 +122,12 @@ export class SetupWizard {
       scan: () => void this.scan(),
       runChecks: () => void this.runChecks(),
       speak: (t, v) => this.deps.speak(t, v, this.cfg.narrator.volume),
+      open: (url) => { window.open(url, "_blank", "noopener,noreferrer"); },
+      test: (id, job) => {
+        this.state.tests[id] = { tone: "warn", text: "Testing…" }; this.renderList();
+        void job().then((r) => { this.state.tests[id] = r; }).catch(() => { this.state.tests[id] = { tone: "fail", text: "The test failed unexpectedly." }; }).finally(() => { if (!this.root.isConnected) return; this.renderList(); });
+      },
+      voiceSettings: (): VoiceSettings => ({ provider: "elevenlabs", lang: "fr", volume: this.cfg.narrator.volume, browserA: "", browserB: "", apiKey: this.cfg.voice.apiKey, voiceIdA: this.cfg.voice.voiceIdA, voiceIdB: this.cfg.voice.voiceIdB, model: "" }),
       thunder: () => this.deps.thunder(),
       finish: () => { this.deps.sfx.play("launch"); this.deps.onFinish({ ...this.cfg, completed: true }); },
       go: (n) => { this.step = n; this.focus = 0; this.zone = "pane"; this.enterStep(); this.render(); },
@@ -110,7 +135,19 @@ export class SetupWizard {
     };
   }
 
-  private items(): Item[] { return STEPS[this.step].items(this.ctx()); }
+  /** Nesting depth of each listed item (0 = top level). Open groups are flattened into the list, so focus and keys walk them like any row. */
+  private depth = new WeakMap<Item, number>();
+  private items(): Item[] {
+    const out: Item[] = [];
+    const walk = (list: Item[], d: number) => {
+      for (const it of list) {
+        out.push(it); this.depth.set(it, d);
+        if (it.kind === "group" && it.get()) walk(it.children, d + 1);
+      }
+    };
+    walk(STEPS[this.step].items(this.ctx()), 0);
+    return out;
+  }
   private focusables() { return this.items().map((it, i) => ({ it, i })).filter((x) => isFocusable(x.it)); }
 
   private async scan() {
@@ -122,7 +159,9 @@ export class SetupWizard {
 
   // ---- input
   private key(e: KeyboardEvent) {
-    if ((e.target as HTMLElement | null)?.tagName === "INPUT") { if (e.key === "Escape" || e.key === "Enter") (e.target as HTMLElement).blur(); return; }
+    const tag = (e.target as HTMLElement | null)?.tagName;
+    if (tag === "INPUT") { if (e.key === "Escape" || e.key === "Enter") (e.target as HTMLElement).blur(); return; }
+    if (tag === "SELECT") { if (e.key === "Escape") (e.target as HTMLElement).blur(); return; }
     if (e.key === "Delete" && this.zone === "pane") { const it = this.focusables()[this.focus]?.it; if (it?.kind === "toggle" && it.remove) { e.preventDefault(); this.removeItem(it.remove.run); return; } }
     const a = keyToAction(e.key);
     if (a) { e.preventDefault(); this.handle(a); }
@@ -177,6 +216,8 @@ export class SetupWizard {
     this.state.scenePreview = sceneStateFor(this.cfg);
     this.extra.replaceChildren();
     const id = STEPS[this.step].id;
+    if (id !== "cameras") this.stopCamPreviews(); // webcams are only held open while the table is on screen
+    else if (!keepStream) this.stopCamPreviews();
     if (id === "briefing" && !this.state.checks) void this.runChecks();
     if (id === "board" && this.cfg.cameras.length) {
       this.state.boardCam = Math.min(this.state.boardCam, this.cfg.cameras.length - 1);
@@ -221,6 +262,7 @@ export class SetupWizard {
     const id = STEPS[this.step].id, ctx = this.canvas.getContext("2d")!;
     if (id === "scenes") this.scr.draw(ctx, this.canvas.width, this.canvas.height, this.state.scenePreview, now, dt);
     else if (id === "board" && this.cfg.cameras.length) this.drawBoardPreview(ctx);
+    else if (id === "cameras") this.drawCamPreviews(now);
   }
 
   private drawBoardPreview(ctx: CanvasRenderingContext2D) {
@@ -256,61 +298,222 @@ export class SetupWizard {
     this.renderNav();
     this.renderList();
     if (this.stepId === "briefing") this.renderSystem();
+    if (this.stepId === "cameras") this.renderCameras();
     if (this.reported !== this.stepId) { this.reported = this.stepId; this.deps.onStep?.(this.reported); }
     this.deps.onProgress?.(this.cfg, this.step);
   }
 
-  private open = new Set<string>();
-  /** The system check as a table: one row per subsystem, each expanding to the facts behind it. */
-  private renderSystem() {
-    const checks = this.state.checks;
-    if (!checks) { this.extra.replaceChildren(); return; }
-    const t = el("table", "halo-sys");
+  // ---- cameras as a table: live preview, name, status, access, online switch, remove, details
+  private previewFor(cam: CameraSetup): CamPreview {
+    const key = cam.kind === "webcam" ? cam.deviceId : `rig:${cam.rig}`;
+    let p = this.camPreviews.get(cam.id);
+    if (p && p.key !== key) { this.dropPreview(cam.id); p = undefined; } // the device or rig behind this id changed
+    if (!p) {
+      const canvas = el("canvas", "halo-cam-thumb"); canvas.width = FRAME_W; canvas.height = FRAME_H;
+      p = { key, canvas, stream: null, video: null, pending: false, error: "", drawn: 0, lumKey: "", lum: null };
+      this.camPreviews.set(cam.id, p);
+    }
+    return p;
+  }
+
+  private openPreview(cam: CameraSetup, p: CamPreview) {
+    p.pending = true;
+    this.deps.openCamera(cam.deviceId).then((s) => {
+      p.pending = false;
+      if (this.camPreviews.get(cam.id) !== p) { s.getTracks().forEach((t) => t.stop()); return; } // camera was removed meanwhile
+      p.stream = s; p.video = document.createElement("video"); p.video.muted = true; p.video.srcObject = s; void p.video.play();
+      if (this.stepId === "cameras") this.render();
+    }).catch(() => {
+      p.pending = false; p.error = "No access";
+      if (this.camPreviews.get(cam.id) === p && this.stepId === "cameras") this.render();
+    });
+  }
+
+  private stopPreview(p: CamPreview) { p.stream?.getTracks().forEach((t) => t.stop()); p.stream = null; p.video = null; }
+  private dropPreview(id: string) { const p = this.camPreviews.get(id); if (p) this.stopPreview(p); this.camPreviews.delete(id); this.openCams.delete(id); }
+  private stopCamPreviews() { for (const id of [...this.camPreviews.keys()]) this.dropPreview(id); }
+
+  private camStatus(cam: CameraSetup, p: CamPreview): { text: string; tone: "ok" | "warn" | "fail"; action?: string; busy?: boolean } {
+    if (!cam.online) return { text: "Offline: ignored by the tracker", tone: "warn" };
+    if (cam.kind === "virtual") return { text: "Simulated 3D camera · live", tone: "ok" };
+    if (p.stream) return { text: "Live", tone: "ok" };
+    if (p.error) return { text: "No access: blocked or no signal", tone: "fail", action: "Retry" };
+    return { text: "Connecting…", tone: "warn", busy: true };
+  }
+
+  private camFacts(cam: CameraSetup, p: CamPreview): [string, string][] {
+    const access = cam.kind === "virtual" ? "Not needed" : p.stream ? "Granted" : p.error ? "Blocked or no signal: allow the camera in the address bar, then Retry" : p.pending ? "Asking…" : "Not granted yet";
+    return [
+      ["Type", cam.kind === "virtual" ? "Virtual 3D camera (simulated room)" : "Physical webcam"],
+      cam.kind === "virtual" ? ["Viewpoint", `Rig ${cam.rig}`] : ["Device", cam.label || cam.deviceId],
+      ["Access", access],
+      ["Channel", cam.channel === "luma" ? "Gray (luma)" : cam.channel],
+      ["Trust", cam.trust.toFixed(1)],
+      ["Field of view", `${cam.fov}°`],
+      ["Board corners", parseCorners(cam.corners) ? "Marked" : "Not marked: set them on the Board step"],
+      ["Secure context", window.isSecureContext ? "Yes" : "No (camera needs https or localhost)"],
+    ];
+  }
+
+  private renderCameras() {
+    const cams = this.cfg.cameras;
+    for (const id of [...this.camPreviews.keys()]) if (!cams.some((c) => c.id === id)) this.dropPreview(id);
+    if (!cams.length) { this.extra.replaceChildren(); return; } // the list below offers scan and add
+    const online = cams.filter((c) => c.online).length;
+    const bar = el("div", `sys-bar${online < cams.length ? " bad" : ""}`);
+    bar.innerHTML = `<span class="sys-dot">${icon(online ? "check" : "warn", 14)}</span>`;
+    bar.append(el("span", "sys-sum", `${online} of ${cams.length} online`));
+    const t = el("table", "halo-sys halo-cams");
     const head = el("thead"), hr = el("tr");
-    for (const h of ["", "Component", "Status", ""]) hr.append(el("th", "", h));
+    for (const h of ["", "Camera", "Preview", "Status", ""]) hr.append(el("th", "", h));
     head.append(hr); t.append(head);
     const body = el("tbody");
-    for (const k of checks) {
-      const rows = k.rows ?? [], isOpen = this.open.has(k.id) && rows.length > 0;
-      const tr = el("tr", `sys-row ${k.status}${rows.length ? " has" : ""}${isOpen ? " open" : ""}`);
-      const bd = el("td", "sys-badge"); bd.innerHTML = `<span class="sys-dot">${icon(k.status === "ok" ? "check" : k.status === "warn" ? "warn" : "x", 14)}</span>`;
-      const nm = el("td", "sys-name"); nm.innerHTML = `<span class="sys-ico">${icon(SYS_ICON[k.id] ?? "setup", 16)}</span>`; nm.append(k.label);
-      tr.append(bd, nm, el("td", "sys-val", k.summary ?? k.detail));
+    for (const cam of cams) {
+      const p = this.previewFor(cam);
+      if (cam.kind === "webcam" && cam.online && !p.stream && !p.pending && !p.error) this.openPreview(cam, p);
+      if (!cam.online && cam.kind === "webcam") this.stopPreview(p);
+      const st = this.camStatus(cam, p), isOpen = this.openCams.has(cam.id);
+      const tr = el("tr", `sys-row ${st.tone} has${isOpen ? " open" : ""}`);
+      const bd = el("td", "sys-badge"); bd.innerHTML = `<span class="sys-dot">${icon(st.tone === "ok" ? "check" : st.tone === "warn" ? "warn" : "x", 14)}</span>`;
+      const nm = el("td", "sys-name"); nm.innerHTML = `<span class="sys-ico">${icon(cam.kind === "virtual" ? "world" : "camera", 16)}</span>`; nm.append(`${cam.id} · ${cam.label}`);
+      const pv = el("td", "halo-cam-cell"); pv.append(p.canvas);
+      const sv = el("td", "sys-val", st.busy ? "" : st.text);
+      if (st.busy) sv.append(withSpinner(st.text, "knight", 18));
       const tog = el("td", "sys-tog"), wrap = el("div", "sys-acts");
-      for (const a of k.actions ?? []) {
-        const ab = el("button", `sys-act${k.status === "ok" ? "" : " hot"}`); ab.type = "button"; ab.innerHTML = `${icon(a.icon, 14)}<span>${a.label}</span>`; ab.dataset.tip = a.label; ab.dataset.tipBody = ACTION_INFO[a.id] ?? "Run this fix, then the checks run again."; 
-        ab.onclick = async (e) => {
-          e.stopPropagation(); ab.disabled = true; ab.classList.add("busy");
-          try { await runCheckAction(a.id); } catch { /* denied or dismissed: the re-check shows the state */ }
-          if (a.id.endsWith(".grant")) await this.runChecks(); else { ab.disabled = false; ab.classList.remove("busy"); }
-        };
+
+      // The label names the action the click performs, not the current state (the status column shows the state).
+      const on = el("button", `sys-act${cam.online ? "" : " hot"}`); on.type = "button";
+      const act = cam.online ? "Disable" : "Enable";
+      on.setAttribute("aria-label", `${act} camera ${cam.id}`);
+      on.innerHTML = `<span>${act}</span>`; on.dataset.tip = `${act} camera`; on.dataset.tipBody = cam.online ? "An offline camera is ignored by the tracker until you enable it again." : "Brings this camera back into the tracker.";
+      on.onclick = (e) => { e.stopPropagation(); cam.online = !cam.online; this.deps.sfx.play("tick"); this.render(); };
+      wrap.append(on);
+      if (st.action) {
+        const ab = el("button", "sys-act hot"); ab.type = "button"; ab.innerHTML = `${icon("refresh", 14)}<span>${st.action}</span>`;
+        ab.dataset.tip = st.action; ab.dataset.tipBody = "Asks the browser for this camera again. If it was blocked, unblock it from the address bar first.";
+        ab.onclick = (e) => { e.stopPropagation(); p.error = ""; this.deps.sfx.play("tick"); this.render(); };
         wrap.append(ab);
       }
-      if (rows.length) {
-        const b = el("button", "sys-btn"); b.type = "button"; b.setAttribute("aria-expanded", String(isOpen)); b.dataset.tip = isOpen ? "Hide details" : "Show details"; b.dataset.tipBody = `The facts behind the ${k.label} check.`; b.setAttribute("aria-label", `${isOpen ? "Hide" : "Show"} details for ${k.label}`); b.innerHTML = icon("chevron", 16);
-        const flip = () => { if (this.open.has(k.id)) this.open.delete(k.id); else this.open.add(k.id); this.deps.sfx.play("tick"); this.renderSystem(); };
-        b.onclick = flip; tr.onclick = (e) => { if (!(e.target as HTMLElement).closest(".sys-act")) flip(); };
-        wrap.append(b);
-      }
-      tog.append(wrap); tr.append(tog); body.append(tr);
+      const rm = el("button", "sys-btn"); rm.type = "button"; rm.setAttribute("aria-label", `Remove camera ${cam.id}`);
+      rm.dataset.tip = "Remove camera"; rm.dataset.tipBody = "Takes this camera out of the setup."; rm.dataset.tipTag = "destructive"; rm.dataset.tipColor = "#ff7070"; rm.innerHTML = icon("trash", 16);
+      rm.onclick = (e) => {
+        e.stopPropagation(); const i = this.cfg.cameras.indexOf(cam);
+        this.dropPreview(cam.id); if (i >= 0) this.cfg.cameras.splice(i, 1);
+        this.state.boardCam = 0; this.deps.sfx.play("back"); this.render();
+      };
+      const chev = el("button", "sys-btn"); chev.type = "button"; chev.setAttribute("aria-expanded", String(isOpen));
+      chev.setAttribute("aria-label", `${isOpen ? "Hide" : "Show"} details for ${cam.id}`); chev.dataset.tip = isOpen ? "Hide details" : "Show details"; chev.dataset.tipBody = `The facts behind ${cam.label}.`; chev.innerHTML = icon("chevron", 16);
+      const flip = () => { if (this.openCams.has(cam.id)) this.openCams.delete(cam.id); else this.openCams.add(cam.id); this.deps.sfx.play("tick"); this.render(); };
+      chev.onclick = (e) => { e.stopPropagation(); flip(); };
+      tr.onclick = (e) => { if (!(e.target as HTMLElement).closest("button")) flip(); };
+      wrap.append(rm, chev); tog.append(wrap);
+      tr.append(bd, nm, pv, sv, tog); body.append(tr);
       if (isOpen) {
-        const dr = el("tr", `sys-detail ${k.status}`), td = el("td"); td.colSpan = 4;
-        if (k.status !== "ok") td.append(el("p", "sys-note", k.detail));
+        const dr = el("tr", `sys-detail ${st.tone}`), td = el("td"); td.colSpan = 5;
         const dl = el("dl");
-        for (const r of rows) dl.append(el("dt", "", r.label), el("dd", "", r.value));
+        for (const [k, v] of this.camFacts(cam, p)) dl.append(el("dt", "", k), el("dd", "", v));
         td.append(dl); dr.append(td); body.append(dr);
       }
     }
     t.append(body);
-    t.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") e.stopPropagation(); });
-    const bad = checks.filter((k) => k.status !== "ok").length;
-    const bar = el("div", `sys-bar${bad ? " bad" : ""}`);
-    bar.innerHTML = `<span class="sys-dot">${icon(bad ? "warn" : "check", 14)}</span>`;
-    bar.append(el("span", "sys-sum", bad ? `${bad} of ${checks.length} need attention` : `All ${checks.length} checks passed`));
-    const re = el("button", "sys-act"); re.type = "button"; re.dataset.tip = "Re-run checks"; re.dataset.tipBody = "Test cameras, graphics, sound and the engine again, for example after plugging something in."; re.innerHTML = `${icon("refresh", 14)}<span>Re-run checks</span>`;
-    re.onclick = () => { re.disabled = true; re.classList.add("busy"); void this.runChecks(); };
-    bar.append(re);
     this.extra.replaceChildren(bar, t);
+  }
+
+  /** Thumbnails: virtual cameras re-render the 3D room; webcams show their stream; both are throttled to ~8 fps. */
+  private drawCamPreviews(now: number) {
+    for (const cam of this.cfg.cameras) {
+      const p = this.camPreviews.get(cam.id);
+      if (!p || now - p.drawn < 120) continue;
+      p.drawn = now;
+      const ctx = p.canvas.getContext("2d")!, W = FRAME_W, H = FRAME_H;
+      if (!cam.online) { ctx.fillStyle = "#0a0d12"; ctx.fillRect(0, 0, W, H); ctx.fillStyle = "#5c6675"; ctx.font = "28px sans-serif"; ctx.textAlign = "center"; ctx.fillText("OFFLINE", W / 2, H / 2 + 10); ctx.textAlign = "start"; continue; }
+      if (cam.kind === "virtual") {
+        const key = `${cam.rig}|${virtualTable.sceneKey}`;
+        if (key !== p.lumKey) { p.lumKey = key; p.lum = renderLuminance(virtualTable.scene3d(), { width: W, height: H, rig: RIGS[cam.rig] }); }
+        const f = applySensor(p.lum!, { width: W, height: H, rig: RIGS[cam.rig], noise: 3 });
+        const img = ctx.createImageData(W, H);
+        for (let i = 0; i < f.data.length; i++) { img.data[i * 4] = img.data[i * 4 + 1] = img.data[i * 4 + 2] = f.data[i]; img.data[i * 4 + 3] = 255; }
+        ctx.putImageData(img, 0, 0);
+      } else if (p.video && p.video.readyState >= 2) ctx.drawImage(p.video, 0, 0, W, H);
+      else { ctx.fillStyle = "#04101c"; ctx.fillRect(0, 0, W, H); ctx.fillStyle = "#6fb8ff"; ctx.font = "24px sans-serif"; if (p.error) ctx.fillText("No access", 20, 40); else { drawSpinner(ctx, 20, 18, 36, now); ctx.fillText("Connecting…", 68, 44); } }
+    }
+  }
+
+  private open = new Set<string>();
+  private sysAllOpen = false; // all-passed summary: collapsed by default
+  private sysPassedOpen = false; // "Show passed checks" fold, under the failing rows
+  /** The system check as a table: one row per subsystem, each expanding to the facts behind it. Passing checks fold away: a collapsible summary when all pass, a "Show passed checks" section at the bottom when some fail. */
+  private renderSystem() {
+    const checks = this.state.checks;
+    if (!checks) { this.extra.replaceChildren(); return; }
+    const bad = checks.filter((k) => k.status !== "ok"), good = checks.filter((k) => k.status === "ok");
+    const table = (list: Check[]) => {
+      const t = el("table", "halo-sys");
+      const head = el("thead"), hr = el("tr");
+      for (const h of ["", "Component", "Status", ""]) hr.append(el("th", "", h));
+      head.append(hr); t.append(head);
+      const body = el("tbody");
+      for (const k of list) body.append(...this.sysRows(k));
+      t.append(body);
+      t.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") e.stopPropagation(); });
+      return t;
+    };
+    const summary = bad.length ? `${bad.length} of ${checks.length} need attention` : `All ${checks.length} checks passed`;
+    const bar = el("div", `sys-bar${bad.length ? " bad" : ""}`);
+    bar.innerHTML = `<span class="sys-dot">${icon(bad.length ? "warn" : "check", 14)}</span>`;
+    if (!bad.length) {
+      const tg = el("button", "sys-toggle"); tg.type = "button"; tg.setAttribute("aria-expanded", String(this.sysAllOpen));
+      tg.innerHTML = `<span class="sys-sum"></span><span class="sys-chev">${icon("chevron", 14)}</span>`; tg.querySelector(".sys-sum")!.textContent = summary;
+      tg.onclick = () => { this.sysAllOpen = !this.sysAllOpen; this.deps.sfx.play("tick"); this.renderSystem(); };
+      bar.append(tg);
+    } else bar.append(el("span", "sys-sum", summary));
+    const re = el("button", "sys-act"); re.type = "button"; re.dataset.tip = "Re-run checks"; re.dataset.tipBody = "Test cameras, graphics, sound and the engine again, for example after plugging something in."; re.innerHTML = `${icon("refresh", 14)}<span>Re-run checks</span>`;
+    re.onclick = () => { re.disabled = true; re.classList.add("busy"); re.innerHTML = `${spinnerHTML("rook", 14)}<span>Re-running…</span>`; void this.runChecks(); };
+    bar.append(re);
+    const parts: HTMLElement[] = [bar];
+    if (bad.length) parts.push(table(bad));
+    else if (this.sysAllOpen) parts.push(table(good));
+    if (bad.length && good.length) {
+      const fold = el("button", "sys-toggle sys-fold"); fold.type = "button"; fold.setAttribute("aria-expanded", String(this.sysPassedOpen));
+      fold.innerHTML = `<span class="sys-sum">${this.sysPassedOpen ? "Hide" : "Show"} passed checks (${good.length})</span><span class="sys-chev">${icon("chevron", 14)}</span>`;
+      fold.onclick = () => { this.sysPassedOpen = !this.sysPassedOpen; this.deps.sfx.play("tick"); this.renderSystem(); };
+      parts.push(fold);
+      if (this.sysPassedOpen) parts.push(table(good));
+    }
+    this.extra.replaceChildren(...parts);
+  }
+
+  /** One check's row, plus its detail row when expanded. */
+  private sysRows(k: Check): HTMLElement[] {
+    const rows = k.rows ?? [], isOpen = this.open.has(k.id) && rows.length > 0;
+    const tr = el("tr", `sys-row ${k.status}${rows.length ? " has" : ""}${isOpen ? " open" : ""}`);
+    const bd = el("td", "sys-badge"); bd.innerHTML = `<span class="sys-dot">${icon(k.status === "ok" ? "check" : k.status === "warn" ? "warn" : "x", 14)}</span>`;
+    const nm = el("td", "sys-name"); nm.innerHTML = `<span class="sys-ico">${icon(SYS_ICON[k.id] ?? "setup", 16)}</span>`; nm.append(k.label);
+    tr.append(bd, nm, el("td", "sys-val", k.summary ?? k.detail));
+    const tog = el("td", "sys-tog"), wrap = el("div", "sys-acts");
+    for (const a of k.actions ?? []) {
+      const ab = el("button", `sys-act${k.status === "ok" ? "" : " hot"}`); ab.type = "button"; ab.innerHTML = `${icon(a.icon, 14)}<span>${a.label}</span>`; ab.dataset.tip = a.label; ab.dataset.tipBody = ACTION_INFO[a.id] ?? "Run this fix, then the checks run again.";
+      ab.onclick = async (e) => {
+        e.stopPropagation(); ab.disabled = true; ab.classList.add("busy");
+        try { await runCheckAction(a.id); } catch { /* denied or dismissed: the re-check shows the state */ }
+        if (a.id.endsWith(".grant")) await this.runChecks(); else { ab.disabled = false; ab.classList.remove("busy"); }
+      };
+      wrap.append(ab);
+    }
+    if (rows.length) {
+      const b = el("button", "sys-btn"); b.type = "button"; b.setAttribute("aria-expanded", String(isOpen)); b.dataset.tip = isOpen ? "Hide details" : "Show details"; b.dataset.tipBody = `The facts behind the ${k.label} check.`; b.setAttribute("aria-label", `${isOpen ? "Hide" : "Show"} details for ${k.label}`); b.innerHTML = icon("chevron", 16);
+      const flip = () => { if (this.open.has(k.id)) this.open.delete(k.id); else this.open.add(k.id); this.deps.sfx.play("tick"); this.renderSystem(); };
+      b.onclick = flip; tr.onclick = (e) => { if (!(e.target as HTMLElement).closest(".sys-act")) flip(); };
+      wrap.append(b);
+    }
+    tog.append(wrap); tr.append(tog);
+    if (!isOpen) return [tr];
+    const dr = el("tr", `sys-detail ${k.status}`), td = el("td"); td.colSpan = 4;
+    if (k.status !== "ok") td.append(el("p", "sys-note", k.detail));
+    const dl = el("dl");
+    for (const r of rows) dl.append(el("dt", "", r.label), el("dd", "", r.value));
+    td.append(dl); dr.append(td);
+    return [tr, dr];
   }
 
   private renderNav() {
@@ -318,7 +521,7 @@ export class SetupWizard {
     const mk = (to: number, dir: "prev" | "next") => {
       const s = STEPS[to]; if (!s) return;
       const b = el("button", `halo-nav ${dir}`); b.type = "button";
-      b.innerHTML = dir === "prev" ? `${icon("back")}<span>${s.title}</span>` : `<span>${s.title}</span>${icon("arrow")}`;
+      b.innerHTML = dir === "prev" ? `${icon("back")}<span>${s.title}</span>` : `<span>Next</span>${icon("arrow")}`;
       b.onclick = () => this.stepTo(to);
       this.nav.append(b);
     };
@@ -339,15 +542,49 @@ export class SetupWizard {
         li.onmouseenter = () => { if (this.zone !== "pane" || this.focus !== idx) { this.zone = "pane"; this.focus = idx; this.deps.sfx.play("tick"); this.renderList(); } };
       } else if (it.kind === "info" && it.tone) li.classList.add(it.tone);
       if (it.kind === "info" && it.tone) li.append(el("span", "halo-badge", it.tone === "ok" ? "✓" : it.tone === "warn" ? "!" : "✕"));
-      if (it.kind === "action") { const ic = el("span", "halo-ic"); ic.innerHTML = icon(it.icon ?? "arrow", 18); li.append(ic); }
+      const d = this.depth.get(it) ?? 0;
+      if (d) { li.classList.add(`halo-d${d}`); }
+      if (it.kind !== "info") {
+        const name = it.icon ?? (it.kind === "action" ? "arrow" : LABEL_ICON[it.label] ?? KIND_FALLBACK[it.kind]);
+        const ic = el("span", "halo-ic"); ic.innerHTML = icon(name, 18); li.append(ic);
+      }
       li.append(el("span", "halo-label", it.label));
-      if (it.kind === "text") {
-        const inp = el("input"); inp.value = it.get(); inp.onchange = () => { it.set(inp.value); this.deps.sfx.play("ok"); };
+      if (it.kind === "group") {
+        const open = it.get();
+        li.classList.add(open ? "open" : "closed"); li.setAttribute("aria-expanded", String(open));
+        const ch = el("span", "halo-chev"); ch.innerHTML = icon("chevron", 14);
+        li.append(el("span", "halo-value", valueText(it)), ch);
+      } else if (it.kind === "text") {
+        const inp = el("input"); inp.value = it.get();
+        if (it.secret) { inp.type = "password"; inp.autocomplete = "off"; inp.spellcheck = false; inp.placeholder = "Paste your key"; } inp.onchange = () => { it.set(inp.value); this.deps.sfx.play("ok"); };
         inp.onclick = (e) => e.stopPropagation();
         li.append(inp);
       } else {
-        li.append(el("span", "halo-value", it.kind === "slider" || it.kind === "choice" ? `◂ ${valueText(it)} ▸` : valueText(it)));
+        if (it.kind === "slider") {
+          const rng = el("input", "halo-range"); rng.type = "range";
+          rng.min = String(it.min); rng.max = String(it.max); rng.step = String(it.step); rng.value = String(it.get());
+          rng.setAttribute("aria-label", it.label);
+          // the value keeps its ◂ ▸ stepper, in fixed columns so the arrows line up down the list
+          const num = el("span", "halo-value halo-stepper");
+          num.innerHTML = `<span class="halo-arr">◂</span> <span class="halo-num"></span> <span class="halo-arr">▸</span>`;
+          const txt = num.querySelector(".halo-num")!; txt.textContent = valueText(it);
+          rng.onclick = (e) => e.stopPropagation();
+          rng.oninput = () => { it.set(Number(rng.value)); txt.textContent = valueText(it); it.visual?.update(it.get()); this.deps.sfx.play("tick"); };
+          rng.onchange = () => this.afterChange();
+          li.append(rng, num);
+          if (it.visual) { li.classList.add("has-visual"); li.append(it.visual.el); }
+        } else if (it.kind === "choice") {
+          // a real dropdown: click (or Enter / Space) opens the native list; the row's arrow keys still cycle it
+          const sel = el("select", "halo-select"); sel.setAttribute("aria-label", it.label);
+          for (const o of it.options) sel.append(new Option(o.label, o.value));
+          sel.value = String(it.get());
+          sel.onclick = (e) => e.stopPropagation();
+          sel.onchange = () => { it.set(sel.value); this.deps.sfx.play("ok"); this.afterChange(); };
+          li.append(sel);
+        } else li.append(el("span", "halo-value", valueText(it)));
         if (it.kind === "action" && it.disabled) li.classList.add("disabled");
+        // a disabled action explains itself on hover (the bottom hint line does the same for keyboard focus)
+        if (it.kind === "action" && it.disabled && it.hint) { li.dataset.tip = "Unavailable"; li.dataset.tipBody = it.hint; }
         if (it.kind === "action" && it.danger) li.classList.add("danger");
         if (it.kind === "toggle" && it.remove) {
           const rm = it.remove, b = el("button", "halo-trash"); b.type = "button"; b.title = rm.label; b.setAttribute("aria-label", rm.label); b.innerHTML = icon("trash", 18);
@@ -362,6 +599,30 @@ export class SetupWizard {
     this.hint.textContent = this.zone === "pane" && cur && "hint" in cur && cur.hint ? cur.hint : "";
   }
 }
+
+/** Per-camera live state on the cameras step. */
+interface CamPreview {
+  key: string; // device id, or the virtual rig
+  canvas: HTMLCanvasElement;
+  stream: MediaStream | null;
+  video: HTMLVideoElement | null;
+  pending: boolean;
+  error: string;
+  drawn: number; // last paint time (ms), for throttling
+  lumKey: string; // virtual cameras: scene key the cached luminance was rendered for
+  lum: Float32Array | null;
+}
+
+/** Row icons by label, so every setting has one; anything unlisted falls back to its kind's icon. */
+const LABEL_ICON: Record<string, string> = {
+  "Camera": "camera", "Channel": "palette", "Trust": "scale", "Field of view": "eye", "Across (x)": "board", "Down (y)": "board",
+  "Scene": "scene", "Rain": "scene", "Snow": "scene", "Time of day": "clock",
+  "Commentators": "chat", "Voice A": "voice", "Voice B": "voice", "Speak aloud": "sound", "Volume": "sound",
+  "Opponent for each game": "opponent", "Computer strength": "knight",
+  "Projectors": "lamp", "People tracking": "people", "DMX lighting": "lamp",
+  "Theme": "palette", "Mode": "sun", "Autoplay demo game": "play", "Demo game": "film",
+};
+const KIND_FALLBACK: Record<string, string> = { toggle: "toggle", choice: "list", slider: "sliders", text: "text", group: "layers" };
 
 const SYS_ICON: Record<string, string> = { system: "setup", webgl: "cube", camera: "camera", audio: "sound", speech: "voice", stockfish: "knight", gamepad: "bolt" };
 

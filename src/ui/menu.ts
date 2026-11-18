@@ -1,9 +1,14 @@
+/** A button on a value row that fills the value automatically. */
+export interface AutoAction { label: string; run(): void; disabled?: boolean; hint?: string }
+
 export type Item =
   | { kind: "action"; label: string; run(): void; disabled?: boolean; hint?: string; danger?: boolean; icon?: string }
-  | { kind: "toggle"; label: string; get(): boolean; set(v: boolean): void; hint?: string; remove?: { label: string; run(): void } }
-  | { kind: "choice"; label: string; options: { value: string; label: string }[]; get(): string; set(v: string): void; hint?: string }
-  | { kind: "slider"; label: string; min: number; max: number; step: number; get(): number; set(v: number): void; fmt?: (v: number) => string; hint?: string }
-  | { kind: "text"; label: string; get(): string; set(v: string): void; hint?: string }
+  | { kind: "toggle"; label: string; get(): boolean; set(v: boolean): void; hint?: string; icon?: string; remove?: { label: string; run(): void } }
+  | { kind: "choice"; label: string; options: { value: string; label: string }[]; get(): string; set(v: string): void; hint?: string; icon?: string; auto?: AutoAction }
+  | { kind: "slider"; label: string; min: number; max: number; step: number; get(): number; set(v: number): void; fmt?: (v: number) => string; hint?: string; icon?: string; auto?: AutoAction; /** A picture under the row that follows the value (its update runs as the slider moves). */ visual?: { el: HTMLElement; update(v: number): void } }
+  | { kind: "text"; label: string; get(): string; set(v: string): void; hint?: string; icon?: string; /** Masks the value (API keys). */ secret?: boolean }
+  /** A collapsible section: its children are listed right under it while open. `summary` shows on the closed row. */
+  | { kind: "group"; label: string; icon?: string; summary?: string; get(): boolean; set(v: boolean): void; children: Item[] }
   | { kind: "info"; label: string; value?: string; tone?: "ok" | "warn" | "fail" };
 
 export type Outcome = "none" | "changed" | "ran" | "edit";
@@ -17,6 +22,7 @@ export function valueText(i: Item): string {
     case "slider": return i.fmt ? i.fmt(i.get()) : String(round(i.get()));
     case "text": return i.get();
     case "info": return i.value ?? "";
+    case "group": return i.summary ?? "";
     case "action": return "";
   }
 }
@@ -27,6 +33,7 @@ const round = (v: number) => Math.round(v * 1000) / 1000;
 export function adjust(i: Item, dir: -1 | 1): Outcome {
   switch (i.kind) {
     case "toggle": i.set(!i.get()); return "changed";
+    case "group": if (i.get() === (dir > 0)) return "none"; i.set(dir > 0); return "changed";
     case "choice": {
       const k = i.options.findIndex((o) => o.value === i.get());
       i.set(i.options[(k + dir + i.options.length) % i.options.length].value);
@@ -47,6 +54,7 @@ export function activate(i: Item): Outcome {
   switch (i.kind) {
     case "action": if (i.disabled) return "none"; i.run(); return "ran";
     case "toggle": case "choice": return adjust(i, 1);
+    case "group": i.set(!i.get()); return "changed";
     case "text": return "edit";
     default: return "none";
   }

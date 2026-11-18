@@ -3,10 +3,17 @@ import { SCENES, type SceneId, type SceneState } from "../scene/types";
 import { MAX_CAMERAS, hasErrors, nextCameraId, validateSetup, virtualCamera, webcamSetup, type Rig, type SetupConfig } from "../setup/config";
 import type { CameraDevice } from "../setup/devices";
 import type { Check } from "../setup/system";
+import type { TestResult } from "../setup/keyTests";
+import { testElevenLabs, testOpenAiKey } from "../setup/keyTests";
+import { OPENAI_PRICES } from "../narrator/openaiModels";
+import type { VoiceSettings } from "../narrator/voice";
 import { fmtCorners, parseCorners } from "../plugins/shared";
 import { RIGS, rigCorners } from "../sim/rigs";
 import { SCENARIOS } from "../sim/scenarios";
 import type { Item } from "./menu";
+import { LLM_DEFAULT_MODEL } from "../narrator/llm";
+import { eloVisual } from "./eloGraph";
+import { APP_THEMES, MODES, appMode, appTheme, detectRestyler, setAppMode, setAppTheme, type ModePref } from "./appTheme";
 
 export interface WizardState {
   checks: Check[] | null;
@@ -14,6 +21,8 @@ export interface WizardState {
   scanning: boolean;
   boardCam: number; // camera being calibrated
   scenePreview: SceneState;
+  groups: Record<string, boolean>; // open state of collapsible sections, by id (absent = the section's default)
+  tests: Record<string, TestResult>; // latest "Test key" outcome per service id
 }
 
 export interface StepCtx {
@@ -24,6 +33,12 @@ export interface StepCtx {
   runChecks(): void;
   speak(text: string, voice: "A" | "B"): void;
   thunder(): void;
+  /** Opens a web page (where to get an API key) in a new tab. */
+  open(url: string): void;
+  /** Runs an async key check and shows its result under `state.tests[id]`. */
+  test(id: string, job: () => Promise<TestResult>): void;
+  /** The voice settings as configured, for testing ElevenLabs without playing through the normal fallback. */
+  voiceSettings(): VoiceSettings;
   finish(): void;
   go(step: number): void;
   syncScenePreview(): void;
@@ -43,17 +58,122 @@ export function sceneStateFor(cfg: SetupConfig): SceneState {
   return cues.state;
 }
 
+/** Which square each corner of the board is, seen from white: a board icon with the corner marked. */
+const CORNER_ICON = ["corner-tl", "corner-tr", "corner-br", "corner-bl"];
+const CORNER_NAME = ["a8", "h8", "h1", "a1"];
+
+/** Corners as a collapsible section: one sub-section per corner (open by default), each with its x and y sliders. */
 const cornerItems = (c: StepCtx): Item[] => {
   const cam = c.cfg.cameras[c.state.boardCam];
   const pts = parseCorners(cam.corners) ?? parseCorners(fmtCorners(rigCorners(RIGS.A)))!;
-  const names = ["a8", "h8", "h1", "a1"];
-  const out: Item[] = [];
-  pts.forEach((p, i) => {
-    for (const axis of ["x", "y"] as const) {
-      out.push({ kind: "slider", label: `Corner ${names[i]}, ${axis}`, min: 0, max: axis === "x" ? 480 : 360, step: 2, get: () => (parseCorners(cam.corners) ?? pts)[i][axis],
-        set: (v) => { const q = [...(parseCorners(cam.corners) ?? pts)]; q[i] = { ...q[i], [axis]: v }; cam.corners = fmtCorners(q); } });
-    }
+  const now = () => parseCorners(cam.corners) ?? pts;
+  const flag = (id: string, def: boolean) => ({ get: () => c.state.groups[id] ?? def, set: (v: boolean) => { c.state.groups[id] = v; } });
+  const corners: Item[] = pts.map((_, i) => {
+    const name = CORNER_NAME[i];
+    const sliders = (["x", "y"] as const).map((axis): Item => ({
+      kind: "slider", label: axis === "x" ? "Across (x)" : "Down (y)", min: 0, max: axis === "x" ? 480 : 360, step: 2,
+      get: () => now()[i][axis],
+      set: (v) => { const q = [...now()]; q[i] = { ...q[i], [axis]: v }; cam.corners = fmtCorners(q); },
+    }));
+    return { kind: "group", label: name, icon: CORNER_ICON[i], summary: `${now()[i].x}, ${now()[i].y}`, ...flag(`corner.${name}`, true), children: sliders };
   });
+  return [{ kind: "group", label: "Corners", icon: "board", summary: `${pts.length} corners`, ...flag("corners", false), children: [
+    { kind: "action", icon: "refresh", label: "Reset corners", run: () => { cam.corners = fmtCorners(rigCorners(RIGS[cam.rig])); c.refresh(); } },
+    ...corners,
+  ] }];
+};
+
+/** A numbered how-to line: the label is the step's number and title, the value says what to do. */
+const howTo = (n: number, title: string, what: string): Item => ({ kind: "info", label: `${n}. ${title}`, value: what });
+const OPENAI_KEYS_URL = "https://platform.openai.com/api-keys";
+const OPENAI_BILLING_URL = "https://platform.openai.com/settings/organization/billing/overview";
+const ELEVEN_KEYS_URL = "https://elevenlabs.io/app/settings/api-keys";
+const ELEVEN_VOICES_URL = "https://elevenlabs.io/app/voice-library";
+const link = (c: StepCtx, label: string, url: string): Item => ({ kind: "action", icon: "arrow", label, hint: url, run: () => c.open(url) });
+/** Result line of the latest key test, or nothing before one was run. */
+const testLine = (c: StepCtx, id: string): Item[] => { const r = c.state.tests[id]; return r ? [{ kind: "info", label: "Key test", value: r.text, tone: r.tone }] : []; };
+
+/** The engine has two roles (A calls the action, B adds colour), so there are two commentator slots. */
+const SLOT_ROLE = ["Calls the action", "Adds colour and reactions"];
+const SLOT_TEST = ["Un joueur rejoint la partie.", "Quel coup de tonnerre !"];
+
+/** Commentator slots as sections: name, test, move and remove inside each; an empty slot offers to add one. */
+const narratorSlots = (c: StepCtx): Item[] => {
+  const n = c.cfg.narrator, v = c.cfg.voice;
+  const swap = () => { [n.nameA, n.nameB] = [n.nameB, n.nameA]; [v.voiceIdA, v.voiceIdB] = [v.voiceIdB, v.voiceIdA]; c.refresh(); };
+  const names = [() => n.nameA, () => n.nameB], setNames = [(x: string) => { n.nameA = x; }, (x: string) => { n.nameB = x; }];
+  const out: Item[] = [];
+  for (let i = 0; i < 2; i++) {
+    const role = SLOT_ROLE[i];
+    if (i >= n.voices) {
+      out.push({ kind: "action", icon: "plus", label: `Add commentator · slot ${i + 1} (${role.toLowerCase()})`, run: () => {
+        if (n.nameB === n.nameA) n.nameB = NAMES.find((o) => o.value !== n.nameA)!.value;
+        n.voices = 2; c.refresh();
+      } });
+      continue;
+    }
+    const id = `narrator.${i}`;
+    out.push({ kind: "group", label: `Slot ${i + 1} · ${role}`, icon: "voice", summary: names[i](), get: () => c.state.groups[id] ?? true, set: (x) => { c.state.groups[id] = x; }, children: [
+      { kind: "choice", label: "Commentator", icon: "opponent", options: NAMES, get: names[i], set: setNames[i] },
+      { kind: "action", icon: "sound", label: "Test this voice", run: () => c.speak(SLOT_TEST[i], i === 0 ? "A" : "B") },
+      { kind: "action", icon: "arrow", label: i === 0 ? "Move down" : "Move up", disabled: n.voices < 2, hint: n.voices < 2 ? "Add a second commentator to reorder." : undefined, run: swap },
+      { kind: "action", icon: "trash", danger: true, label: "Remove", disabled: n.voices < 2, hint: n.voices < 2 ? "At least one commentator is needed." : undefined,
+        run: () => { if (i === 0) { n.nameA = n.nameB; v.voiceIdA = v.voiceIdB; } n.voices = 1; c.refresh(); } },
+    ] });
+  }
+  return out;
+};
+
+const aiItems =(c: StepCtx): Item[] => {
+  // defensive: a setup from an older build may not have an `ai` section yet
+  c.cfg.ai ??= { engine: "builtin", apiKey: "", model: LLM_DEFAULT_MODEL };
+  const ai = c.cfg.ai;
+  const out: Item[] = [
+    { kind: "choice", label: "Commentary", options: [{ value: "builtin", label: "Built-in (free, offline)" }, { value: "openai", label: "AI by OpenAI" }], get: () => ai.engine, set: (v) => { ai.engine = v as typeof ai.engine; },
+      hint: ai.engine === "openai" ? "OpenAI writes fresh commentary for each move. If it is slow or fails, the built-in line plays instead, so the game never waits." : "Ready-made lines. Nothing to set up: no account, no key, no cost." },
+  ];
+  if (ai.engine !== "openai") return out;
+  out.push(
+    howTo(1, "Get an OpenAI account", "Sign in or sign up at platform.openai.com. This is the developer platform, separate from a ChatGPT subscription."),
+    howTo(2, "Add a little credit", "Open Billing and add a few dollars. The API is pay as you go, and a game of short commentary costs very little."),
+    howTo(3, "Create a secret key", "Open API keys, press Create new secret key, name it (for example Chess), then Copy. The key is shown only once."),
+    howTo(4, "Paste it below", "The key starts with sk-. It is kept in this browser and only ever sent to OpenAI."),
+    link(c, "Open OpenAI billing", OPENAI_BILLING_URL),
+    link(c, "Open OpenAI API keys", OPENAI_KEYS_URL),
+    { kind: "text", label: "OpenAI API key", secret: true, get: () => ai.apiKey, set: (v) => { ai.apiKey = v.trim(); delete c.state.tests.openai; c.refresh(); }, hint: "Paste the key you just copied, then press Enter." },
+    { kind: "choice", label: "Model", options: Object.keys(OPENAI_PRICES).map((id) => ({ value: id, label: `${id} · $${OPENAI_PRICES[id].input} in / $${OPENAI_PRICES[id].output} out per 1M` })), get: () => ai.model, set: (v) => { ai.model = v; },
+      hint: "Small models are fast and cheap, which suits live commentary. Prices are per million tokens." },
+    { kind: "action", icon: "refresh", label: "Test key", run: () => c.test("openai", () => testOpenAiKey(ai.apiKey)) },
+    ...testLine(c, "openai"),
+  );
+  return out;
+};
+
+const voiceItems = (c: StepCtx): Item[] => {
+  const v = c.cfg.voice;
+  const out: Item[] = [
+    { kind: "choice", label: "Voice engine", options: [{ value: "browser", label: "System voices (free)" }, { value: "elevenlabs", label: "ElevenLabs (natural)" }], get: () => v.engine, set: (x) => { v.engine = x as typeof v.engine; },
+      hint: v.engine === "elevenlabs" ? "Lifelike voices. If the key fails or you are offline, the system voice speaks instead." : "Uses the voices installed on this computer. Free and works offline, but they sound more robotic." },
+  ];
+  if (v.engine !== "elevenlabs") {
+    out.push({ kind: "action", icon: "sound", label: "Test voice A", run: () => c.speak("Un joueur rejoint la partie.", "A") }, { kind: "action", icon: "sound", label: "Test voice B", run: () => c.speak("Quel coup de tonnerre !", "B") });
+    return out;
+  }
+  const say = (who: "A" | "B", text: string) => c.test("elevenlabs", () => testElevenLabs(text, who, c.voiceSettings()));
+  out.push(
+    howTo(1, "Get an ElevenLabs account", "Sign up at elevenlabs.io. The free plan includes some monthly credits, and each spoken line uses a few."),
+    howTo(2, "Create an API key", "Open your profile (bottom left) then API Keys, press Create API Key and name it. Switching on Text to Speech access is enough."),
+    howTo(3, "Copy and paste it", "Copy the key right away and paste it below. It is kept in this browser and only ever sent to ElevenLabs."),
+    howTo(4, "Optional: pick voices", "Browse the Voice Library, press a voice then Copy voice ID, and paste an ID below. The defaults already work."),
+    link(c, "Open ElevenLabs API keys", ELEVEN_KEYS_URL),
+    link(c, "Open ElevenLabs voice library", ELEVEN_VOICES_URL),
+    { kind: "text", label: "ElevenLabs API key", secret: true, get: () => v.apiKey, set: (x) => { v.apiKey = x.trim(); delete c.state.tests.elevenlabs; c.refresh(); }, hint: "Paste the key you just copied, then press Enter." },
+    { kind: "text", label: "Voice ID A", get: () => v.voiceIdA, set: (x) => { v.voiceIdA = x.trim(); } },
+    { kind: "text", label: "Voice ID B", get: () => v.voiceIdB, set: (x) => { v.voiceIdB = x.trim(); } },
+    { kind: "action", icon: "sound", label: "Test voice A", run: () => say("A", "Un joueur rejoint la partie.") },
+    { kind: "action", icon: "sound", label: "Test voice B", run: () => say("B", "Quel coup de tonnerre !") },
+    ...testLine(c, "elevenlabs"),
+  );
   return out;
 };
 
@@ -64,16 +184,15 @@ export const STEPS: Step[] = [
     ] },
   { id: "cameras", title: "Cameras", blurb: "Add webcams (IR if you have them) or virtual 3D cameras. An offline camera is simply ignored.",
     items: (c) => {
+      // the cameras themselves (preview, status, online switch, remove) are the table the wizard draws above this list
       const out: Item[] = [];
-      c.cfg.cameras.forEach((cam, i) => {
-        out.push({ kind: "toggle", label: `${cam.id} · ${cam.label}`, get: () => cam.online, set: (v) => { cam.online = v; }, hint: cam.kind === "virtual" ? "Virtual camera (3D simulation)" : "Physical webcam",
-          remove: { label: `Remove camera ${cam.id}`, run: () => { c.cfg.cameras.splice(i, 1); c.state.boardCam = 0; c.refresh(); } } });
-      });
-      out.push({ kind: "action", icon: "scan", label: c.state.scanning ? "Scanning…" : "Scan for webcams", disabled: c.state.scanning, run: () => c.scan() });
+      const full = c.cfg.cameras.length >= MAX_CAMERAS;
+      const fullWhy = `All ${MAX_CAMERAS} camera slots are used. Remove a camera from the table above to add another.`;
+      out.push({ kind: "action", icon: "scan", label: c.state.scanning ? "Scanning…" : "Scan for webcams", disabled: c.state.scanning, hint: c.state.scanning ? "A scan is already running. It finishes in a few seconds." : undefined, run: () => c.scan() });
       for (const d of c.state.detected.filter((d) => !c.cfg.cameras.some((x) => x.deviceId === d.deviceId))) {
-        out.push({ kind: "action", icon: "plus", label: `Add webcam · ${d.label}`, disabled: c.cfg.cameras.length >= MAX_CAMERAS, run: () => { c.cfg.cameras.push(webcamSetup(d.deviceId, d.label, nextCameraId(c.cfg))); c.refresh(); } });
+        out.push({ kind: "action", icon: "plus", label: `Add webcam · ${d.label}`, disabled: full, hint: full ? fullWhy : undefined, run: () => { c.cfg.cameras.push(webcamSetup(d.deviceId, d.label, nextCameraId(c.cfg))); c.refresh(); } });
       }
-      out.push({ kind: "action", icon: "world", label: "Add virtual camera", disabled: c.cfg.cameras.length >= MAX_CAMERAS, run: () => {
+      out.push({ kind: "action", icon: "world", label: "Add virtual camera", disabled: full, hint: full ? fullWhy : undefined, run: () => {
         const used = new Set(c.cfg.cameras.filter((x) => x.kind === "virtual").map((x) => x.rig));
         const rig = (["A", "B", "C"] as Rig[]).find((r) => !used.has(r)) ?? "A";
         c.cfg.cameras.push(virtualCamera(rig, nextCameraId(c.cfg))); c.refresh();
@@ -89,7 +208,6 @@ export const STEPS: Step[] = [
         { kind: "choice", label: "Channel", options: ["luma", "red", "green", "blue"].map((v) => ({ value: v, label: v === "luma" ? "Gray (luma)" : v[0].toUpperCase() + v.slice(1) })), get: () => cam.channel, set: (v) => { cam.channel = v as typeof cam.channel; }, hint: "IR cameras often show up in the red channel." },
         { kind: "slider", label: "Trust", min: 0, max: 2, step: 0.1, get: () => cam.trust, set: (v) => { cam.trust = v; } },
         { kind: "slider", label: "Field of view", min: 30, max: 110, step: 1, get: () => cam.fov, set: (v) => { cam.fov = v; }, fmt: (v) => `${v}°`, hint: "Vertical angle of the lens. Used to place the camera in the room from its board corners." },
-        { kind: "action", icon: "refresh", label: "Reset corners", run: () => { cam.corners = fmtCorners(rigCorners(RIGS[cam.rig])); c.refresh(); } },
         ...cornerItems(c),
       ];
     } },
@@ -101,22 +219,20 @@ export const STEPS: Step[] = [
       { kind: "slider", label: "Time of day", min: -1, max: 24, step: 1, get: () => c.cfg.hour, set: (v) => { c.cfg.hour = v; c.syncScenePreview(); }, fmt: (v) => (v < 0 ? "Scene default" : `${v}:00`) },
       { kind: "action", icon: "bolt", label: "Test thunder", run: () => c.thunder() },
     ] },
-  { id: "narration", title: "Narration", blurb: "One or two commentators describe the game as it happens, in French.",
-    items: (c) => [
-      { kind: "choice", label: "Commentators", options: [{ value: "1", label: "One voice" }, { value: "2", label: "Two voices" }], get: () => String(c.cfg.narrator.voices), set: (v) => { c.cfg.narrator.voices = v === "1" ? 1 : 2; } },
-      { kind: "choice", label: "Voice A", options: NAMES, get: () => c.cfg.narrator.nameA, set: (v) => { c.cfg.narrator.nameA = v; } },
-      { kind: "choice", label: "Voice B", options: NAMES, get: () => c.cfg.narrator.nameB, set: (v) => { c.cfg.narrator.nameB = v; } },
-      { kind: "toggle", label: "Speak aloud", get: () => c.cfg.narrator.speak, set: (v) => { c.cfg.narrator.speak = v; } },
-      { kind: "slider", label: "Volume", min: 0, max: 1, step: 0.1, get: () => c.cfg.narrator.volume, set: (v) => { c.cfg.narrator.volume = v; }, fmt: (v) => `${Math.round(v * 100)}%` },
-      { kind: "action", icon: "sound", label: "Test voice A", run: () => c.speak("Un joueur rejoint la partie.", "A") },
-      { kind: "action", icon: "sound", label: "Test voice B", run: () => c.speak("Quel coup de tonnerre !", "B") },
+  { id: "narration", title: "Narration", blurb: "Fill the commentator slots: the first calls the action, the second adds colour. Add, remove or swap them, in French.",
+    items: (c) => [...narratorSlots(c),
+      { kind: "toggle", label: "Speak aloud", icon: "sound", get: () => c.cfg.narrator.speak, set: (v) => { c.cfg.narrator.speak = v; } },
+      { kind: "slider", label: "Volume", icon: "sound", min: 0, max: 1, step: 0.1, get: () => c.cfg.narrator.volume, set: (v) => { c.cfg.narrator.volume = v; }, fmt: (v) => `${Math.round(v * 100)}%` },
     ] },
+  { id: "ai", title: "AI commentary", blurb: "Optional: let OpenAI write the commentary live instead of the built-in lines. You need an API key; the steps below show how to get one.", items: aiItems },
+  { id: "voice", title: "Voice engine", blurb: "Choose who speaks the commentary: the voices already on this computer, or lifelike ElevenLabs voices (needs an API key).", items: voiceItems },
   { id: "opponent", title: "Opponent", blurb: "Who does a player face? Choose how the opponent is picked for every game. The computer opponent is Stockfish, a chess engine.",
     items: (c) => [
       { kind: "choice", label: "Opponent for each game", options: [{ value: "menu", label: "Ask at the table" }, { value: "engine", label: "Always the computer" }, { value: "human", label: "Always another person" }], get: () => c.cfg.opponent.mode, set: (v) => { c.cfg.opponent.mode = v as "menu"; },
         hint: ({ menu: "Players hover a hand over a button on the table to choose the computer or another person each game.", engine: "No question is asked: every game is played against the computer. Good for a kiosk.", human: "No question is asked: every game is two people at the board. The computer is never used." } as Record<string, string>)[c.cfg.opponent.mode] },
-      { kind: "choice", label: "Computer strength", options: [{ value: "500", label: "Beginner (500)" }, { value: "1000", label: "Casual (1000)" }, { value: "1500", label: "Strong (1500)" }], get: () => String(c.cfg.opponent.elo), set: (v) => { c.cfg.opponent.elo = Number(v) as 500; },
-        hint: c.cfg.opponent.mode === "human" ? "Not used while every game is two people." : "Elo is the chess rating the computer plays at: higher is harder to beat." },
+      { kind: "slider", label: "Computer strength", min: 500, max: 2800, step: 50, get: () => c.cfg.opponent.elo, set: (v) => { c.cfg.opponent.elo = v; },
+        fmt: (v) => `${v} Elo`, visual: eloVisual(c.cfg.opponent.elo),
+        hint: c.cfg.opponent.mode === "human" ? "Not used while every game is two people." : "Elo is the chess rating the computer plays at: higher is harder to beat. Below about 1350 the engine is weakened by emulation." },
     ] },
   { id: "room", title: "Room", blurb: "Projectors and lights. Scan your room and aim each projector later from the 3D / Mapping tab.",
     items: (c) => [
@@ -125,6 +241,15 @@ export const STEPS: Step[] = [
       { kind: "toggle", label: "DMX lighting", get: () => c.cfg.projectors.dmx, set: (v) => { c.cfg.projectors.dmx = v; } },
       { kind: "text", label: "DMX bridge URL", get: () => c.cfg.projectors.dmxUrl, set: (v) => { c.cfg.projectors.dmxUrl = v; } },
     ] },
+  { id: "theme", title: "Theme", blurb: "Pick the look and light or dark mode for the whole app. Changes apply right away.",
+    items: () => {
+      const out: Item[] = [];
+      const restyler = detectRestyler();
+      if (restyler) out.push({ kind: "info", label: "Browser extension", value: `${restyler} is active and may restyle this app, so the colours may not match the theme. Turn it off for this site.`, tone: "warn" });
+      out.push({ kind: "choice", label: "Theme", options: APP_THEMES.map((t) => ({ value: t.id, label: t.name })), get: () => appTheme().id, set: (v) => setAppTheme(v) });
+      out.push({ kind: "choice", label: "Mode", options: MODES.map((m) => ({ value: m, label: m[0].toUpperCase() + m.slice(1) })), get: () => appMode(), set: (v) => setAppMode(v as ModePref) });
+      return out;
+    } },
   { id: "launch", title: "Launch", blurb: "Review, then start. You can reopen this setup any time from the top bar.",
     items: (c) => {
       const issues = validateSetup(c.cfg);
@@ -133,7 +258,7 @@ export const STEPS: Step[] = [
         { kind: "info", label: "Cameras", value: `${c.cfg.cameras.filter((x) => x.online).length} online / ${c.cfg.cameras.length}` },
         { kind: "toggle", label: "Autoplay demo game", get: () => c.cfg.demo.autoplay, set: (v) => { c.cfg.demo.autoplay = v; }, hint: "Virtual players play a scripted game on the virtual cameras." },
         { kind: "choice", label: "Demo game", options: SCENARIOS.map((s) => ({ value: s.id, label: s.name })), get: () => c.cfg.demo.scenario, set: (v) => { c.cfg.demo.scenario = v; } },
-        { kind: "action", label: "Launch experience", disabled: hasErrors(issues), run: () => c.finish() },
+        { kind: "action", label: "Launch experience", disabled: hasErrors(issues), hint: hasErrors(issues) ? "Can't launch yet: fix the error listed above first." : undefined, run: () => c.finish() },
       ];
     } },
 ];

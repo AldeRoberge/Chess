@@ -1,5 +1,18 @@
 import { describe, expect, it } from "vitest";
-import { APP_THEMES, applyAppTheme, nextMode, pickMode, pickTheme, resolveMode, setAppMode, setAppTheme } from "./appTheme";
+import { APP_THEMES, applyAppTheme, detectRestyler, nextMode, pickMode, pickTheme, resolveMode, setAppMode, setAppTheme } from "./appTheme";
+
+describe("browser restyler detection", () => {
+  it("finds Dark Reader from its meta tag, style tag or <html> attributes, and nothing otherwise", () => {
+    expect(detectRestyler()).toBeNull();
+    const meta = document.createElement("meta"); meta.name = "darkreader"; document.head.append(meta);
+    expect(detectRestyler()).toBe("Dark Reader"); meta.remove();
+    const style = document.createElement("style"); style.className = "darkreader darkreader--sync"; document.head.append(style);
+    expect(detectRestyler()).toBe("Dark Reader"); style.remove();
+    document.documentElement.dataset.darkreaderMode = "dark";
+    expect(detectRestyler()).toBe("Dark Reader"); delete document.documentElement.dataset.darkreaderMode;
+    expect(detectRestyler()).toBeNull();
+  });
+});
 
 describe("app theme", () => {
   it("resolves system mode from the OS scheme", () => {

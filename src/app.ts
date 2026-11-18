@@ -17,7 +17,7 @@ import { createRegistry } from "./plugins";
 import { startAudio } from "./plugins/scene";
 import { AudioEngine } from "./scene/audio";
 import { speakLine } from "./plugins/narration";
-import { buildGraphFromConfig, clearSetup, defaultSetup, loadSetup, saveSetup, type SetupConfig } from "./setup/config";
+import { buildGraphFromConfig, clearSetup, defaultSetup, fillDefaults, loadSetup, saveSetup, type SetupConfig } from "./setup/config";
 import { listCameras, openCamera } from "./setup/devices";
 import { detectEnv } from "./setup/system";
 import { Sfx } from "./ui/sfx";
@@ -27,7 +27,8 @@ import { editorTips } from "./ui/editorTips";
 import { installTooltips } from "./ui/tooltip";
 import { clearPrefs, loadPrefs, patchPrefs } from "./setup/prefs";
 import { History } from "./core/history";
-import { addBackup, ago, beatSession, closeSession, deleteBackup, listBackups, openSession, parseImport, type Backup } from "./setup/backups";
+import { addBackup, ago, beatSession, closeSession, deleteBackup, listBackups, openSession, type Backup } from "./setup/backups";
+import { CE_EXTENSION, ceFileName, parseCe, serializeCe } from "./setup/ceFile";
 import { notify, openBackupPanel } from "./ui/recovery";
 import { openAiWizard, openWorkflowPanel } from "./ui/workflows";
 import { KNIGHT_SVG } from "./ui/brandIcon";
@@ -39,7 +40,8 @@ import type { GraphJSON } from "./core/types";
 import { STEPS } from "./ui/wizardSteps";
 import { icon } from "./ui/icons";
 import { APP_THEMES, appMode, appTheme, nextMode, onAppTheme, setAppMode, setAppTheme } from "./ui/appTheme";
-import { PAGES, formatRoute, parseRoute, routeTitle, sameRoute, type Route } from "./ui/route";
+import { PAGES, formatRoute, parseDialog, parseRoute, routeTitle, sameRoute, type Dialog, type Route } from "./ui/route";
+import { bindDialogUrl } from "./ui/dialogUrl";
 import { suggestNext, type Suggestion } from "./ui/nextSteps";
 
 export interface Boot { graph: Graph; editor: NodeEditor; go(r: Route): void; route(): Route; step(now: number): void; start(): void; openWizard(): void; wizard: () => SetupWizard | null }
@@ -107,10 +109,11 @@ export function boot(root: HTMLElement): Boot {
     <header>
       <a class="brand" id="home" href="#/table" aria-label="CE home" data-tip="CE" data-tip-body="Back to the start page.">${KNIGHT_SVG}<span>CE</span></a>
       <nav class="rtabs" role="tablist" aria-label="Ribbon">
-        <button role="tab" class="on" data-rtab="home" aria-selected="true">Home</button>
-        <button role="tab" data-rtab="view" aria-selected="false">View</button>
-        <button role="tab" data-rtab="tools" aria-selected="false">Tools</button>
+        <button role="tab" class="on" data-rtab="home" aria-selected="true" data-tip="Home" data-tip-icon="home" data-tip-color="#5cc8ff" data-tip-tag="Ribbon tab" data-tip-body="Everyday actions: open and save your workflow, start from a demo or with AI, setup, undo and redo, edit the selection, and restore points." data-tip-list="File|Start|Edit|Selection|Backups" data-tip-hint="Click or press Tab to reach it">${icon("home", 15)}<span>Home</span></button>
+        <button role="tab" data-rtab="view" aria-selected="false" data-tip="View" data-tip-icon="eye" data-tip-color="#9b8cff" data-tip-tag="Ribbon tab" data-tip-body="How the workflow looks on screen: node timings, the colour theme and light or dark mode." data-tip-list="Graph|Theme" data-tip-hint="Click or press Tab to reach it">${icon("eye", 15)}<span>View</span></button>
+        <button role="tab" data-rtab="tools" aria-selected="false" data-tip="Tools" data-tip-icon="tools" data-tip-color="#ffb454" data-tip-tag="Ribbon tab" data-tip-body="Extras for the live experience, such as sound for the table." data-tip-list="Sound" data-tip-hint="Click or press Tab to reach it">${icon("tools", 15)}<span>Tools</span></button>
         <div class="spacer"></div>
+        <button id="scenplay" class="scen-pause scen-play" type="button" hidden disabled aria-label="Play game" data-tip="Play game" data-tip-body="Starts the game between the two AI players: the Game chosen on the Scenario Player (a scripted game, or a live Stockfish game)."><span>▶ Play</span></button>
         <button id="scenpause" class="scen-pause" type="button" disabled aria-label="Pause scenario" data-tip="Pause scenario" data-tip-body="Holds the scenario player between moves while a game is replaying. Press again to resume."><span class="lbl">❚❚ Pause</span></button>
         <div class="chips" id="hist">
           <button id="hudundo" class="chip" type="button" disabled aria-label="Undo" data-act="undo" data-tip="Undo" data-tip-keys="Ctrl,Z" data-tip-body="Step back through your edits to the workflow."></button>
@@ -249,7 +252,7 @@ export function boot(root: HTMLElement): Boot {
   document.getElementById("audio")!.onclick = doSound;
   for (const [id, name] of [["audio", "sound"], ["more", "sliders"], ["reset", "refresh"]]) document.querySelector(`#${id} .ic-slot`)!.outerHTML = icon(name, 22);
   document.getElementById("reset")!.onclick = () => { addBackup("Before reset", graph.toJSON(), loadSetup(), false); localStorage.removeItem(KEY); clearSetup(); clearPrefs(); location.reload(); };
-  const doExport = () => { const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([JSON.stringify({ app: "chess-experience", graph: graph.toJSON(), setup: loadSetup() }, null, 2)], { type: "application/json" })); a.download = "chess-experience-workflow.json"; a.click(); };
+  const doExport = () => { const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([serializeCe(graph.toJSON(), loadSetup())], { type: "application/json" })); a.download = ceFileName(); a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000); };
   document.getElementById("export")!.onclick = doExport;
 
   // ---- undo / redo, backups, crash recovery
@@ -279,7 +282,7 @@ export function boot(root: HTMLElement): Boot {
     edits.record(graph.toJSON(), Date.now(), "restore" + Math.random());
     syncUndo();
   };
-  const importFile = (f: File) => { void f.text().then((t) => { const p = parseImport(t); if (p) restore(p.graph, p.setup, "Before import"); else notify("That file is not a workflow export.", [], "warn"); }); };
+  const importFile = (f: File) => { void f.text().then((t) => { const p = parseCe(t); if (p.ok) restore(p.graph, p.setup, "Before import"); else notify(p.error, [], "warn"); }); };
   const panel = () => openBackupPanel({
     list: listBackups,
     restore: (b) => restore(b.graph, b.setup, "Before restore"),
@@ -288,16 +291,19 @@ export function boot(root: HTMLElement): Boot {
     exportFile: doExport,
     importFile,
   });
-  document.getElementById("backups")!.onclick = panel;
   installContextMenus(); registerContextMenu(document.body, appMenu);
   // ---- ribbon actions: File, Start, Edit, Selection, Backups. Their state follows the editor's selection.
   const wfApi = { registry, current: () => graph.toJSON(), apply: restore, openFile: importFile };
-  const openInput = document.createElement("input"); openInput.type = "file"; openInput.accept = "application/json,.json"; openInput.hidden = true;
+  // ---- popups: the open one is written into the URL (`?dialog=`), and reopened from it on load
+  bindDialogUrl((d) => { const h = formatRoute(route) + (d ? `?dialog=${d}` : ""); if (location.hash !== h) try { history.replaceState(null, "", h); } catch { /* storage-less or sandboxed page */ } });
+  const openDialog = (d: Dialog) => { if (d === "backups") panel(); else if (d === "workflow") openWorkflowPanel(wfApi); else openAiWizard(wfApi); };
+  document.getElementById("backups")!.onclick = () => openDialog("backups");
+  const openInput = document.createElement("input"); openInput.type = "file"; openInput.accept = `${CE_EXTENSION},application/json,.json`; openInput.hidden = true;
   openInput.onchange = () => { const f = openInput.files?.[0]; openInput.value = ""; if (f) importFile(f); };
   document.body.append(openInput);
   document.getElementById("openfile")!.onclick = () => openInput.click();
-  document.getElementById("workflows")!.onclick = () => openWorkflowPanel(wfApi);
-  document.getElementById("aiwiz")!.onclick = () => openAiWizard(wfApi);
+  document.getElementById("workflows")!.onclick = () => openDialog("workflow");
+  document.getElementById("aiwiz")!.onclick = () => openDialog("ai");
   document.getElementById("backupnow")!.onclick = () => { addBackup("Manual backup", graph.toJSON(), loadSetup(), false); };
   document.getElementById("addsec")!.onclick = () => editor.addGroup();
   document.getElementById("organize")!.onclick = () => editor.organize();
@@ -334,6 +340,8 @@ export function boot(root: HTMLElement): Boot {
   const scenPause = document.getElementById("scenpause") as HTMLButtonElement;
   /** A scenario is "playing" while any Scenario Player node has Play on. Pause is only offered then. */
   const scenarioPlaying = () => [...graph.nodes.values()].some((n) => n.type === "sim.scenario" && !!n.params.play);
+  const scenPlay = document.getElementById("scenplay") as HTMLButtonElement;
+  const scenarioNode = () => [...graph.nodes.values()].find((n) => n.type === "sim.scenario");
   const syncScenarioPause = () => {
     const playing = scenarioPlaying();
     if (!playing) bus.scenarioPaused = false;
@@ -342,8 +350,13 @@ export function boot(root: HTMLElement): Boot {
     const label = scenPause.querySelector(".lbl")!;
     const text = bus.scenarioPaused ? "▶ Resume" : "❚❚ Pause";
     if (label.textContent !== text) label.textContent = text;
+    // Play appears once the table has its two AI players; it starts the Scenario Player's game.
+    const aiPlayers = [...graph.nodes.values()].filter((n) => n.type === "sim.player").length;
+    scenPlay.hidden = aiPlayers < 2;
+    scenPlay.disabled = !scenarioNode() || playing;
   };
   scenPause.onclick = () => { bus.scenarioPaused = !bus.scenarioPaused; syncScenarioPause(); };
+  scenPlay.onclick = () => { const sc = scenarioNode(); if (!sc) return; sc.params.play = true; bus.scenarioPaused = false; syncScenarioPause(); };
   let lastTick = 0, lastHud = 0, lastPost = 0, lastLine = "", lastFrame = 0, frameMs = 16.7, worstMs = 0;
   let lastBackup = 0, lastBeat = 0;
   const step = (now: number) => {
@@ -475,7 +488,7 @@ export function boot(root: HTMLElement): Boot {
   const openWizard = () => {
     if (wiz) return;
     const draft = loadPrefs().draft;
-    const cfg = structuredClone(draft?.cfg ?? loadSetup() ?? defaultSetup());
+    const cfg = structuredClone(draft?.cfg ? fillDefaults(draft.cfg) : loadSetup() ?? defaultSetup()); // a draft saved by an older build may lack whole sections
     wiz = new SetupWizard(cfg, {
       onProgress: (c, step) => { patchPrefs({ draft: { cfg: c, step } }); liveApply(c); },
       listCameras, openCamera, detectEnv, sfx, speak: speakLine,
@@ -490,7 +503,9 @@ export function boot(root: HTMLElement): Boot {
   const closeWizard = () => { wiz?.destroy(); wiz = null; };
   document.getElementById("home")!.onclick = (e) => { e.preventDefault(); go({ page: PAGES[0] }); };
   document.getElementById("setup")!.onclick = () => go({ page: "setup", step: wiz?.stepId ?? stepIds[0] });
+  const startDialog = parseDialog(location.hash); // read before fromUrl rewrites the hash
   fromUrl();
+  if (startDialog && !wiz) openDialog(startDialog); // a popup that was open before a refresh comes back
 
   return { graph, editor, go, route: () => route, step, start, openWizard, wizard: () => wiz };
 }

@@ -117,6 +117,16 @@ describe("running", () => {
     pause.click(); expect(bus.scenarioPaused).toBe(false);
     pause.click(); node.params.play = false; app.step(1700); expect(pause.disabled).toBe(true); expect(bus.scenarioPaused).toBe(false);
   });
+  it("Play shows only when the table has its two AI players, and starts the Scenario Player", () => {
+    finishSetup(); const app = quiet(boot(root)); const play = root.querySelector<HTMLButtonElement>("#scenplay")!;
+    const sc = app.graph.addNode("sim.scenario", 0, 0, { scenario: "scholars-mate", play: false }); app.graph.addNode("sim.player", 0, 0, { color: "w" });
+    app.editor.rebuild(); app.step(1000);
+    expect(play.hidden).toBe(true); // one AI player is not enough
+    app.graph.addNode("sim.player", 0, 0, { color: "b" }); app.editor.rebuild(); app.step(1400);
+    expect(play.hidden).toBe(false); expect(play.disabled).toBe(false);
+    play.click(); expect(sc.params.play).toBe(true);
+    app.step(1700); expect(play.disabled).toBe(true); expect(root.querySelector<HTMLButtonElement>("#scenpause")!.disabled).toBe(false);
+  });
   it("renders the active tab's panel only (table, 3D, log) and broadcasts the scene to projector windows", () => {
     finishSetup(); const app = quiet(boot(root)); const tabs = [...root.querySelectorAll<HTMLElement>("#tabs button")];
     app.step(1000); expect(root.querySelector("#dock .table")).toBeTruthy(); tabs[1].click(); expect(root.querySelector("#dock .world")).toBeTruthy(); app.step(1100); tabs[2].click(); expect(root.querySelector("#dock .log")).toBeTruthy(); app.step(1200);
@@ -147,6 +157,25 @@ describe("top-bar buttons", () => {
   });
 });
 
+describe("ribbon: context-aware actions", () => {
+  it("the selection buttons follow what is selected", () => {
+    finishSetup(); const app = boot(root); const ed = app.editor as any; const id = [...app.graph.nodes.keys()][0];
+    const btn = (x: string) => root.querySelector<HTMLButtonElement>(`#${x}`)!;
+    expect(btn("seldup").disabled).toBe(true); expect(root.querySelector("#sellabel")!.textContent).toBe("Select nodes");
+    ed.selected.add(id); ed.refreshSel();
+    expect(btn("seldup").disabled).toBe(false); expect(root.querySelector("#sellabel")!.textContent).toBe("1 selected");
+    btn("selbypass").click(); expect(app.graph.nodes.get(id)!.bypass).toBe(true); expect(btn("selbypass").classList.contains("on")).toBe(true);
+    ed.selected.clear(); ed.refreshSel(); expect(btn("seldel").disabled).toBe(true);
+  });
+  it("the Save and Open buttons and Ctrl+S / Ctrl+O reach the same actions", () => {
+    finishSetup(); boot(root); const url = vi.fn(() => "blob:x"); vi.stubGlobal("URL", Object.assign(URL, { createObjectURL: url }));
+    const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
+    window.dispatchEvent(new KeyboardEvent("keydown", { key: "s", ctrlKey: true, bubbles: true })); expect(url).toHaveBeenCalled(); expect(click).toHaveBeenCalled();
+    const picker = vi.spyOn(HTMLInputElement.prototype, "click").mockImplementation(() => {});
+    root.querySelector<HTMLElement>("#openfile")!.click(); expect(picker).toHaveBeenCalled();
+  });
+});
+
 describe("navigation", () => {
   it("mirrors pages and setup steps in the URL hash, and honours it on load", () => {
     finishSetup(); const app = boot(root);
@@ -165,6 +194,25 @@ describe("navigation", () => {
   it("keeps first-time users in setup whatever the URL says", () => {
     history.replaceState(null, "", "#/log"); const app = boot(root);
     expect(app.route().page).toBe("setup"); expect(location.hash).toBe("#/setup/briefing");
+  });
+});
+
+describe("popups in the URL", () => {
+  it("opening a popup writes it into the hash, closing it removes it again", () => {
+    finishSetup(); boot(root);
+    root.querySelector<HTMLElement>("#backups")!.click();
+    expect(location.hash).toBe("#/table?dialog=backups"); expect(document.querySelector('.bk [aria-label="Backups"]')).toBeTruthy();
+    document.querySelector<HTMLElement>(".bk .bk-head button")!.click();
+    expect(document.querySelector(".bk")).toBeNull(); expect(location.hash).toBe("#/table");
+  });
+  it("a page refresh reopens the popup named in the hash, on the page it was on", () => {
+    finishSetup(); history.replaceState(null, "", "#/log?dialog=workflow"); boot(root);
+    expect(document.querySelector('.bk [aria-label="Workflow"]')).toBeTruthy();
+    expect(location.hash).toBe("#/log?dialog=workflow");
+  });
+  it("an unknown popup name opens nothing", () => {
+    finishSetup(); history.replaceState(null, "", "#/table?dialog=nope"); boot(root);
+    expect(document.querySelector(".bk")).toBeNull();
   });
 });
 
@@ -235,7 +283,7 @@ describe("history, backups and recovery", () => {
     (document.getElementById("backups") as HTMLButtonElement).click();
     const bad = document.querySelector<HTMLInputElement>(".bk input")!; Object.defineProperty(bad, "files", { value: [new File(["nope"], "b.json")] });
     bad.dispatchEvent(new Event("change")); await new Promise((r) => setTimeout(r, 30));
-    expect(document.querySelector(".notice")!.textContent).toContain("not a workflow");
+    expect(document.querySelector(".notice")!.textContent).toContain("not a Chess Experience file");
     (document.getElementById("backups") as HTMLButtonElement).click();
     document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" })); expect(document.querySelector(".bk")).toBeNull();
     (document.getElementById("backups") as HTMLButtonElement).click();

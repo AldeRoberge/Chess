@@ -2,9 +2,16 @@ import type { GraphJSON, Registry } from "../core/types";
 import type { SetupConfig } from "../setup/config";
 import { AiSession, loadAiSettings, saveAiSettings, type Built } from "../workflows/ai";
 import { WORKFLOWS } from "../workflows";
+import { icon } from "./icons";
+import { withSpinner } from "./spinner";
+import { dialogOpened } from "./dialogUrl";
+import type { Dialog } from "./route";
 
 const el = <K extends keyof HTMLElementTagNameMap>(tag: K, cls = "", text = "") => { const e = document.createElement(tag); if (cls) e.className = cls; if (text) e.textContent = text; return e; };
-const btn = (label: string, fn: () => void, cls = "") => { const b = el("button", cls, label); b.type = "button"; b.onclick = fn; return b; };
+/** A button; `ic` is an icon name from icons.ts shown before the label. */
+const btn = (label: string, fn: () => void, cls = "", ic = "") => { const b = el("button", cls); b.type = "button"; if (ic) b.innerHTML = icon(ic, 14); b.append(label); b.onclick = fn; return b; };
+/** Icon for each demo workflow, by its id in WORKFLOWS. */
+const WORKFLOW_ICON: Record<string, string> = { basic: "camera", complete: "layers", chesscom: "knight" };
 
 export interface WorkflowApi {
   registry: Registry;
@@ -16,40 +23,43 @@ export interface WorkflowApi {
 }
 
 /** Opens a modal shell (same look as Backups). Esc or the backdrop closes it. */
-function modal(title: string, label: string) {
+function modal(name: Dialog, title: string, label: string) {
   document.querySelector(".bk")?.remove();
+  const done = dialogOpened(name);
   const root = el("div", "bk"), card = el("div", "bk-card wf"); card.setAttribute("role", "dialog"); card.setAttribute("aria-label", label);
   const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") { e.stopPropagation(); close(); } };
-  const close = () => { root.remove(); document.removeEventListener("keydown", onKey, true); };
+  const close = () => { root.remove(); document.removeEventListener("keydown", onKey, true); done(); };
   document.addEventListener("keydown", onKey, true);
   root.onclick = (e) => { if (e.target === root) close(); };
-  const head = el("div", "bk-head"); head.append(el("h3", "", title), btn("Close", close, "ghost"));
+  const head = el("div", "bk-head"); head.append(el("h3", "", title), btn("Close", close, "ghost", "x"));
   const body = el("div", "wf-body"); card.append(head, body); root.append(card); document.body.append(root);
   return { close, body, head: head.querySelector("h3")! };
 }
 
 /** Demo workflows, "build with AI", and open-from-file. */
 export function openWorkflowPanel(api: WorkflowApi) {
-  const m = modal("Workflow", "Workflow");
-  const file = el("input"); file.type = "file"; file.accept = "application/json,.json"; file.hidden = true;
+  const m = modal("workflow", "Workflow", "Workflow");
+  const file = el("input"); file.type = "file"; file.accept = ".ce.json,application/json,.json"; file.hidden = true;
   file.onchange = () => { const f = file.files?.[0]; if (f) { api.openFile(f); m.close(); } };
   const ai = el("div", "wf-ai");
   const aiText = el("div"); aiText.append(el("b", "", "Build your own with AI"), el("span", "", "Describe what you want and a model drafts the workflow. You review it before anything changes."));
-  ai.append(aiText, btn("Start", () => { m.close(); openAiWizard(api); }, "primary"));
+  const aiIcon = el("span", "wf-ic"); aiIcon.innerHTML = icon("brain", 22); ai.prepend(aiIcon);
+  ai.append(aiText, btn("Start", () => { m.close(); openAiWizard(api); }, "primary", "spark"));
   const rows = WORKFLOWS.map((w) => {
-    const row = el("div", "bk-row wf-row"), info = el("div", "bk-info");
+    const row = el("div", "bk-row wf-row"), info = el("div", "bk-info"), ic = el("span", "wf-ic");
+    ic.innerHTML = icon(WORKFLOW_ICON[w.id] ?? "list", 22);
     info.append(el("b", "", w.name), el("span", "wf-desc", w.description), el("span", "", `${w.graph.nodes.length} nodes · ${w.graph.edges.length} wires`));
-    row.append(info, btn("Load", () => { api.apply(w.graph, w.setup, `Before workflow: ${w.name}`); m.close(); }));
+    row.append(ic, info, btn("Load", () => { api.apply(w.graph, w.setup, `Before workflow: ${w.name}`); m.close(); }, "", "arrow"));
     return row;
   });
-  const foot = el("div", "bk-bar"); foot.append(btn("Open workflow file…", () => file.click()), file);
+  const foot = el("div", "bk-bar"); foot.append(btn("Open workflow file…", () => file.click(), "", "list"), file);
   m.body.append(el("p", "bk-note", "Loading a demo replaces the current workflow. It is backed up first, and Ctrl+Z brings it back."), ...rows, ai, foot);
   return m;
 }
 
 /** Two steps: describe, then review (with optional revisions) before applying. */
 export function openAiWizard(api: WorkflowApi) {
-  const m = modal("Build with AI", "AI workflow wizard");
+  const m = modal("ai", "Build with AI", "AI workflow wizard");
   const saved = loadAiSettings();
   let session: AiSession | null = null;
 
@@ -66,10 +76,10 @@ export function openAiWizard(api: WorkflowApi) {
       if (!key.value.trim()) { status.textContent = "Enter an OpenAI API key."; return; }
       saveAiSettings({ apiKey: key.value, model: model.value.trim(), remember: remember.checked });
       session = new AiSession(api.registry, { apiKey: key.value, model: model.value.trim() }, from.value === "current" ? api.current() : undefined, api.fetchImpl);
-      go.disabled = true; status.textContent = "Thinking… this usually takes 5 to 20 seconds.";
+      go.disabled = true; status.replaceChildren(withSpinner("Thinking… this usually takes 5 to 20 seconds.", "pawn", 20));
       try { review(await session.ask(ask.value.trim())); } catch (e) { status.textContent = (e as Error).message; go.disabled = false; }
-    }, "primary");
-    const field = (label: string, input: HTMLElement) => { const l = el("label", "wf-field"); l.append(el("span", "", label), input); return l; };
+    }, "primary", "spark");
+    const field =(label: string, input: HTMLElement) => { const l = el("label", "wf-field"); l.append(el("span", "", label), input); return l; };
     const keep = el("label", "chk"); keep.append(remember, el("span", "", "Remember the key in this browser (stored unencrypted)"));
     m.body.append(
       el("p", "bk-note", "Your description is sent to OpenAI with your own API key, straight from this page. Nothing else leaves your machine: key-like settings in your workflow are never included."),
@@ -85,10 +95,10 @@ export function openAiWizard(api: WorkflowApi) {
     const status = el("p", "wf-status"); status.setAttribute("role", "status");
     const revise = btn("Revise", async () => {
       if (!tweak.value.trim() || !session) return;
-      revise.disabled = true; status.textContent = "Revising…";
+      revise.disabled = true; status.replaceChildren(withSpinner("Revising…", "orbit", 20));
       try { review(await session.ask(tweak.value.trim())); } catch (e) { status.textContent = (e as Error).message; revise.disabled = false; }
-    });
-    const bar = el("div", "bk-bar"); bar.append(btn("Apply workflow", () => { api.apply(b.graph, null, `Before AI workflow: ${b.name}`); m.close(); }, "primary"), btn("Start over", describe, "ghost"));
+    }, "", "sliders");
+    const bar = el("div", "bk-bar"); bar.append(btn("Apply workflow", () => { api.apply(b.graph, null, `Before AI workflow: ${b.name}`); m.close(); }, "primary", "check"), btn("Start over", describe, "ghost", "refresh"));
     m.body.append(el("h4", "", b.name), el("p", "wf-desc", b.summary), el("p", "bk-note", `${b.graph.nodes.length} nodes · ${b.graph.edges.length} wires`), list);
     if (b.warnings.length) { const w = el("div", "wf-warn"); w.append(el("b", "", `${b.warnings.length} thing${b.warnings.length > 1 ? "s" : ""} the model got wrong were left out`), ...b.warnings.slice(0, 6).map((x) => el("span", "", x))); m.body.append(w); }
     m.body.append(tweak, revise, status, bar, el("p", "bk-note", "Applying backs up your current workflow first, and Ctrl+Z undoes it."));

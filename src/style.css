@@ -12,7 +12,7 @@
   --font-ui:"Chakra Petch",system-ui,sans-serif;--font-mono:"IBM Plex Mono",ui-monospace,monospace;
   --t-xs:12px;--t-sm:13px;--t-md:15px;--t-lg:20px;--t-xl:28px;
   --radius:4px;color-scheme:dark;
-  --shadow:#0009;--scrim:rgb(2 6 12/.6);--halo-bg:linear-gradient(170deg,#0a2038f2,#07182bf2);--track:#081a2f80;--on-signal:#02060d;
+  --shadow:#0009;--scrim:rgb(2 6 12/.6);--halo-bg:linear-gradient(170deg,#0a2038fb,#07182bfb);--track:#081a2f80;--on-signal:#02060d;
 }
 *{box-sizing:border-box}
 html,body{margin:0;height:100%;background:var(--ink-0);color:var(--text);font:400 var(--t-sm)/1.4 var(--font-ui);overflow:hidden}
@@ -158,9 +158,9 @@ header button{display:inline-flex;align-items:center;gap:7px}
 /* ribbon (Office-style): tab headers over a pane of labelled groups, left-aligned */
 #app{grid-template-rows:auto 1fr 36px}
 #app>header{display:grid;grid-template-columns:auto 1fr;grid-template-rows:auto auto;gap:0;padding:0}
-#app>header .brand{grid-row:1;grid-column:1;align-self:center;margin:0 6px 0 12px}
+#app>header .brand{grid-row:1;grid-column:1;align-self:center;margin:0 6px 0 12px;display:inline-flex;align-items:center;gap:7px}
 .rtabs{grid-row:1;grid-column:2;display:flex;align-items:flex-end;gap:2px;padding:4px 12px 0 0;min-width:0}
-.rtabs>button{border:1px solid transparent;border-bottom:0;border-radius:var(--radius) var(--radius) 0 0;background:transparent;color:var(--text-dim);padding:5px 16px}
+.rtabs>button{display:inline-flex;align-items:center;gap:7px;border:1px solid transparent;border-bottom:0;border-radius:var(--radius) var(--radius) 0 0;background:transparent;color:var(--text-dim);padding:5px 16px}
 .rtabs>button:hover{background:var(--ink-2);border-color:transparent;color:var(--text)}
 .rtabs>button.on{background:var(--ink-2);border-color:var(--line);color:var(--text);margin-bottom:-1px;padding-bottom:6px}
 .rtabs .chips{margin:0 0 4px 12px}
@@ -169,12 +169,18 @@ header button{display:inline-flex;align-items:center;gap:7px}
 .rgroup{display:flex;flex-direction:column;justify-content:space-between;padding:0 12px;border-right:1px solid var(--line)}.rgroup:first-child{padding-left:0}
 .rbtns{display:flex;gap:2px;align-items:flex-start}
 .rlabel{text-align:center;color:var(--text-dim);font:400 var(--t-xs)/1.6 var(--font-ui);padding-top:2px}
-.ribbon .rb{flex-direction:column;justify-content:center;gap:3px;min-width:58px;height:54px;padding:4px 8px;background:transparent;border-color:transparent;font-size:var(--t-xs)}
+.ribbon .rb{flex-direction:column;justify-content:center;gap:4px;min-width:64px;height:66px;padding:6px 8px;background:transparent;border-color:transparent;font-size:var(--t-xs);position:relative;white-space:nowrap}
+.ribbon .rb>span{line-height:1.15}
+.rgroup-sel.idle{opacity:.75}
+.rgroup-sel .rlabel{font-style:italic}
+.ribbon .rb.attn::after{content:"";position:absolute;top:7px;right:9px;width:7px;height:7px;border-radius:50%;background:var(--signal);box-shadow:0 0 0 2px var(--ink-2)}
 .ribbon .rb:hover:not(:disabled){background:var(--ink-3);border-color:var(--line-hi)}
 .ribbon .rb:disabled{opacity:.4;cursor:default}
 .ribbon .rb.on{background:var(--ink-3);border-color:var(--signal)}
 .ribbon .rb>b{font:400 20px/1 var(--font-ui)}
-.ribbon .rb .ic{width:20px;height:20px}
+.ribbon .rb .ic{width:22px;height:22px;color:var(--signal-hi)}
+.ribbon .rb:disabled .ic{color:inherit}
+.brand-knight{display:block;width:24px;height:24px;flex:none}
 .rdrop{position:relative}
 .rmenu{position:absolute;top:100%;left:0;z-index:30;min-width:190px;margin-top:2px;padding:4px;background:var(--ink-1);border:1px solid var(--line-hi);border-radius:var(--radius);box-shadow:0 8px 24px var(--shadow);display:flex;flex-direction:column}
 .rmenu[hidden]{display:none}
@@ -231,9 +237,14 @@ button.chip:disabled{opacity:.4;cursor:default}
 .scen-pause:hover:not(:disabled){color:var(--text);border-color:var(--line-hi)}
 .scen-pause.on{color:var(--amber);border-color:color-mix(in srgb,var(--amber) 55%,var(--line))}
 .scen-pause:disabled{opacity:.4;cursor:default}
+.scen-play[hidden]{display:none}
 
 /* workflows + AI wizard */
 .wf{width:min(640px,94vw)}.wf-body{display:flex;flex-direction:column;gap:10px;overflow:auto;min-height:0}
+.bk button{display:inline-flex;align-items:center;gap:6px}
+.bk button .ic{width:14px;height:14px;flex:none}
+.wf-ic{display:inline-flex;align-items:center;justify-content:center;width:34px;height:34px;flex:none;border-radius:6px;color:var(--signal);background:var(--ink-3);border:1px solid var(--line)}
+.wf-ic .ic{width:22px;height:22px}
 .wf-row{align-items:flex-start}.wf-row button{margin-top:2px}.wf-desc{color:var(--text-dim);font:400 var(--t-xs)/1.5 var(--font-ui)!important;white-space:normal}
 .wf-ai{display:flex;align-items:center;gap:12px;padding:10px 12px;border:1px dashed var(--line-hi);border-radius:6px}.wf-ai>div{flex:1;display:flex;flex-direction:column}.wf-ai span{color:var(--text-dim);font-size:var(--t-xs)}
 button.primary{background:var(--signal);border-color:var(--signal);color:var(--ink-0);font-weight:600}button.primary:hover{background:var(--signal-hi);border-color:var(--signal-hi)}button.primary:disabled{opacity:.5;cursor:default}

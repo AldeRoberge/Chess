@@ -1,11 +1,32 @@
 import { describe, expect, it } from "vitest";
-import { formatRoute, parseRoute } from "./route";
+import { formatRoute, parseDialog, parseRoute } from "./route";
 import { suggestNext } from "./nextSteps";
+import { bindDialogUrl, dialogOpened } from "./dialogUrl";
 
 const steps = ["briefing", "cameras", "board"];
 describe("routes", () => {
   it("round-trips pages and setup steps", () => {
     for (const h of ["#/table", "#/world", "#/log", "#/setup/board"]) expect(formatRoute(parseRoute(h, steps))).toBe(h);
+  });
+  it("ignores the ?dialog query when reading the page", () => {
+    expect(parseRoute("#/log?dialog=backups", steps)).toEqual({ page: "log" });
+    expect(parseRoute("#/setup/cameras?dialog=ai", steps)).toEqual({ page: "setup", step: "cameras" });
+  });
+  it("reads the open popup from the hash, and only known names", () => {
+    expect(parseDialog("#/table?dialog=backups")).toBe("backups");
+    expect(parseDialog("#/table?dialog=workflow&x=1")).toBe("workflow");
+    expect(parseDialog("#/table?dialog=ai")).toBe("ai");
+    expect(parseDialog("#/table?dialog=nope")).toBeNull();
+    expect(parseDialog("#/table")).toBeNull();
+  });
+  it("a popup reports its close once, and a replaced popup does not clear the newer one", () => {
+    const written: (string | null)[] = [];
+    bindDialogUrl((d) => written.push(d));
+    const closeA = dialogOpened("backups");
+    const closeB = dialogOpened("workflow"); // replaces A without closing it
+    closeA(); // a late close of the replaced popup changes nothing
+    closeB(); closeB(); // closing twice reports once
+    expect(written).toEqual(["backups", "workflow", null]);
   });
   it("falls back safely", () => {
     expect(parseRoute("", steps)).toEqual({ page: "table" });

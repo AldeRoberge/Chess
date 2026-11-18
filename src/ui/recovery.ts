@@ -1,5 +1,6 @@
 import type { Backup } from "../setup/backups";
 import { ago } from "../setup/backups";
+import { dialogOpened } from "./dialogUrl";
 
 const el = <K extends keyof HTMLElementTagNameMap>(tag: K, cls = "", text = "") => { const e = document.createElement(tag); if (cls) e.className = cls; if (text) e.textContent = text; return e; };
 const btn = (label: string, fn: () => void, cls = "") => { const b = el("button", cls, label); b.type = "button"; b.onclick = fn; return b; };
@@ -26,9 +27,10 @@ export interface PanelApi {
 /** Modal list of backups with restore / delete / back up now / import / export. Esc or the backdrop closes it. */
 export function openBackupPanel(api: PanelApi) {
   document.querySelector(".bk")?.remove();
+  const done = dialogOpened("backups");
   const root = el("div", "bk"), card = el("div", "bk-card"); card.setAttribute("role", "dialog"); card.setAttribute("aria-label", "Backups");
   const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") { e.stopPropagation(); close(); } };
-  const close = () => { root.remove(); document.removeEventListener("keydown", onKey, true); };
+  const close = () => { root.remove(); document.removeEventListener("keydown", onKey, true); done(); };
   document.addEventListener("keydown", onKey, true);
   root.onclick = (e) => { if (e.target === root) close(); };
 

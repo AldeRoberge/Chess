@@ -8,11 +8,14 @@
  * innermost first, so a pin wins over its node. Plain `title` attributes are adopted (and silenced) automatically.
  * Open cards re-resolve every 250 ms, so live values (fidelity, latency, signals) tick while you read them.
  */
+import { icon } from "./icons";
+
 export interface TipRow { label: string; value: string; bar?: number; tone?: "ok" | "warn" | "bad" }
 /** What a signal is carrying right now: a camera image and/or a short list of fields. */
 export interface TipPreview { frame?: { width: number; height: number; data: ArrayLike<number> }; items?: [string, string][]; more?: number }
 /** An empty title means "describe the element under the pointer": the element is highlighted instead of named. */
-export interface Tip { title: string; body?: string; tag?: string; color?: string; rows?: TipRow[]; keys?: string[]; hint?: string; preview?: TipPreview | null }
+/** `icon` is an icon name from ui/icons (shown in a coloured tile); `list` shows what the element contains as chips. */
+export interface Tip { title: string; body?: string; tag?: string; color?: string; icon?: string; list?: string[]; rows?: TipRow[]; keys?: string[]; hint?: string; preview?: TipPreview | null }
 export type TipResolver = (el: Element) => Tip | null;
 
 export const SHOW_DELAY = 380;
@@ -28,7 +31,7 @@ export function parseTip(el: HTMLElement): Tip | null {
     const b = bar === undefined ? NaN : Number(bar);
     return { label, value, bar: Number.isNaN(b) ? undefined : b };
   });
-  return { title: d.tip, body: d.tipBody, tag: d.tipTag, color: d.tipColor, rows, keys: d.tipKeys?.split(","), hint: d.tipHint };
+  return { title: d.tip, body: d.tipBody, tag: d.tipTag, color: d.tipColor, icon: d.tipIcon, list: d.tipList?.split("|").filter(Boolean), rows, keys: d.tipKeys?.split(","), hint: d.tipHint };
 }
 
 const KIND: Record<string, string> = { button: "button", select: "menu", textarea: "text", a: "link", summary: "toggle" };
@@ -146,14 +149,27 @@ export class Tooltips {
   }
 
   private render(t: Tip) {
+    this.el.style.setProperty("--c", t.color ?? "var(--signal)");
     const head = mk("div", "tip-head");
-    const dot = mk("span", "tip-dot"); if (t.color) { dot.style.background = t.color; dot.style.setProperty("--c", t.color); }
+    if (t.icon) {
+      // icon tile: the element's own glyph on a tinted square, so the card reads at a glance
+      const tile = mk("span", "tip-ico"); tile.innerHTML = icon(t.icon, 16);
+      if (t.color) tile.style.setProperty("--c", t.color);
+      head.append(tile);
+    } else {
+      const dot = mk("span", "tip-dot"); if (t.color) { dot.style.background = t.color; dot.style.setProperty("--c", t.color); }
+      head.append(dot);
+    }
     // An empty title means the card describes the element under the pointer, which is already highlighted.
-    head.append(dot);
     if (t.title) head.append(mk("span", "tip-title", t.title));
     if (t.tag) head.append(mk("span", "tip-tag", t.tag));
     const kids: HTMLElement[] = [head];
     if (t.body) kids.push(mk("p", "tip-body", t.body));
+    if (t.list?.length) {
+      const chips = mk("div", "tip-chips");
+      for (const c of t.list) chips.append(mk("span", "tip-chip", c));
+      kids.push(chips);
+    }
     if (t.rows?.length) {
       const g = mk("div", "tip-rows");
       for (const r of t.rows) {
