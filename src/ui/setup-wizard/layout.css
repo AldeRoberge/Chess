@@ -60,3 +60,16 @@
   .halo-split{display:none}
   .halo-pane{padding:14px 14px 18px}
 }
+/* landscape phones: one slim header row (brand, build chips, progress, close) and a narrower step list, so the step itself gets the height */
+@media (max-height:500px) and (min-aspect-ratio:1/1){
+  .halo{width:100vw;height:100dvh;border-radius:0;border-width:0;padding:0 env(safe-area-inset-right) 0 env(safe-area-inset-left)}
+  .halo header{display:flex;align-items:center;gap:10px;padding:6px 12px}
+  .halo-logo{display:none}
+  .halo header .halo-progress{margin-left:auto}.halo-progress i{display:none}
+  .halo-close{width:40px;height:40px;flex:none}
+  .halo-body{--steps-w:190px;grid-template-columns:var(--steps-w) minmax(0,1fr);padding:2px 12px 8px;gap:10px}
+  .halo-split,.halo-keys{display:none}
+  .halo-pane{padding:12px 16px 14px}
+  .halo-blurb{margin-bottom:10px;font-size:var(--t-sm)}
+  .halo-step{min-height:44px;padding:4px 10px 4px 6px;gap:10px;font-size:var(--t-sm)}
+}

@@ -115,7 +115,8 @@ export class TablePanel {
     this.caption.hidden = true; this.caption.setAttribute("aria-live", "polite");
     // Two columns: the board with its player rows, and the status, actions and moves. In a narrow dock both are display:contents (one stacked column); in the wide simple view they sit side by side and the board is sized to the height (style.css).
     const boardCol = el("div", "cc-board"), sideCol = el("div", "cc-side");
-    boardCol.append(this.topSeat, this.cv, this.botSeat);
+    const cvFrame = el("div", "cc-cv"); cvFrame.append(this.cv); // on phones this frame crops the empty table margin so the squares are big enough to tap (style.css)
+    boardCol.append(this.topSeat, cvFrame, this.botSeat);
     sideCol.append(this.caption, this.playBox, actions, this.banner, this.promo, this.moves, this.info);
     this.root.append(boardCol, sideCol);
     this.info.textContent = "Click a piece, then a square. Hover a menu button to test dwell selection. Arrow keys and Enter play too. [ and ] step through the moves.";

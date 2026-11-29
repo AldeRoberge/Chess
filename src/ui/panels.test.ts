@@ -53,7 +53,7 @@ describe("TablePanel", () => {
   it("splits into a board column (seats + board) and a side column, so the wide simple view can size the board to the height", () => {
     const p = new TablePanel(), [board, side] = [...p.root.children];
     expect(board.className).toBe("cc-board"); expect(side.className).toBe("cc-side");
-    expect([...board.children].map((c) => c.tagName)).toEqual(["DIV", "CANVAS", "DIV"]);
+    expect([...board.children].map((c) => c.className)).toEqual(["cc-seat", "cc-cv", "cc-seat"]); expect(board.children[1].firstElementChild!.tagName).toBe("CANVAS");
     expect(side.querySelector(".moves")).not.toBeNull(); expect(side.querySelector(".cc-actions")).not.toBeNull();
   });
   it("plays a move by clicking the piece, then a legal square; clicking elsewhere cancels; empty or off-board clicks are ignored", () => {

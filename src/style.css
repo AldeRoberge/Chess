@@ -594,3 +594,64 @@ body.simple .simple-input{display:block;flex:none;border:1px solid var(--border,
 .ribbon .rb[aria-pressed]::after{width:22px;height:11px;border-radius:6px;background-size:auto}
 .ribbon .rb[aria-pressed="true"]::after{background:radial-gradient(circle at 16px 50%,#06110e 0 3px,transparent 3.5px),var(--signal,#35e0b4)}
 .ribbon .rb[aria-pressed="false"]::after{background:radial-gradient(circle at 6px 50%,currentColor 0 3px,transparent 3.5px),transparent}
+
+/* Table canvas frame. The canvas is the whole table (board + 3 squares of margin for the arms, the bot and the projected menu).
+ * Desktop shows all of it; phones crop the empty edges (--cv-x/--cv-y squares) so the board fills the width and squares are big enough to tap. */
+.cc-cv{--cv-w:14;--cv-h:14;--cv-x:0;--cv-y:0;flex:none;overflow:hidden;aspect-ratio:var(--cv-w)/var(--cv-h);border-radius:2px}
+.cc-cv>.table-cv{display:block;max-width:none;height:auto;width:calc(100% * 14 / var(--cv-w));margin:calc(-100% * var(--cv-y) / var(--cv-w)) 0 0 calc(-100% * var(--cv-x) / var(--cv-w))}
+@media (max-width:900px),(max-height:500px){
+  .cc-cv{--cv-w:10.5;--cv-h:13;--cv-x:1.75;--cv-y:.5}
+  /* 16px text in fields stops iOS zooming the page on focus; fields get a finger-sized height */
+  input:not([type=checkbox]):not([type=radio]):not([type=range]),select,textarea{font-size:16px!important}
+  input:not([type=checkbox]):not([type=radio]):not([type=range]),select{min-height:40px}
+  input[type=checkbox],input[type=radio]{width:20px;height:20px;flex:none}
+  /* projector rows: buttons wrap instead of running off the screen */
+  .rig-row{flex-wrap:wrap;padding:4px 0;border-bottom:1px solid var(--line)}.rig-row b{flex:1 0 100%}
+  /* system check: tint the whole row (the cells wrap), finger-sized expand buttons */
+  .halo-sys .sys-row.warn{background:#ffb02012}.halo-sys .sys-row.fail{background:#ff4d5e14}
+  .halo-sys tr.sys-row>td{background:transparent}
+  .halo-sys .sys-btn{width:40px;height:40px}
+}
+
+/* Landscape phones (short and wide): every pixel of height counts. Compact top bar, the view tabs become an
+ * icon rail on the left, the status line only shows while it has something to say, and the table puts the
+ * board on the left at full height with the game column beside it. */
+@media (max-height:500px) and (min-aspect-ratio:1/1){
+  #app{grid-template-rows:44px minmax(0,1fr) auto;padding-left:env(safe-area-inset-left);padding-right:env(safe-area-inset-right)}
+  header{gap:4px;padding:0 4px}
+  #app>header .brand{margin:0 2px;padding:4px;border-right:0}
+  #app>header .brand span{display:none}
+  .hbar{align-items:center;gap:4px;overflow-x:auto;scrollbar-width:none}.hbar::-webkit-scrollbar{display:none}
+  .hbar .chips:not(#hist){display:none}
+  #hist{display:none}
+  .scen-pause .lbl{display:none}.scen-pause:disabled{display:none}
+  .hud-more>.chip{min-width:44px;min-height:40px;display:inline-flex;align-items:center;justify-content:center;border-radius:999px}
+  .hud-menu{position:fixed;right:8px;left:auto;top:48px;z-index:70;max-height:calc(100dvh - 56px);overflow-y:auto}
+  .mb-title{min-height:40px;padding:0 10px}
+  .mb-menu{max-height:calc(100dvh - 56px);overflow-y:auto}
+  .mb-flyout{position:static;margin:0 0 0 14px;padding:0;min-width:0;background:transparent;border:0;box-shadow:none}
+  .mb-item kbd{display:none}
+  footer{height:24px;font-size:var(--t-xs)}
+  footer:empty{height:0;border-top:0}
+  .resize{display:none}
+  aside{flex-direction:row}
+  #tabs{flex:none;flex-direction:column;width:68px;border-bottom:0;border-right:1px solid var(--line);overflow-y:auto;scrollbar-width:none;padding-bottom:env(safe-area-inset-bottom)}
+  #tabs::-webkit-scrollbar{display:none}
+  #tabs button{flex:0 0 auto;position:relative;min-height:54px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;padding:4px 2px;font-size:11px;font-weight:500}
+  #tabs button .tl,#tabs button kbd{display:none}
+  #tabs button .ts{display:block}
+  #tabs button .ic{width:20px;height:20px}
+  #tabs button.on{box-shadow:inset 3px 0 var(--signal)}
+  #tabs button.on .ic{color:var(--signal)}
+  #dock{flex:1;min-width:0}
+  .panel{padding:8px;gap:8px}
+  button,.btn{min-height:36px}
+  /* table: board on the left as tall as the dock, everything else in a scrolling column on the right */
+  body.simple .panel.table{display:grid;grid-template-columns:auto minmax(0,1fr);grid-auto-rows:min-content;align-content:start;gap:6px 14px;overflow-y:auto;padding:8px 10px}
+  body.simple .cc-board,body.simple .cc-side{display:contents}
+  body.simple .panel.table>.cc-board>.cc-cv{grid-column:1;grid-row:1/span 30;align-self:start;height:calc(100cqh - 16px);width:auto}
+  body.simple .panel.table>*>*:not(.cc-cv){grid-column:2;min-width:0}
+  body.simple .cc-seat{min-height:44px}
+  body.simple .cc-side .moves{max-height:none}
+  body.simple .simple-input canvas{max-height:160px}
+}
