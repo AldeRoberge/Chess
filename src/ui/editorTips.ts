@@ -57,7 +57,7 @@ const tone = (v: number) => (v > 0.8 ? "ok" : v > 0.5 ? "warn" : "bad") as "ok" 
 
 const ITEMS = 8;
 /** A glanceable view of what a signal carries: an image for frames, otherwise its first few fields or items. */
-export function previewOf(v: unknown): TipPreview | null {
+function previewOf(v: unknown): TipPreview | null {
   if (v === undefined || v === null) return null;
   const o = v as { width?: unknown; height?: unknown; data?: unknown };
   if (typeof o.width === "number" && typeof o.height === "number" && o.data && ArrayBuffer.isView(o.data)) {

@@ -74,7 +74,7 @@ export class Fusion {
 }
 
 /** A reading turned half way round: square 0 swaps with 63, 1 with 62, and so on. */
-export function turnObs(o: SquareObs): SquareObs {
+function turnObs(o: SquareObs): SquareObs {
   const flip = <T extends Float32Array | Uint8Array>(a: T): T => { const r = a.slice() as T; for (let i = 0; i < 64; i++) r[i] = a[63 - i]; return r; };
   return { ...o, occ: flip(o.occ), white: flip(o.white), handSquares: flip(o.handSquares) };
 }

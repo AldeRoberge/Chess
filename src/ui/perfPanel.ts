@@ -30,7 +30,7 @@ const ICON = {
 const DETAIL = [["Overview", 0], ["Nodes", 1], ["Lines", 99]] as const;
 type SortKey = "name" | "avg" | "p95" | "max" | "last";
 
-export interface PerfHooks {
+interface PerfHooks {
   reveal(id: string): void;
   setHeat(on: boolean): void;
   heatOn(): boolean;

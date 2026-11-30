@@ -371,7 +371,7 @@ export const STEPS: Step[] = [
 ];
 
 
-export interface SettingSearchEntry { step: string; path: number[]; label: string; location: string; text: string }
+interface SettingSearchEntry { step: string; path: number[]; label: string; location: string; text: string }
 /** Index labels and help, including closed groups, without reading field values. */
 export function settingSearchEntries(cfg: SetupConfig, state?: WizardState): SettingSearchEntry[] {
   const noop = () => {};

@@ -15,7 +15,7 @@ const x = (e: number) => PAD + ((e - E0) / (E1 - E0)) * (W - 2 * PAD);
 const pdf = (e: number) => Math.exp(-0.5 * ((e - MEAN) / SD) ** 2);
 
 /** Rank bands: lower bound in Elo, short axis label, full name for the readout. */
-export const ELO_TIERS: { from: number; short: string; name: string }[] = [
+const ELO_TIERS: { from: number; short: string; name: string }[] = [
   { from: 400, short: "Beginner", name: "Beginner" },
   { from: 1000, short: "Intermediate", name: "Intermediate" },
   { from: 1600, short: "Advanced", name: "Advanced" },
@@ -28,7 +28,7 @@ export const ELO_TIERS: { from: number; short: string; name: string }[] = [
 ];
 
 /** Top players by classical rating (approximate). */
-export const TOP_PLAYERS: { name: string; elo: number }[] = [
+const TOP_PLAYERS: { name: string; elo: number }[] = [
   { name: "Magnus Carlsen", elo: 2830 },
   { name: "Hikaru Nakamura", elo: 2800 },
   { name: "Fabiano Caruana", elo: 2790 },
@@ -74,7 +74,7 @@ function plot(v: number): string {
 }
 
 /** The strength visual: call update(v) when the slider moves; the element can be appended anywhere. */
-export interface EloVisual {
+interface EloVisual {
   el: HTMLElement;
   update(v: number): void;
   /** Set by the owner: called with the Elo under the pointer while the graph is dragged (final = pointer released). */

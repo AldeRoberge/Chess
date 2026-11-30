@@ -3,7 +3,7 @@ import type { Lang, NarrationLine } from "./narrator";
 import { vendorFetch } from "../net/vendorFetch";
 
 /** Optional AI commentary through OpenAI's chat API (small, fast, cheap model). Falls back to the built-in lines on any failure. */
-export interface LlmSettings { apiKey: string; model: string; names: [string, string]; voices: 1 | 2; lang?: Lang; timeoutMs?: number; recentLines?: string[] }
+interface LlmSettings { apiKey: string; model: string; names: [string, string]; voices: 1 | 2; lang?: Lang; timeoutMs?: number; recentLines?: string[] }
 export const LLM_DEFAULT_MODEL = "gpt-4.1-nano";
 
 const STYLES_EN = `Registers to alternate depending on the moment:

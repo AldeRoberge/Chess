@@ -18,7 +18,7 @@ export interface RunOptions {
   forearms?: boolean;
 }
 
-export interface RunResult {
+interface RunResult {
   history: string[]; fen: string; events: ExperienceEvent[]; fired: string[]; lines: string[];
   /** ticks at which the tracker's history was NOT a prefix of the true game: must always be zero */
   violations: number; simMs: number; truth: string[]; graph: Graph; finished: boolean;

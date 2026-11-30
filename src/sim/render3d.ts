@@ -8,7 +8,7 @@ import type { Capsule3D, V3 } from "./arm";
 import { LIGHT, SHADOW_STRENGTH, buildShadowMask, shadowAt } from "./shadow";
 
 export interface Piece3D { type: string; color: "w" | "b"; x: number; y: number; z: number }
-export interface Blob3D { x: number; y: number; z: number; r: number }
+interface Blob3D { x: number; y: number; z: number; r: number }
 
 export interface Scene3D {
   pieces: Piece3D[];

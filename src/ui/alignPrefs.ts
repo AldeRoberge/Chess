@@ -3,7 +3,7 @@
  * the "centre" guess (the crossings of the empty middle of the board) and reading the letters and digits round the board with OCR.
  * Kept in the browser's storage so the choice is the same in every place auto-detect runs.
  */
-export interface AlignPrefs { centre: boolean; ocr: boolean }
+interface AlignPrefs { centre: boolean; ocr: boolean }
 
 const KEY = "cx.align.opts";
 const DEFAULTS: AlignPrefs = { centre: false, ocr: false };

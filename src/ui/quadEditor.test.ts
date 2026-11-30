@@ -133,7 +133,6 @@ describe("openQuadEditor", () => {
     const { changes, cv } = open({ frame: () => pic, value: fmtCorners(c) } as never);
     const W = 720, H = Math.round((W * pic.height) / pic.width), k = W / pic.width;
     cv.getBoundingClientRect = () => ({ left: 0, top: 0, width: W, height: H, right: W, bottom: H, x: 0, y: 0, toJSON() {} });
-    const cx = c.reduce((a, p) => a + p.x, 0) / 4 * k, cy = c.reduce((a, p) => a + p.y, 0) / 4 * k;
     const hx = W / 2, hy = H - 18 - 12; // the rotate handle, bottom middle
     cv.dispatchEvent(ptr("pointerdown", hx, hy));
     const side = quadSideRatio(c);

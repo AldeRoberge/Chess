@@ -1,10 +1,10 @@
 import { REVISION } from "three";
 import { openStream } from "./devices";
 
-export interface EnvRow { label: string; value: string }
+interface EnvRow { label: string; value: string }
 /** Per-check facts shown in the system table: a one-line summary and the rows behind its dropdown. */
-export interface CheckAction { id: string; label: string; icon: string }
-export type EnvDetail = Record<string, { summary: string; rows: EnvRow[]; status?: "warn"; actions?: CheckAction[] }>;
+interface CheckAction { id: string; label: string; icon: string }
+type EnvDetail = Record<string, { summary: string; rows: EnvRow[]; status?: "warn"; actions?: CheckAction[] }>;
 export interface Env {
   mediaDevices: boolean; webgl: boolean; audio: boolean; speech: boolean; worker: boolean; stockfish: boolean; gamepad: boolean;
   detail?: EnvDetail;

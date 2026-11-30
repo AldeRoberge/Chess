@@ -27,7 +27,7 @@ export function notify(message: string, actions: { label: string; run: () => voi
   return n;
 }
 
-export interface PanelApi {
+interface PanelApi {
   list(): Backup[];
   restore(b: Backup): void;
   remove(b: Backup): void;

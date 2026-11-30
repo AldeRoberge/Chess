@@ -9,7 +9,7 @@ import type { PieceOverlay as PieceView } from "../world/pieceOverlay";
 import type { FxCall } from "../fx/types";
 import type { CalibrationView } from "../vision/autoCalibrate";
 
-export interface ClockView { mode: "digits" | "circle" | "square"; showCert: boolean; clock: ClockEstimate }
+interface ClockView { mode: "digits" | "circle" | "square"; showCert: boolean; clock: ClockEstimate }
 export interface PoseData { id: string; joints: ([number, number, number] | null)[]; seat?: string }
 
 /** Latest values published by sink nodes for the side panels (3D view, projector output, log). */

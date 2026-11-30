@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { Graph } from "./graph";
-import { AMPLE_W, GROUP_COLORS, fitAround, nextGroupId, nodesInside, organize } from "./groups";
+import { AMPLE_W, fitAround, nextGroupId, nodesInside, organize } from "./groups";
 import { createRegistry } from "../plugins";
 import { WORKFLOWS } from "../workflows";
 

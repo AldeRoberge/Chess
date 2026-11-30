@@ -33,7 +33,7 @@ export interface FxCall {
 
 export const PIECE_VALUE: Record<string, number> = { p: 1, n: 3, b: 3, r: 5, q: 9, k: 0 };
 
-export const PALETTE: Record<string, FxRGB> = {
+const PALETTE: Record<string, FxRGB> = {
   cyan: [60, 220, 255], magenta: [255, 70, 220], gold: [255, 200, 70], emerald: [70, 255, 160], ice: [190, 230, 255],
   ember: [255, 110, 50], rose: [255, 100, 140], violet: [160, 110, 255], white: [255, 255, 255],
 };

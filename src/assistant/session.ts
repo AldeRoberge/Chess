@@ -17,7 +17,7 @@ export type SessionEvent =
   | { type: "needKey"; draft: string }
   | { type: "cleared" };
 
-export interface SessionDeps {
+interface SessionDeps {
   host: AssistantHost;
   watcher: Pick<Watcher, "take">;
   /** The key and model are read per message, so changing them in settings takes effect at once. */

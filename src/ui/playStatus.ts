@@ -1,5 +1,5 @@
 /** What the table panel says about whether a real game can start. */
-export interface PlayNote {
+interface PlayNote {
   tone: "wait" | "ready" | "go" | "bad";
   title: string;
   detail: string;

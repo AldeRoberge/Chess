@@ -4,7 +4,7 @@ import { Chess } from "chess.js";
  * The game in progress, kept in localStorage so a reload or a restart of the app picks it up where it stopped.
  * Only the moves are stored: the position is rebuilt by replaying them, so a stored game is always legal.
  */
-export interface SavedGame {
+interface SavedGame {
   moves: string[];
   /** who the player was facing, so the same opponent comes back */
   mode?: "engine" | "human" | null;

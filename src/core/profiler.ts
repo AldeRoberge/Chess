@@ -3,7 +3,7 @@
  * a capture is running), so the idle cost is one boolean check. Per-node tick timings are always kept
  * in small ring buffers because the node editor shows them live.
  */
-export interface Span {
+interface Span {
   name: string;
   /** 0 = frame section, 1 = node / sub-section, 2+ = inner spans. */
   depth: number;
@@ -23,7 +23,7 @@ export interface FrameRecord {
 
 const NODE_RING = 120;
 
-export interface NodeSeries {
+interface NodeSeries {
   ring: Float32Array;
   /** Samples written so far (ring index = n % NODE_RING). */
   n: number;

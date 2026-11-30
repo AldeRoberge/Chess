@@ -6,7 +6,7 @@ import type { GrayFrame, Pt } from "./types";
  * edges close together), so: gradient strength -> box blur -> Otsu threshold -> biggest blob -> convex hull -> the four
  * hull points furthest along the picture's diagonals.
  */
-export interface FindOpts {
+interface FindOpts {
   /** Scales the texture threshold: below 1 grows the blob (looser), above 1 shrinks it. */
   tScale?: number;
   /** Scales the blur radius that merges nearby edges into one blob. */

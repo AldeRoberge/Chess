@@ -1,7 +1,7 @@
 import type { FxCue, FxRGB } from "./types";
 
 /** Everything a painter needs. Units: pixels relative to the board's top-left corner, seconds. */
-export interface FxGeom {
+interface FxGeom {
   ctx: CanvasRenderingContext2D;
   /** Pixels per board square. */
   px: number;
@@ -19,7 +19,7 @@ export interface FxGeom {
   rand: () => number;
 }
 
-export interface EffectDef { id: string; label: string; desc: string; duration: number; draw(g: FxGeom): void }
+interface EffectDef { id: string; label: string; desc: string; duration: number; draw(g: FxGeom): void }
 
 const ease = (t: number) => 1 - (1 - t) ** 3;
 const clamp01 = (v: number) => Math.min(1, Math.max(0, v));

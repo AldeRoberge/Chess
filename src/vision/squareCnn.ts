@@ -1,7 +1,7 @@
 import { CROP } from "./squareCrops";
 
 /** Layer as exported by ml/train.py: weights are base64 little-endian float32. */
-export interface CnnLayerJson { type: "conv" | "dense"; in: number; out: number; stride?: number; w: string; b: string; last?: boolean }
+interface CnnLayerJson { type: "conv" | "dense"; in: number; out: number; stride?: number; w: string; b: string; last?: boolean }
 export interface CnnJson { crop: number; layers: CnnLayerJson[] }
 
 interface Layer { type: "conv" | "dense"; cin: number; cout: number; stride: number; w: Float32Array; b: Float32Array }

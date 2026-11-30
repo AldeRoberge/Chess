@@ -23,7 +23,7 @@ const OTHER = { title: "Other", color: GROUP_COLORS[7], match: /./ };
 const roleOf = (type: string) => ROLES.find((r) => r.match.test(type)) ?? OTHER;
 
 /** Longest-path column of every node; feedback wires stop mattering after one pass per node. */
-export function depths(g: GraphJSON): Map<string, number> {
+function depths(g: GraphJSON): Map<string, number> {
   const d = new Map(g.nodes.map((n) => [n.id, 0]));
   for (let pass = 0; pass < g.nodes.length; pass++) {
     let moved = false;

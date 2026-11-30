@@ -1,6 +1,6 @@
 import { Chess } from "chess.js";
 import { sqIndex } from "../vision/types";
-import { SQUARE, TABLE_Y, boardToWorld } from "../world/coords";
+import { TABLE_Y, boardToWorld } from "../world/coords";
 import type { Piece3D, Scene3D } from "./render3d";
 import { armPose, restTarget, type ArmPose, type Hand, type V3 } from "./arm";
 

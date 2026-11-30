@@ -17,7 +17,7 @@ describe("RenderPool", () => {
   it("returns frames and keeps a camera on the same worker", async () => {
     const log: number[][] = []; const pool = new RenderPool(2, () => fake(log));
     expect(pool.supported).toBe(true);
-    const a1 = await pool.request(job("A")), a2 = await pool.request(job("A"));
+    const a1 = await pool.request(job("A")); await pool.request(job("A"));
     expect(a1.width).toBe(FRAME_W); expect(a1.data.length).toBe(FRAME_W * FRAME_H); expect(a1.t).toBe(5);
     expect(log.filter((l) => l.length === 2)).toHaveLength(1); // both A jobs hit one worker
     pool.dispose();

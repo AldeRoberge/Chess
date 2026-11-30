@@ -12,8 +12,8 @@ export const COACH_LEVELS: { value: CoachLevel; label: string; hint: string }[] 
 /** 0 = off .. 4 = expert. */
 export const coachTier = (l: CoachLevel | undefined): number => ({ off: 0, beginner: 1, intermediate: 2, advanced: 3, expert: 4 })[l ?? "off"] ?? 0;
 
-export interface CoachSettings { level: CoachLevel; opponentTalks: boolean }
-export const DEFAULT_COACH: CoachSettings = { level: "intermediate", opponentTalks: true };
+interface CoachSettings { level: CoachLevel; opponentTalks: boolean }
+const DEFAULT_COACH: CoachSettings = { level: "intermediate", opponentTalks: true };
 
 const KEY = "chess.coach";
 const isLevel = (v: unknown): v is CoachLevel => COACH_LEVELS.some((l) => l.value === v);

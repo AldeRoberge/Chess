@@ -2,7 +2,7 @@ import { SQUARE, TABLE_Y } from "../world/coords";
 import { solveHomography } from "./homography";
 import type { Pt } from "./types";
 
-export interface CameraPose { pos: [number, number, number]; target: [number, number, number] }
+interface CameraPose { pos: [number, number, number]; target: [number, number, number] }
 
 const norm = (a: number[]) => Math.hypot(a[0], a[1], a[2]);
 const cross = (a: number[], b: number[]) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];

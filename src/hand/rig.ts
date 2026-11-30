@@ -7,9 +7,9 @@ import { applyJointPose, applyRecipe, captureJointPose, closePinchToObject, quat
 import { HAND_POSE_RECIPES, lerpRecipe } from "./poses";
 
 /** Gap between thumb and index bone tips (metres) when pinching a chess piece's neck. */
-export const PINCH_GAP = 0.016;
+const PINCH_GAP = 0.016;
 /** How curled an idle hand rests (0 open .. 1 fist). */
-export const IDLE_CURL = 0.2;
+const IDLE_CURL = 0.2;
 const JOINTS = new Set<string>(HAND_JOINT_NAMES);
 const DOWN = new THREE.Vector3(0, -1, 0);
 

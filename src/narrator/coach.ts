@@ -26,7 +26,7 @@ interface Concept {
 const C = (id: string, kind: Concept["kind"], name: [string, string], art: [string, string], simple: [string, string], short: [string, string], extra: Partial<Concept> = {}): Concept =>
   ({ id, kind, name: { en: name[0], fr: name[1] }, art: { en: art[0], fr: art[1] }, simple: { en: simple[0], fr: simple[1] }, short: { en: short[0], fr: short[1] }, ...extra });
 
-export const CONCEPTS: Record<string, Concept> = Object.fromEntries([
+const CONCEPTS: Record<string, Concept> = Object.fromEntries([
   // openings
   C("queens-gambit", "opening", ["Queen's Gambit", "gambit dame"], ["the Queen's Gambit", "le gambit dame"],
     ["White offers the c-pawn to pull Black's d-pawn away from the centre", "les blancs offrent le pion c pour détourner le pion d noir du centre"],
@@ -125,7 +125,7 @@ const BOOK: [string, string[]][] = [
 /** Trivia the table can bring up between moves. `adv` questions wait for intermediate players and up. */
 interface Trivia { id: string; q: Bi; a: Bi; adv?: boolean }
 const T = (id: string, q: [string, string], a: [string, string], adv = false): Trivia => ({ id, q: { en: q[0], fr: q[1] }, a: { en: a[0], fr: a[1] }, adv });
-export const TRIVIA: Trivia[] = [
+const TRIVIA: Trivia[] = [
   T("gambit", ["Do you know what a gambit is?", "Tu sais ce qu'est un gambit ?"],
     ["A gambit is an opening where a player sacrifices material, usually a pawn, to get quick development or the initiative.", "Un gambit, c'est une ouverture où l'on sacrifie du matériel, souvent un pion, pour gagner du développement ou l'initiative."]),
   T("values", ["Do you know what each piece is worth?", "Tu connais la valeur de chaque pièce ?"],
@@ -178,7 +178,7 @@ const PIECE: Record<Lang, Record<string, string>> = {
   fr: { p: "le pion", n: "le cavalier", b: "le fou", r: "la tour", q: "la dame", k: "le roi" },
 };
 
-export interface CoachConfig {
+interface CoachConfig {
   level: CoachLevel;
   lang: Lang;
   /** The AI opponent's colour while a game against it runs; null = no opponent at the table. */
