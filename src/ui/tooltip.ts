@@ -7,6 +7,9 @@
  * Or compute lazily: tooltips.add((el) => Tip | null). Resolvers see every ancestor of the hovered element,
  * innermost first, so a pin wins over its node. Plain `title` attributes are adopted (and silenced) automatically.
  * Open cards re-resolve every 250 ms, so live values (fidelity, latency, signals) tick while you read them.
+ *
+ * Cards stay out of the way: none while a menu or dropdown is open, none that only repeat the label already on
+ * screen, and a generous hover delay so passing over the UI does not flash cards.
  */
 export interface TipRow { label: string; value: string; bar?: number; tone?: "ok" | "warn" | "bad" }
 /** What a signal is carrying right now: a camera image and/or a short list of fields. */
@@ -15,7 +18,7 @@ export interface TipPreview { frame?: { width: number; height: number; data: Arr
 export interface Tip { title: string; body?: string; tag?: string; color?: string; rows?: TipRow[]; keys?: string[]; hint?: string; preview?: TipPreview | null }
 export type TipResolver = (el: Element) => Tip | null;
 
-export const SHOW_DELAY = 380;
+export const SHOW_DELAY = 650;
 const WARM_MS = 260;
 const LIVE_MS = 250;
 const MARGIN = 8;
@@ -31,16 +34,31 @@ export function parseTip(el: HTMLElement): Tip | null {
   return { title: d.tip, body: d.tipBody, tag: d.tipTag, color: d.tipColor, rows, keys: d.tipKeys?.split(","), hint: d.tipHint };
 }
 
-const KIND: Record<string, string> = { button: "button", select: "menu", textarea: "text", a: "link", summary: "toggle" };
-/** Every control gets a card: its aria-label, placeholder or visible text, so nothing is silent. */
+const norm = (s: string | null | undefined) => (s ?? "").replace(/\s+/g, " ").trim().toLowerCase();
+const visibleText = (e: Element) => norm(e.textContent);
+
+/** Icon-only buttons get their accessible name as a card. Anything with visible text already says what it is. */
 export function fallbackTip(e: HTMLElement): Tip | null {
-  const tag = e.tagName.toLowerCase(), type = (e as HTMLInputElement).type;
-  const control = tag in KIND || tag === "input" || e.getAttribute("role") === "button" || e.getAttribute("role") === "tab";
-  if (!control) return null;
-  const kind = tag === "input" ? (type === "checkbox" ? "checkbox" : type === "range" ? "slider" : "field") : KIND[tag] ?? "button";
-  const name = e.getAttribute("aria-label") || (e as HTMLInputElement).placeholder || (e.textContent ?? "").replace(/\s+/g, " ").trim() || e.closest("label")?.textContent?.trim();
+  const tag = e.tagName.toLowerCase(), role = e.getAttribute("role");
+  if (!(tag === "button" || tag === "a" || role === "button" || role === "tab")) return null;
+  if (visibleText(e)) return null;
+  const name = e.getAttribute("aria-label")?.replace(/\s+/g, " ").trim();
   if (!name || name.length > 60) return null;
-  return { title: name, tag: kind };
+  return { title: name };
+}
+
+/** A card that is only the element's own visible label (no body, rows, keys...) tells the reader nothing. */
+export function isRedundant(el: Element, t: Tip): boolean {
+  if (t.body || t.rows?.length || t.keys?.length || t.hint || t.preview) return false;
+  const title = norm(t.title);
+  return !!title && visibleText(el) === title;
+}
+
+/** Open menus, dropdowns and context menus: no card may sit on top of them. */
+const OPEN_MENU = '[aria-haspopup][aria-expanded="true"], [role="menu"]:not([hidden])';
+export function menuOpen(doc: Document): boolean {
+  for (const m of doc.querySelectorAll<HTMLElement>(OPEN_MENU)) if (!m.closest("[hidden]")) return true;
+  return false;
 }
 
 export interface Box { x: number; y: number; w: number; h: number }
@@ -112,6 +130,7 @@ export class Tooltips {
       if (e instanceof HTMLElement && e.title && !e.dataset.tip) { e.dataset.tip = e.title; e.removeAttribute("title"); }
       let tip = e instanceof HTMLElement ? parseTip(e) : null;
       for (let i = 0; !tip && i < this.resolvers.length; i++) tip = this.resolvers[i](e);
+      if (tip && isRedundant(e, tip)) return null;
       if (tip) return { el: e, tip };
       if (!fallback && e instanceof HTMLElement) { const t = fallbackTip(e); if (t) fallback = { el: e, tip: t }; }
     }
@@ -120,6 +139,7 @@ export class Tooltips {
 
   private over = (ev: Event) => {
     if (this.menuAt) return;
+    if (menuOpen(this.doc)) { this.hide(); return; }
     const f = this.find(ev.target);
     if (!f) { this.suppressed = null; this.hide(); return; }
     if (f.el === this.src || f.el === this.pending || f.el === this.suppressed) return;
@@ -132,7 +152,7 @@ export class Tooltips {
 
   private focus = (ev: Event) => {
     const t = ev.target as Element;
-    if (this.menuAt) return;
+    if (this.menuAt || menuOpen(this.doc)) return;
     let visible = true;
     try { visible = t.matches(":focus-visible"); } catch { /* old engines: treat as keyboard focus */ }
     const f = visible ? this.find(t) : null;
@@ -141,6 +161,7 @@ export class Tooltips {
 
   private show(el: Element, tip: Tip) {
     this.hide(true);
+    if (menuOpen(this.doc)) return;
     this.setSrc(el); this.pending = null;
     const r = el.getBoundingClientRect();
     this.follow = r.width > 240 || r.height > 90 || el.hasAttribute("data-tip-live");
@@ -153,7 +174,7 @@ export class Tooltips {
 
   private refresh() {
     if (!this.src) return;
-    if (this.menuAt) { this.hide(); return; }
+    if (this.menuAt || menuOpen(this.doc)) { this.hide(); return; }
     const at = this.src.isConnected ? this.src : (this.doc.elementFromPoint?.(this.px, this.py) ?? null);
     const f = this.find(at);
     if (!f) { this.hide(); return; }

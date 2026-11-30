@@ -94,6 +94,29 @@ describe("Tooltips", () => {
     expect(shown()).toBe(false);
   });
 
+  it("stays quiet on labelled controls and only names icon-only buttons", () => {
+    document.body.innerHTML = `<button id="t">View</button><button id="d" data-tip="Save">Save</button><button id="i" aria-label="Close"><svg></svg></button>`;
+    for (const id of ["t", "d"]) { fire(document.getElementById(id)!, "pointerover"); vi.advanceTimersByTime(SHOW_DELAY); expect(shown()).toBe(false); }
+    fire(document.getElementById("i")!, "pointerover"); vi.advanceTimersByTime(SHOW_DELAY);
+    expect(shown()).toBe(true);
+    expect(tt.el.querySelector(".tip-title")!.textContent).toBe("Close");
+    expect(tt.el.querySelector(".tip-tag")).toBeNull();
+  });
+
+  it("never shows over an open menu, and hides when one opens", () => {
+    document.body.innerHTML = `<button id="m" aria-haspopup="menu" aria-expanded="false">View</button><div id="menu" role="menu" hidden><button id="x" role="menuitem" data-tip="Nodes" data-tip-body="More">Nodes</button></div><button id="a" data-tip="Alpha" data-tip-body="First"></button>`;
+    const m = document.getElementById("m")!, menu = document.getElementById("menu")!, x = document.getElementById("x")!, a2 = document.getElementById("a")!;
+    fire(a2, "pointerover"); vi.advanceTimersByTime(SHOW_DELAY);
+    expect(shown()).toBe(true);
+    m.setAttribute("aria-expanded", "true"); menu.hidden = false; vi.advanceTimersByTime(300);
+    expect(shown()).toBe(false);
+    fire(x, "pointerover"); vi.advanceTimersByTime(SHOW_DELAY);
+    expect(shown()).toBe(false);
+    m.setAttribute("aria-expanded", "false"); menu.hidden = true;
+    fire(document.body, "pointerover"); fire(a2, "pointerover"); vi.advanceTimersByTime(SHOW_DELAY);
+    expect(shown()).toBe(true);
+  });
+
   it("refreshes live content from resolvers while open", () => {
     let n = 1;
     tt.add((el) => (el.id === "p" ? { title: "Live", rows: [{ label: "n", value: String(n) }] } : null));

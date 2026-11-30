@@ -541,7 +541,7 @@ export class WorldPanel {
   }
 
   private toggle(label: string, on: boolean, cb: (v: boolean) => void) {
-    const l = el("label", "chk"); l.dataset.tip = label; l.dataset.tipTag = "toggle";
+    const l = el("label", "chk"); l.dataset.tip = label;
     l.dataset.tipBody = { "Projector frusta": "Draws the cone of light each projector throws, so you can see what it covers.", "Projected content": "Shows the overlay (move hints, clock, menu) as it lands on the table, as the projector would draw it." }[label] ?? ""; const c = el("input"); c.type = "checkbox"; c.checked = on; c.onchange = () => cb(c.checked); l.append(c, document.createTextNode(label)); return l;
   }
 
