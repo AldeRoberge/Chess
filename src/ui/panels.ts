@@ -34,6 +34,8 @@ const downloadText = (name: string, s: string) => {
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 };
 const flipped = () => viewSettings().display.flip;
+/** Longest the Game board canvas may go without a repaint, so time-based overlay animations keep moving while the position is idle. */
+const BOARD_HEARTBEAT_MS = 33;
 const visSq = (sq: number) => (flipped() ? 63 - sq : sq);
 const tableXY = (q: { x: number; y: number }) => (flipped() ? { x: 8 - q.x, y: 8 - q.y } : q);
 const GLYPH: Record<string, string> = { wp: "♙", wn: "♘", wb: "♗", wr: "♖", wq: "♕", wk: "♔", bp: "♟", bn: "♞", bb: "♝", br: "♜", bq: "♛", bk: "♚" };
@@ -325,6 +327,7 @@ export class TablePanel {
     const key = `${turn}|${clk}|${hist.join(" ")}|${taken}|${this.viewPly ?? "live"}|${end?.kind ?? ""}|${top}|${bus.botColor ?? ""}|${bus.director?.elo ?? ""}`;
     if (key === this.gameKey) return;
     this.gameKey = key;
+    this.boardSig = null; // the board canvas shows the position too, so it repaints with the move list
     this.paintSide(this.topSeat, top, missing(top === "w" ? "b" : "w"));
     this.paintSide(this.botSeat, top === "w" ? "b" : "w", missing(top === "w" ? "w" : "b"));
     const head = el("div", "cc-moves-head"); head.append(el("span", "", "Moves"));
@@ -429,12 +432,20 @@ export class TablePanel {
   }
 
   private lastFrame = -1e9;
+  /** What the board canvas was last drawn from. null forces a repaint (the moves or the position changed). */
+  private boardSig: unknown[] | null = null;
+  private boardAt = -1e9;
   frame(now: number) {
     const vs = viewSettings(), disp = vs.display;
     if (!dueFrame(now, this.lastFrame, vs.render.fps)) return;
     this.lastFrame = now;
     this.adoptTracked();
     this.paintFlip(); this.paintPlay(); this.paintCaption(); this.paintGame(); this.paintBoardAria();
+    // The canvas repaints only when something it shows has changed. Time-based animations (dwell rings, the bot's pulse) still refresh every BOARD_HEARTBEAT_MS.
+    const sig: unknown[] = [bus.game, bus.director, bus.board, bus.engineHint, bus.insight, bus.clockView, bus.pieceView, bus.outline, bus.reconcile, bus.botColor, virtualTable.game, virtualTable.hand, virtualTable.carried, virtualTable.pointer, virtualTable.busy, this.sel, this.cursor, this.over, this.drag, this.viewPly, this.pending, this.px, this.margin, disp, vs.render.scale, boardTheme(), flipped()];
+    const prev = this.boardSig;
+    if (prev && prev.length === sig.length && sig.every((v, i) => v === prev[i]) && now - this.boardAt < BOARD_HEARTBEAT_MS) { this.paintInfo(); return; }
+    this.boardSig = sig; this.boardAt = now;
     const c = this.cv.getContext("2d")!, px = this.px, m = this.margin, th = boardTheme();
     const k = pixelRatio(vs.render.scale), side = Math.round((8 + m * 2) * px * k); // backing resolution only: CSS keeps the canvas at 100% width
     if (this.cv.width !== side) this.cv.width = this.cv.height = side;
@@ -497,6 +508,10 @@ export class TablePanel {
     if (this.over !== null) { const v = visSq(this.over); c.strokeStyle = "rgba(255,255,255,.9)"; c.lineWidth = 2; c.strokeRect((v % 8) * px + 1, Math.floor(v / 8) * px + 1, px - 2, px - 2); }
     c.restore();
     drawTableOverlay(c, px, m, ov, now / 1000, false, "over");
+    this.paintInfo();
+  }
+  /** The one-line status under the board (phase, tracker, cameras). */
+  private paintInfo() {
     const g = bus.game, d = bus.director;
     const cams = bus.cameras.map((c) => `Camera ${c.id} is ${c.online ? "online" : "offline"}`).join(", ");
     this.info.textContent = `${d?.phase ?? "idle"}${d?.mode ? ` · ${d.mode === "engine" ? `Stockfish ${d.elo}` : "2 players"}` : ""} · tracker: ${g?.status ?? "—"}${g?.history.length ? ` · ${g.history.slice(-6).join(" ")}` : ""}${cams ? ` · ${cams}` : ""}`;

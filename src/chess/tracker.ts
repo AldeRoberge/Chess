@@ -53,6 +53,8 @@ export const defaultTrackerConfig = (): TrackerConfig => ({ maxCost: 0.8, margin
 
 const gridOf = (game: Chess): string[] =>
   game.board().flat().map((p) => (p ? p.color : ""));
+/** A legal move (or pair of moves) and the occupancy + colour grid it leads to, before any picture is compared with it. */
+interface RawCand { moves: Move[]; grid: string[]; gridKey: string; key: string }
 const START_GRID = gridOf(new Chess()).join(",");
 
 /**
@@ -75,6 +77,8 @@ export class PositionTracker {
   private keepBad = false;
   /** Extra blobs already present when a legal move was confirmed (e.g. a knight's shadow). */
   private acceptedExtras = new Map<number, string>();
+  /** Legal candidates of the current position (see enumerate). */
+  private enumMemo: { fen: string; depth1: RawCand[]; pairs: Map<string, RawCand[]> } | null = null;
 
   constructor(cfg: Partial<TrackerConfig> = {}) {
     this.cfg = { ...defaultTrackerConfig(), ...cfg };
@@ -158,6 +162,27 @@ export class PositionTracker {
   /** The current position as a result with no change in it (what a node publishes between moves). */
   snapshot(): TrackResult { return this.base("synced", [], [], 1); }
 
+  /** Every legal move from `g` (after `prefix`), with the grid it leads to. Only `cfg.promotion` promotions are kept. */
+  private legal(g: Chess, prefix: Move[]): RawCand[] {
+    const out: RawCand[] = [];
+    for (const m of g.moves({ verbose: true })) {
+      if (m.promotion && m.promotion !== this.cfg.promotion) continue;
+      g.move(m);
+      const grid = gridOf(g);
+      out.push({ moves: [...prefix, m], grid, gridKey: grid.join(","), key: g.fen() });
+      g.undo();
+    }
+    return out;
+  }
+
+  /** The legal one-move candidates of the tracked position, reused by every observation until the position changes. */
+  private enumerate(): { fen: string; depth1: RawCand[]; pairs: Map<string, RawCand[]> } {
+    const fen = this.game.fen();
+    const m = this.enumMemo;
+    if (m && m.fen === fen) return m;
+    return this.enumMemo = { fen, depth1: this.legal(this.game, []), pairs: new Map() };
+  }
+
   observe(b: BoardBelief): TrackResult {
     const events: ExperienceEvent[] = [];
     const obsGrid = Array.from({ length: 64 }, (_, i) => (b.occ[i] > 0.5 ? (b.white[i] > 0.5 ? "w" : "b") : ""));
@@ -230,35 +255,34 @@ export class PositionTracker {
     const surplus = obsGrid.filter(Boolean).length > exp.filter(Boolean).length;
 
     // score every legal move, then (only if needed) every legal pair
-    type Cand = { moves: Move[]; cost: number; key: string; grid: string[]; unsure: number };
+    type Cand = { moves: Move[]; cost: number; key: string; grid: string[]; gridKey: string; unsure: number };
     // squares a candidate changes that the cameras are still unsure about: committing now would be a guess
     const unsureOf = (grid: string[]) => { let n = 0; for (let i = 0; i < 64; i++) if (grid[i] !== exp[i] && b.conf[i] < this.cfg.minConf) n++; return n; };
-    const cands: Cand[] = [];
-    const try1 = (g: Chess, prefix: Move[]) => {
-      for (const m of g.moves({ verbose: true })) {
-        if (m.promotion && m.promotion !== this.cfg.promotion) continue;
-        g.move(m);
-        const grid = gridOf(g);
-        cands.push({ moves: [...prefix, m], cost: this.cost(grid, resolve(grid), b.conf), key: g.fen(), grid, unsure: unsureOf(grid) });
-        g.undo();
-      }
-    };
-    try1(this.game, []);
+    // Which moves are legal depends only on the position, not on the picture, so they are enumerated once per position.
+    // Only the cost of each one is worked out for this observation.
+    const enumd = this.enumerate();
+    const score = (r: RawCand): Cand => ({ moves: r.moves, cost: this.cost(r.grid, resolve(r.grid), b.conf), key: r.key, grid: r.grid, gridKey: r.gridKey, unsure: unsureOf(r.grid) });
+    const cands: Cand[] = enumd.depth1.map(score);
     cands.sort((a, c) => a.cost - c.cost);
     if (!cands.length || cands[0].cost > this.cfg.maxCost) {
       const seed = [...cands].slice(0, 12);
       for (const s of seed) {
-        const g = new Chess(this.game.fen());
-        g.move(s.moves[0]);
-        try1(g, [s.moves[0]]);
-        // drop depth-1 duplicates of seeds when pairs are appended
+        // the replies to one seed move, enumerated the first time that seed is needed in this position
+        let pairs = enumd.pairs.get(s.key);
+        if (!pairs) {
+          const g = new Chess(this.game.fen());
+          g.move(s.moves[0]);
+          pairs = this.legal(g, [s.moves[0]]);
+          enumd.pairs.set(s.key, pairs);
+        }
+        for (const r of pairs) cands.push(score(r));
       }
       cands.sort((a, c) => a.cost - c.cost);
     }
 
     const best = cands[0];
     // runner-up must lead to a *different* occupancy grid, otherwise it is an equivalent explanation
-    const rival = cands.find((c) => c.key !== best?.key && c.grid.join(",") !== best?.grid.join(","));
+    const rival = cands.find((c) => c.key !== best?.key && c.gridKey !== best?.gridKey);
     const ok = best && best.cost <= this.cfg.maxCost && (!rival || rival.cost - best.cost >= this.cfg.margin);
 
     // A castle that is only half-seen (the king has stepped, the rook's square is still unread) must wait.
@@ -274,7 +298,7 @@ export class PositionTracker {
     const touched = (c: Cand) => { const t: number[] = []; for (let i = 0; i < 64; i++) if (c.grid[i] !== exp[i]) t.push(i); return t; };
     const fits = cands.filter((c) => c.moves.length === 1 && touched(c).every((i) => c.grid[i] === resolve(c.grid)[i]));
     let sole: Cand | null = null;
-    if (fits.length && new Set(fits.map((c) => c.grid.join(","))).size === 1) {
+    if (fits.length && new Set(fits.map((c) => c.gridKey)).size === 1) {
       // A soft extra blob on an empty square (a knight's shadow, a lamp spot) is not a stray: only firm disagreements count.
       const own = new Set(touched(fits[0])), mover = this.game.turn(), stray = diff.filter((i) => !own.has(i) && !(!exp[i] && obsGrid[i] && b.conf[i] < this.cfg.minConf));
       if (stray.length <= 2 && !stray.some((i) => exp[i] === mover && !obsGrid[i] && b.conf[i] >= this.cfg.minConf)) sole = fits[0];

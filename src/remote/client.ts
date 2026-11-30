@@ -111,7 +111,9 @@ export function mountRemote(root: HTMLElement, deps: RemoteDeps = {}) {
   const tabBtns = (["moves", "camera", "info", "calibrate"] as Tab[]).map((t) => { const b = withIcon(el("button", "", { moves: "Moves", camera: "Camera", info: "Game info", calibrate: "Calibrate" }[t]), { moves: "list", camera: "camera", info: "info", calibrate: "setup" }[t], 18); b.type = "button"; b.setAttribute("role", "tab"); b.onclick = () => { tab = t; drawPanel(); markTabs(); }; tabs.append(b); return b; });
   const panel = el("div", "rm-panel"); panel.setAttribute("role", "tabpanel");
 
-  function build() { page.replaceChildren(head, turn, clocksEl, boardEl, confidence, promoEl, nav, acts, notice, tabs, panel, bottom); draw(); }
+  // The controls sit in one wrapper so a landscape phone can set the board beside them; portrait lays the same children out in one column (remote.css).
+  const side = el("div", "rm-side");
+  function build() { side.replaceChildren(head, turn, clocksEl, confidence, promoEl, nav, acts, notice, tabs, panel, bottom); page.replaceChildren(side, boardEl); draw(); }
   const markTabs = () => tabBtns.forEach((b, i) => { const on = (["moves", "camera", "info", "calibrate"] as Tab[])[i] === tab; b.classList.toggle("on", on); b.setAttribute("aria-selected", String(on)); });
 
   const total = () => st?.moves.length ?? 0;

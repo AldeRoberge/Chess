@@ -428,11 +428,11 @@ it("Ctrl+F searches the workflow and Enter opens the assistant with the query an
   const finder = document.querySelector<HTMLElement>(".app-search")!;
   expect(finder.hidden).toBe(false);
   const scope = finder.querySelector("select")!, input = finder.querySelector("input")!;
-  input.value = "vision.boardReader"; scope.value = "everywhere"; scope.dispatchEvent(new Event("change"));
+  input.value = "vision.observe"; scope.value = "everywhere"; scope.dispatchEvent(new Event("change"));
   expect(document.body.classList.contains("simple")).toBe(false);
   expect(app.editor.selection()).toHaveLength(1); expect(root.querySelector(".search-match")).toBeTruthy();
   input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }));
   expect(app.route()).toEqual({ page: "assistant" }); expect(finder.hidden).toBe(false);
-  expect(submit).toHaveBeenCalledOnce(); expect(submit.mock.calls[0][0]).toContain("vision.boardReader");
-  expect(submit.mock.calls[0][0]).toContain("Board Reader (Workflow");
+  expect(submit).toHaveBeenCalledOnce(); expect(submit.mock.calls[0][0]).toContain("vision.observe");
+  expect(submit.mock.calls[0][0]).toContain("Camera Reading (Workflow");
 });

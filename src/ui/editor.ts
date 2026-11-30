@@ -30,7 +30,7 @@ const portDot = (dot: HTMLElement, hex: string) => { dot.style.background = port
 const h = <K extends keyof HTMLElementTagNameMap>(tag: K, cls = "", text = "") => { const e = document.createElement(tag); if (cls) e.className = cls; if (text) e.textContent = text; return e; };
 
 interface View { x: number; y: number; k: number }
-interface NodeView { heat: { bar: HTMLElement; spark: HTMLCanvasElement; txt: HTMLElement }; el: HTMLElement; preview?: HTMLCanvasElement; generic?: boolean; fid: HTMLElement; ms: HTMLElement; err: HTMLElement; params: Map<string, (v: any) => void>; statKey?: string; seen?: Map<string, unknown>; pins: Map<string, HTMLElement>; paint?: { outs: unknown[]; extra: string; at: number }; cost?: number; hidden?: boolean; holdUntil?: number; fadeAt?: number }
+interface NodeView { heat: { bar: HTMLElement; spark: HTMLCanvasElement; txt: HTMLElement }; el: HTMLElement; preview?: HTMLCanvasElement; generic?: boolean; fid: HTMLElement; ms: HTMLElement; err: HTMLElement; params: Map<string, (v: any) => void>; statKey?: string; seen?: Map<string, unknown>; pins: Map<string, HTMLElement>; pinCache?: { sig: string; at: Map<string, { x: number; y: number }> }; paint?: { outs: unknown[]; extra: string; at: number }; cost?: number; hidden?: boolean; holdUntil?: number; fadeAt?: number }
 
 /** A preview may repaint at least this often even when nothing it shows seems to have changed (status text, theme, animations). */
 const PREVIEW_REFRESH_MS = 500;
@@ -787,9 +787,16 @@ export class NodeEditor {
     const v = this.views.get(id), n = this.graph.nodes.get(id);
     const dot = v?.pins.get(key);
     if (!v || !n || !dot) return null;
-    let x = dot.offsetWidth / 2, y = dot.offsetHeight / 2, el: HTMLElement | null = dot;
-    while (el && el !== v.el) { x += el.offsetLeft; y += el.offsetTop; el = el.offsetParent as HTMLElement | null; }
-    return { x: n.x + x, y: n.y + y };
+    // A pin's offset inside its node only changes when the node's layout does, so it is measured once and reused until the node is resized or its pins change.
+    const sig = `${v.el.offsetWidth}x${v.el.offsetHeight}|${v.pins.size}`;
+    if (v.pinCache?.sig !== sig) v.pinCache = { sig, at: new Map() };
+    let off = v.pinCache.at.get(key);
+    if (!off) {
+      let x = dot.offsetWidth / 2, y = dot.offsetHeight / 2, el: HTMLElement | null = dot;
+      while (el && el !== v.el) { x += el.offsetLeft; y += el.offsetTop; el = el.offsetParent as HTMLElement | null; }
+      off = { x, y }; v.pinCache.at.set(key, off);
+    }
+    return { x: n.x + off.x, y: n.y + off.y };
   }
 
   private wirePath(a: { x: number; y: number }, b: { x: number; y: number }) {
