@@ -460,7 +460,7 @@ export function boot(root: HTMLElement): Boot {
   const ema = (cur: number, v: number) => cur + (v - cur) * 0.1;
   const perfActions: Record<TipAction, () => void> = {
     "lite": () => { editor.lite = true; }, "hide-nodes": () => setSimple(true), "table-tab": () => go({ page: PAGES[0] }),
-    "quality-low": () => setQuality("low"), "quality-medium": () => setQuality("medium"), "fps-30": () => setRender({ fps: 30 }),
+    "quality-low": () => setQuality("low"), "quality-medium": () => setQuality("medium"),
     "heat-off": () => setHeat(false), "open-perf": () => go({ page: PAGES[3] }), "close-perf": () => go({ page: PAGES[0] }),
   };
   const perfCheck = (now: number) => {
@@ -627,7 +627,7 @@ export function boot(root: HTMLElement): Boot {
       else if (active === 3) perf.frame(now);
     });
     viewMs = ema(viewMs, performance.now() - viewT0);
-    if (now - lastPost > 33 && bus.scene) {
+    if (now - lastPost > 15 && bus.scene) { // one display frame at 60 Hz; a 33 ms gate here halved the 3D scene's update rate to 30 fps
       lastPost = now;
       const g = bus.game;
       profiler.span("scene.post", () => world.post({ type: "state", scene: bus.scene, overlay: { game: g ? { last: g.last, lifted: g.lifted, diff: g.diff, status: g.status } : null, director: bus.director, hint: bus.engineHint, insight: bus.insight, clock: bus.clockView, pieces: bus.pieceView, outline: bus.outline, reconcile: bus.reconcile }, fx: bus.fxSpawns.splice(0) }));

@@ -22,7 +22,7 @@ describe("suggestions", () => {
   });
 
   it("suggests a lighter table only when it is drawn at high quality", () => {
-    expect(suggestions(slow({ viewMs: 12, scale: 1.5, fps: 0 }))[0].actions.map((a) => a.act)).toEqual(["quality-medium", "fps-30"]);
+    expect(suggestions(slow({ viewMs: 12, scale: 1.5, fps: 0 }))[0].actions.map((a) => a.act)).toEqual(["quality-medium"]);
     expect(suggestions(slow({ viewMs: 12, scale: 0.75, fps: 30 }))).toEqual([]);
   });
 
