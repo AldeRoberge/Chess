@@ -8,4 +8,4 @@
 - [x] Measure drag and pan in headless Chromium, counting layout-forcing reads
 - [x] Cache pin offsets per node, cleared when the node changes size; cache node size for culling
 - [x] Run check:ci and confirm the editor tests pass
-- [ ] Open PR with measured numbers and what was not measurable
+- [x] Open PR with measured numbers and what was not measurable
