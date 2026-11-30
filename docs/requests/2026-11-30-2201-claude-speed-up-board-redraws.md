@@ -9,4 +9,4 @@
 - [x] Cache node pin offsets in the node editor; reuse until the node's size or pins change
 - [x] Check Move Tracker spikes: candidate search reviewed, not changed (no profile taken, see PR)
 - [x] Run check:ci
-- [ ] Commit, push, open PR
+- [x] Commit, push, open PR (#5; review request skipped: Alex is the PR author)
