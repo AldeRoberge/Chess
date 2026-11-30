@@ -272,6 +272,9 @@ button.ghost{background:transparent;border-color:transparent;color:var(--text-di
 .chip.on{color:var(--text);border-color:var(--line-hi)}
 /* clickable chips (undo / redo, the ⋯ overflow) */
 button.chip{background:transparent;cursor:pointer;display:inline-flex;align-items:center}
+.chip[data-menu]{cursor:pointer;user-select:none;transition:background-color .12s,border-color .12s}
+.chip[data-menu]:hover,.chip[data-menu][aria-expanded=true]{background:color-mix(in srgb,currentColor 10%,transparent);border-color:currentColor}
+.chip[data-menu]:focus-visible{outline:2px solid var(--signal);outline-offset:1px}
 button.chip:hover:not(:disabled){border-color:var(--line-hi);color:var(--text)}
 button.chip:disabled{opacity:.4;cursor:default}
 .hud-more{align-self:center;margin:0 0 4px 6px}
