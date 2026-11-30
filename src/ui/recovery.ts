@@ -1,12 +1,13 @@
 import type { Backup } from "../setup/backups";
 import { ago } from "../setup/backups";
 import { BUTTON_ICON, withIcon } from "./icons";
+import { qrSvg } from "./qr";
 
 const el = <K extends keyof HTMLElementTagNameMap>(tag: K, cls = "", text = "") => { const e = document.createElement(tag); if (cls) e.className = cls; if (text) e.textContent = text; return e; };
 const btn = (label: string, fn: () => void, cls = "") => { const b = el("button", cls, label); b.type = "button"; b.onclick = fn; return BUTTON_ICON[label] ? withIcon(b, BUTTON_ICON[label]) : b; };
 
 /** A centred dialog with a title, message, optional details and actions. Replaces any earlier notice. Esc, the backdrop or Dismiss closes it. */
-export function notify(message: string, actions: { label: string; run: () => void }[] = [], tone: "info" | "warn" = "info", opts: { title?: string; details?: string[]; onDismiss?: () => void } = {}) {
+export function notify(message: string, actions: { label: string; run: () => void }[] = [], tone: "info" | "warn" = "info", opts: { title?: string; details?: string[]; qr?: string; onDismiss?: () => void } = {}) {
   document.querySelector(".notice")?.remove();
   const n = el("div", `notice ${tone}`); n.setAttribute("role", "alertdialog"); n.setAttribute("aria-modal", "true");
   const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") { e.stopPropagation(); close(); } };
@@ -17,6 +18,7 @@ export function notify(message: string, actions: { label: string; run: () => voi
   const card = el("div", "notice-card");
   const title = opts.title ?? (tone === "warn" ? "Something needs your attention" : "Notice");
   card.append(el("h3", "notice-title", title), el("p", "notice-msg", message));
+  if (opts.qr) { const box = el("div", "notice-qr"); try { box.append(qrSvg(opts.qr)); card.append(box); } catch { /* too long to encode: the address list still shows it */ } }
   if (opts.details?.length) { const ul = el("ul", "notice-details"); for (const d of opts.details) ul.append(el("li", "", d)); card.append(ul); }
   const row = el("div", "notice-actions");
   row.append(...actions.map((a) => btn(a.label, () => { acted = true; a.run(); close(); })), btn("Dismiss", close, actions.length ? "ghost" : ""));

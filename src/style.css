@@ -248,7 +248,8 @@ header button{display:inline-flex;align-items:center;gap:7px}
 .notice-title{margin:0 0 8px;font-size:var(--t-lg,16px)}
 .notice.warn .notice-title{color:var(--amber)}
 .notice-msg{margin:0;line-height:1.5}
-.notice-details{margin:10px 0 0;padding-left:18px;line-height:1.5;opacity:.85}
+.notice-details{margin:10px 0 0;padding-left:18px;line-height:1.5;opacity:.85;overflow-wrap:anywhere}
+.notice-qr{width:min(220px,60vw,40vh);margin:14px auto 0}.notice-qr svg{display:block;width:100%;height:auto;border-radius:6px}
 .notice-actions{display:flex;justify-content:flex-end;gap:8px;margin-top:16px}
 .notice button,.bk button{padding:4px 10px;font-size:var(--t-xs)}
 .notice-actions button{padding:6px 14px;font-size:var(--t-sm)}
