@@ -8,4 +8,4 @@
 - [x] Assistant prompt describes the chain; Calibrate still reads only the old Board Reader (not changed, see PR)
 - [x] Update tests that assume a single Board Reader
 - [x] Run check:ci (1299 passed, type-check and build clean)
-- [ ] Commit, push to claude/project-thread-q1p9c4, open PR
+- [x] Commit, push to claude/project-thread-q1p9c4, open PR (#7; review request skipped: Alex is the author)
