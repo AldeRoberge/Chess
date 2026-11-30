@@ -7,7 +7,7 @@
 @keyframes cm-in{from{opacity:0;transform:translateY(-3px) scale(.985)}}
 .cm-row{display:flex;align-items:center;gap:10px;padding:6px 9px;border-radius:6px;cursor:default;user-select:none;outline:none;white-space:nowrap}
 .cm-row:hover,.cm-row:focus{background:color-mix(in srgb,var(--signal) 18%,transparent)}
-.cm-label{flex:1}
+.cm-label{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis}
 .cm-val{color:var(--text-dim);font:500 var(--t-xs) var(--font-mono,monospace);min-width:1ch;text-align:right}
 .cm-row.on .cm-val{color:var(--signal-hi)}
 .cm-row.disabled{opacity:.4;cursor:not-allowed} /* no pointer-events:none: a disabled row still shows its reason on hover */
@@ -27,3 +27,4 @@
 .cm-search input{flex:1;min-width:0;border:0;outline:0;background:none;color:var(--text);font:400 var(--t-sm) var(--font-ui)}
 .cm-search input::-webkit-search-cancel-button{display:none}
 .cm{min-width:230px}
+@media (pointer:coarse){.cm{min-width:min(260px,calc(100vw - 12px));max-width:calc(100vw - 12px)}.cm-row{min-height:44px;padding:8px 12px}.cm-row .cm-label{white-space:normal}}

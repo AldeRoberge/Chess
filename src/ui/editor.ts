@@ -252,7 +252,7 @@ export class NodeEditor {
     el.append(body);
     const foot = h("div", "ne-foot"); foot.append(ms); el.append(foot); // latency lives below so titles keep their width
     const heat = h("div", "ne-heat"), heatTxt = h("span", "ne-heat-t"), spark = h("canvas", "ne-spark");
-    { const d = Math.min(3, Math.max(1, Math.ceil(window.devicePixelRatio || 1))); spark.width = 120 * d; spark.height = 24 * d; spark.style.width = "120px"; spark.style.height = "24px"; } // sharp on hi-dpi
+    { const d = Math.min(3, Math.max(1, Math.ceil(window.devicePixelRatio || 1))); spark.width = 120 * d; spark.height = 24 * d; } // sharp on hi-dpi; CSS sizes it so it always fits the card
     const track = h("div", "ne-heat-bar"); track.append(h("i"));
     heat.append(track, spark, heatTxt); el.append(heat);
     const grip = h("div", "ne-grip"); grip.dataset.tip = "Resize"; el.append(grip);

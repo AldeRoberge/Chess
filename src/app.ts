@@ -1,7 +1,10 @@
 import { Calibrate, renderCalibration } from "./ui/calibrate";
 import "./style.css";
 import { chipIcons, chipTone } from "./ui/chipIcons";
-import { installContextMenus, registerContextMenu } from "./ui/contextMenu";
+import { installContextMenus, joinGroups, registerContextMenu, type CtxItem } from "./ui/contextMenu";
+import { chipMenuAttrs, installChipMenus } from "./ui/chipMenus";
+import { cameraMenu, cameraPermission, quickDevices } from "./ui/menus/cameraMenu";
+import { renderItems } from "./ui/menus/viewMenu";
 import { appMenu } from "./ui/menus/appMenu";
 import "./ui/setup-wizard.css";
 import "./ui/theme.css";
@@ -21,7 +24,7 @@ import { AudioEngine } from "./scene/audio";
 import { mixer, type Bus, type MixState } from "./scene/mixer";
 import { speakLine } from "./plugins/narration";
 import { buildGraphFromConfig, clearSetup, defaultSetup, loadSetup, saveSetup, withDefaults, type SetupConfig } from "./setup/config";
-import { listCameras, openCamera } from "./setup/devices";
+import { listCameras, openCamera, openStream } from "./setup/devices";
 import { detectEnv } from "./setup/system";
 import { Sfx } from "./ui/sfx";
 import { SetupWizard } from "./ui/wizard";
@@ -131,12 +134,12 @@ export function boot(root: HTMLElement): Boot {
     /* A full read of every stored value (backups included), so it runs rarely: the chip is a rough gauge. */
     if (t - storedAt > 10000) { storedAt = t; stored = 0; try { for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i)!; stored += k.length + (localStorage.getItem(k)?.length ?? 0); } } catch { /* storage unavailable */ } }
     const out: Hud[] = [
-      { tone: "", html: `<span class="chip" data-tip="Actions" data-tip-body="Edits to the workflow this session. A drag counts once." data-tip-rows="Recorded:${edits.actions}|Nodes:${graph.nodes.size}|Wires:${graph.edges.length}">${chipIcons.actions(edits.actions)}${edits.actions} actions</span>` },
-      { tone: chipTone.workflow(edits.patchChars / 1024), html: `<span class="chip${chipTone.workflow(edits.patchChars / 1024)}" data-tip="Workflow size" data-tip-body="Size of the node graph as saved JSON." data-tip-rows="Workflow:${kb(edits.patchChars)}|Nodes:${graph.nodes.size}|Wires:${graph.edges.length}|Unsaved backup:${dirty ? "yes" : "no"}">${chipIcons.workflow(edits.patchChars / 1024)}workflow ${kb(edits.patchChars)}</span>` },
-      { tone: chipTone.hist(edits.chars / 1024), html: `<span class="chip${chipTone.hist(edits.chars / 1024)}" data-tip="History memory" data-tip-body="Memory held by every undo and redo snapshot." data-tip-rows="Snapshots:${edits.undoCount + edits.redoCount + 1}|Total:${kb(edits.chars)}">${chipIcons.hist(edits.chars / 1024)}hist ${kb(edits.chars)}</span>` },
-      { tone: chipTone.store(stored / 5242880), html: `<span class="chip${chipTone.store(stored / 5242880)}" data-tip="Browser storage" data-tip-body="Everything this site keeps in localStorage: workflow, settings, backups, preferences. Browsers allow about 5 MB." data-tip-rows="Used:${kb(stored)}|Typical limit:5 MB:${stored / 5242880}">${chipIcons.store(stored / 5242880)}store ${kb(stored)}</span>` },
+      { tone: "", html: `<span class="chip" ${chipMenuAttrs("actions")} data-tip="Actions" data-tip-body="Edits to the workflow this session. A drag counts once." data-tip-rows="Recorded:${edits.actions}|Nodes:${graph.nodes.size}|Wires:${graph.edges.length}">${chipIcons.actions(edits.actions)}${edits.actions} actions</span>` },
+      { tone: chipTone.workflow(edits.patchChars / 1024), html: `<span class="chip${chipTone.workflow(edits.patchChars / 1024)}" ${chipMenuAttrs("workflow")} data-tip="Workflow size" data-tip-body="Size of the node graph as saved JSON." data-tip-rows="Workflow:${kb(edits.patchChars)}|Nodes:${graph.nodes.size}|Wires:${graph.edges.length}|Unsaved backup:${dirty ? "yes" : "no"}">${chipIcons.workflow(edits.patchChars / 1024)}workflow ${kb(edits.patchChars)}</span>` },
+      { tone: chipTone.hist(edits.chars / 1024), html: `<span class="chip${chipTone.hist(edits.chars / 1024)}" ${chipMenuAttrs("hist")} data-tip="History memory" data-tip-body="Memory held by every undo and redo snapshot." data-tip-rows="Snapshots:${edits.undoCount + edits.redoCount + 1}|Total:${kb(edits.chars)}">${chipIcons.hist(edits.chars / 1024)}hist ${kb(edits.chars)}</span>` },
+      { tone: chipTone.store(stored / 5242880), html: `<span class="chip${chipTone.store(stored / 5242880)}" ${chipMenuAttrs("store")} data-tip="Browser storage" data-tip-body="Everything this site keeps in localStorage: workflow, settings, backups, preferences. Browsers allow about 5 MB." data-tip-rows="Used:${kb(stored)}|Typical limit:5 MB:${stored / 5242880}">${chipIcons.store(stored / 5242880)}store ${kb(stored)}</span>` },
     ];
-    if (mem) out.push({ tone: chipTone.heap(mem.usedJSHeapSize / 1048576), html: `<span class="chip${chipTone.heap(mem.usedJSHeapSize / 1048576)}" data-tip="JS heap" data-tip-body="Memory used by the page's JavaScript (Chromium only).">${chipIcons.heap(mem.usedJSHeapSize / 1048576)}heap ${(mem.usedJSHeapSize / 1048576).toFixed(0)} MB</span>` });
+    if (mem) out.push({ tone: chipTone.heap(mem.usedJSHeapSize / 1048576), html: `<span class="chip${chipTone.heap(mem.usedJSHeapSize / 1048576)}" ${chipMenuAttrs("heap")} data-tip="JS heap" data-tip-body="Memory used by the page's JavaScript (Chromium only).">${chipIcons.heap(mem.usedJSHeapSize / 1048576)}heap ${(mem.usedJSHeapSize / 1048576).toFixed(0)} MB</span>` });
     return out;
   };
   /** Every edit: autosave, remember an undo step, mark the workflow as changed since the last backup. */
@@ -317,6 +320,7 @@ export function boot(root: HTMLElement): Boot {
     for (const v of [buildBadge(BUILD, ci), ciBadge(ci)]) {
       const chip = document.createElement(v.href ? "a" : "span");
       chip.className = `chip ${v.tone}`.trim(); chip.textContent = v.text;
+      if (!v.href) { chip.dataset.menu = "build"; chip.setAttribute("role", "button"); chip.tabIndex = 0; chip.setAttribute("aria-haspopup", "menu"); }
       chip.dataset.tip = v.href ? "Latest CI run" : "Build"; chip.dataset.tipBody = v.tip;
       if (v.href) { const a = chip as HTMLAnchorElement; a.href = v.href; a.target = "_blank"; a.rel = "noopener noreferrer"; }
       buildChips.append(chip);
@@ -539,6 +543,55 @@ export function boot(root: HTMLElement): Boot {
   };
   const calWin = new CalibrationOverlay(() => { bus.calibrationDismiss = true; }, document.getElementById("notifications")!, () => { bus.calibrationAccept = true; });
   installJoinBadge(remote, () => document.getElementById("buildchips"));
+  // ---- every status chip on the top bar opens a menu of what you can do about it
+  {
+    const click = (id: string) => () => document.getElementById(id)?.click();
+    const toPage = (page: (typeof PAGES)[number], label: string, ic: string): CtxItem => ({ kind: "action", icon: ic, label, run: () => go({ page }) });
+    const toStep = (step: string, label: string): CtxItem => ({ kind: "action", icon: "setup", label, run: () => go({ page: "settings", step }) });
+    const undoRows = (): CtxItem[] => [
+      { kind: "action", label: "Undo", disabled: !edits.canUndo, run: undo },
+      { kind: "action", label: "Redo", disabled: !edits.canRedo, run: redo },
+    ];
+    const perfRow = toPage("perf", "Open Performance", "perf");
+    const reading = (chip: HTMLElement): CtxItem[] => (chip.dataset.tipRows ?? "").split("|").filter(Boolean).map((r) => { const [k, v] = r.split(":"); return { kind: "info", label: k, value: v ?? "" }; });
+    const withReading = (chip: HTMLElement, rows: CtxItem[]) => joinGroups([reading(chip), rows]);
+    const applySetup = (cfg: SetupConfig) => {
+      const done = { ...cfg, completed: loadSetup()?.completed ?? cfg.completed };
+      saveSetup(done); buildGraphFromConfig(graph, done); editor.rebuild(); persist();
+    };
+    const camMenu = async (): Promise<CtxItem[]> => {
+      const [devices, permission] = await Promise.all([quickDevices(), cameraPermission()]);
+      const reopen = () => { const c = document.querySelector<HTMLElement>('[data-menu="cam"]'); if (c) c.click(); };
+      return cameraMenu({
+        setup: loadSetup(), live: bus.cameras.length, devices, permission,
+        apply: applySetup,
+        allow: () => { void openStream({ video: true }, 8000).then((st) => st.getTracks().forEach((t) => t.stop()), () => {}).then(() => setTimeout(reopen, 50)); },
+        rescan: () => { void listCameras().then(() => setTimeout(reopen, 50)); },
+        openSettings: () => go({ page: "settings", step: "cameras" }),
+      });
+    };
+    installChipMenus(app.querySelector("header")!, {
+      cam: camMenu,
+      board: (c) => withReading(c, [
+        { kind: "action", icon: "target", label: "Calibrate…", run: click("calibrate") },
+        { kind: "action", icon: "board", label: "Align boards on all cameras…", run: click("alignall") },
+        toStep("board", "Board corners…"),
+      ]),
+      move: (c) => withReading(c, [toPage("log", "Open game log", "log"), { kind: "action", icon: "target", label: "Calibrate…", run: click("calibrate") }]),
+      fps: (c) => withReading(c, [{ kind: "submenu", icon: "bolt", label: "Render quality", items: renderItems }, perfRow]),
+      tick: (c) => withReading(c, [{ kind: "toggle", label: "Node timings", get: () => !!document.getElementById("heat")?.classList.contains("on"), set: click("heat") }, perfRow]),
+      heap: (c) => withReading(c, [perfRow]),
+      phase: () => [{ kind: "info", label: "Director", value: bus.director?.phase ?? "idle" }, { kind: "separator" }, toPage("log", "Open game log", "log"), toStep("narration", "Narration settings…"), toStep("scenes", "Scene settings…")],
+      actions: (c) => withReading(c, undoRows()),
+      hist: (c) => withReading(c, undoRows()),
+      workflow: (c) => withReading(c, [{ kind: "action", label: "Workflows…", run: click("workflows") }, { kind: "action", label: "Save workflow to file", run: doExport }, { kind: "action", icon: "clock", label: "Backups…", run: panel }]),
+      store: (c) => withReading(c, [{ kind: "action", icon: "clock", label: "Backups…", run: panel }, { kind: "action", label: "Save workflow to file", run: doExport }, { kind: "action", label: "Reset workflow…", danger: true, run: click("reset") }]),
+      build: (c) => [...(c.dataset.tipBody ?? "Build").split(/(?<=\.)\s+/).map((t): CtxItem => ({ kind: "info", label: t, icon: "list" })), { kind: "separator" },
+        { kind: "action", label: "Copy build info", run: () => void navigator.clipboard?.writeText(`${c.textContent ?? ""} ${c.dataset.tipBody ?? ""}`.trim()).catch(() => {}) },
+        { kind: "action", icon: "refresh", label: "Check CI now", run: askCi },
+        { kind: "action", icon: "refresh", label: "Reload page", run: () => location.reload() }],
+    });
+  }
   const step = (now: number) => {
     remote.tick(now);
     if (bus.splitReaders) { bus.splitReaders = false; const g = splitBoardReaders(graph.toJSON()); if (g.nodes.length) { graph.load(g); editor.rebuild(); editor.organize(); persist(); } } // the Board Reader's "Split" button
@@ -587,12 +640,12 @@ export function boot(root: HTMLElement): Boot {
       const boardT = boardPending ? "" : chipTone.board(b.fidelity), moveT = chipTone.move(g ? g.moveFidelity : 0), fpsT = chipTone.fps(1000 / frameMs), camT = chipTone.cam(bus.cameras.length), tickT = chipTone.tick(tot / 66);
       const boardPct = boardPending ? "…" : `${Math.round(b.fidelity * 100)}%`;
       const items: Hud[] = [
-        { tone: boardT, html: `<span class="chip${boardT}" data-tip="Board fidelity" data-tip-body="${boardPending ? "The board reading is still settling, or a hand is covering it." : "How sure the fused cameras are about all 64 squares."}" data-tip-rows="Reading:${boardPct}:${b ? b.fidelity : 0}|Healthy:above 80%">${chipIcons.board(b ? b.fidelity : 0)}board ${boardPct}</span>` },
-        { tone: moveT, html: `<span class="chip${moveT}" data-tip="Move confidence" data-tip-body="How sure the tracker is that the last move really happened." data-tip-rows="Reading:${g ? Math.round(g.moveFidelity * 100) : 0}%:${g ? g.moveFidelity : 0}|Healthy:above 80%">${chipIcons.move(g ? g.moveFidelity : 0)}move ${g ? Math.round(g.moveFidelity * 100) : 0}%</span>` },
-        { tone: fpsT, html: `<span class="chip${fpsT}" data-tip="Frame rate" data-tip-body="How smoothly the page is drawing. Lag spikes mean something is hogging the main thread." data-tip-rows="Average:${frameMs.toFixed(1)} ms|Worst recently:${worstMs.toFixed(0)} ms">${chipIcons.fps(1000 / frameMs)}${Math.round(1000 / frameMs)} fps</span>` },
-        { tone: camT, html: `<span class="chip${camT}" data-tip="Cameras" data-tip-body="Cameras currently feeding the workflow." data-tip-rows="Active:${bus.cameras.length}">${chipIcons.cam(bus.cameras.length)}${bus.cameras.length} cam</span>` },
-        { tone: "", html: `<span class="chip" data-tip="Director phase" data-tip-body="What the experience director is doing right now.">${chipIcons.phase(bus.director?.phase ?? "idle")}${bus.director?.phase ?? "idle"}</span>` },
-        { tone: tickT, html: `<span class="chip${tickT}" data-tip="Tick cost" data-tip-body="Total time every node spent on the last graph tick. The graph runs at 15 ticks per second." data-tip-rows="Budget:66 ms|Used:${tot.toFixed(1)} ms:${tot / 66}">${chipIcons.tick(tot / 66)}${tot.toFixed(1)} ms/tick</span>` },
+        { tone: boardT, html: `<span class="chip${boardT}" ${chipMenuAttrs("board")} data-tip="Board fidelity" data-tip-body="${boardPending ? "The board reading is still settling, or a hand is covering it." : "How sure the fused cameras are about all 64 squares."}" data-tip-rows="Reading:${boardPct}:${b ? b.fidelity : 0}|Healthy:above 80%">${chipIcons.board(b ? b.fidelity : 0)}board ${boardPct}</span>` },
+        { tone: moveT, html: `<span class="chip${moveT}" ${chipMenuAttrs("move")} data-tip="Move confidence" data-tip-body="How sure the tracker is that the last move really happened." data-tip-rows="Reading:${g ? Math.round(g.moveFidelity * 100) : 0}%:${g ? g.moveFidelity : 0}|Healthy:above 80%">${chipIcons.move(g ? g.moveFidelity : 0)}move ${g ? Math.round(g.moveFidelity * 100) : 0}%</span>` },
+        { tone: fpsT, html: `<span class="chip${fpsT}" ${chipMenuAttrs("fps")} data-tip="Frame rate" data-tip-body="How smoothly the page is drawing. Lag spikes mean something is hogging the main thread." data-tip-rows="Average:${frameMs.toFixed(1)} ms|Worst recently:${worstMs.toFixed(0)} ms">${chipIcons.fps(1000 / frameMs)}${Math.round(1000 / frameMs)} fps</span>` },
+        { tone: camT, html: `<span class="chip${camT}" ${chipMenuAttrs("cam")} data-tip="Cameras" data-tip-body="Cameras currently feeding the workflow." data-tip-rows="Active:${bus.cameras.length}">${chipIcons.cam(bus.cameras.length)}${bus.cameras.length} cam</span>` },
+        { tone: "", html: `<span class="chip" ${chipMenuAttrs("phase")} data-tip="Director phase" data-tip-body="What the experience director is doing right now.">${chipIcons.phase(bus.director?.phase ?? "idle")}${bus.director?.phase ?? "idle"}</span>` },
+        { tone: tickT, html: `<span class="chip${tickT}" ${chipMenuAttrs("tick")} data-tip="Tick cost" data-tip-body="Total time every node spent on the last graph tick. The graph runs at 15 ticks per second." data-tip-rows="Budget:66 ms|Used:${tot.toFixed(1)} ms:${tot / 66}">${chipIcons.tick(tot / 66)}${tot.toFixed(1)} ms/tick</span>` },
         ...editChips(),
       ];
       // Yellow, orange or red readings stay on the bar; healthy ones (green or no tone) move under ⋯.
