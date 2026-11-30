@@ -8,4 +8,4 @@
 - [x] Find unused exports, modules, dependencies and junk files
 - [x] Remove confirmed dead code and junk, skipping protected areas
 - [x] Run check:ci
-- [ ] Commit, push and open PR
+- [x] Commit, push and open PR (https://github.com/AldeRoberge/Chess/pull/8)
