@@ -9,4 +9,4 @@
 - [x] Fix the cause without changing behaviour
 - [x] Add a test or benchmark guarding it
 - [x] Run check:ci
-- [ ] Commit, push, open PR (assign and request review from AldeRoberge)
+- [x] Commit, push, open PR (assign and request review from AldeRoberge)
