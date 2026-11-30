@@ -7,6 +7,9 @@ body.remote{overflow:visible;height:auto;min-height:100dvh}
 body.remote #app{display:block;height:auto;padding-bottom:0}
 .rm{max-width:560px;margin:0 auto;padding:0 12px calc(24px + env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:10px;min-height:100dvh}
 .rm> *{flex-shrink:0}
+/* portrait: the wrapper is transparent, so its children stack in the page's column in this order: head, turn, clocks, board, controls */
+.rm-side{display:contents}
+.rm-side>.rm-head{order:0}.rm-side>.rm-turn{order:1}.rm-side>.rm-clocks{order:2}.rm-board{order:3}.rm-side>*{order:4}
 .rm-head{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;padding:12px 2px 0}
 .rm-title{font:700 var(--t-lg)/1 var(--font-ui);color:var(--signal-hi)}
 .rm-conn{font:500 var(--t-sm)/1 var(--font-ui);color:var(--ok);padding:6px 10px;border:1px solid color-mix(in srgb,var(--ok) 45%,var(--line));border-radius:var(--radius)}
@@ -109,3 +112,25 @@ body.remote #app{display:block;height:auto;padding-bottom:0}
 .rm-land-app{margin-bottom:10px}
 .rm-land-keep{display:flex;align-items:center;justify-content:center;gap:8px;color:var(--text-dim);font:400 var(--t-sm)/1.3 var(--font-ui)}
 .rm-land-keep input{all:revert;width:18px;height:18px;margin:0}
+
+/* landscape phone (short and wide): the board on the left at full height, every control in one column on the right.
+   The page itself never scrolls here; the column scrolls on its own only if a small phone runs out of height. */
+@media (max-height:500px) and (min-aspect-ratio:1/1){
+  html:has(body.remote){overflow:hidden}
+  body.remote{height:100dvh;min-height:0;overflow:hidden}
+  body.remote #app{height:100dvh;overflow:hidden}
+  .rm{max-width:none;height:100dvh;min-height:0;box-sizing:border-box;display:grid;grid-template-columns:auto minmax(0,1fr);grid-template-rows:minmax(0,1fr);gap:0 14px;padding:8px 12px calc(8px + env(safe-area-inset-bottom)) calc(12px + env(safe-area-inset-left));align-items:stretch}
+  .rm-board{grid-column:1;grid-row:1;order:0;width:min(calc(100dvh - 24px),44vw);margin:0;align-self:center}
+  .rm-side{display:flex;flex-direction:column;gap:6px;grid-column:2;grid-row:1;min-height:0;overflow-y:auto;overscroll-behavior:contain}
+  .rm-side>*,.rm-side>.rm-head,.rm-side>.rm-turn,.rm-side>.rm-clocks{order:0;flex-shrink:0}
+  .rm-head{padding:0;gap:8px}
+  .rm-title svg{width:30px;height:30px}
+  .rm-head .rm-btn,.rm-btn{min-height:38px}
+  .rm-turn{font-size:clamp(17px,3.6vw,20px);padding-block:0}
+  .rm-bottom{margin-top:0;padding-top:0;border-top:0}
+  .rm-panel{flex:1 1 0;min-height:0;overflow-y:auto;overscroll-behavior:contain}
+  .rm-paper{max-height:none}
+  .rm-sheet td button,.rm-sheet thead th{min-height:36px}
+  .rm-sheet tr{height:auto}
+  .rm-cams{margin:4px 0}.rm-shot{margin-top:4px}
+}

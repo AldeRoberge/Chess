@@ -18,6 +18,19 @@ beforeEach(() => { document.body.innerHTML = '<div id="app"></div>'; Element.pro
 afterEach(() => { stop(); history.replaceState({}, "", "/"); });
 
 describe("phone page", () => {
+  it("keeps every control in one wrapper beside the board, so landscape can lay them out as one column", async () => {
+    start(vi.fn(() => json({ rev: 1, clients: 1, state: state() }))); await flush();
+    const side = q(".rm-side"), board = q(".rm-board");
+    expect(board.parentElement).toBe(q(".rm"));
+    expect(side.parentElement).toBe(q(".rm"));
+    for (const cls of [".rm-head", ".rm-turn", ".rm-confidence", ".rm-nav", ".rm-acts", ".rm-tabs", ".rm-panel", ".rm-bottom"]) {
+      expect(side.querySelector(cls), cls).not.toBeNull();
+    }
+    expect(side.querySelector(".rm-board")).toBeNull();
+    // the join popup and its buttons still work from the wrapper
+    q<HTMLButtonElement>('[aria-label="Join another game"]').click();
+    expect(q(".rm-join-pop")).not.toBeNull();
+  });
   it("keeps move guides stable across polls and puts watch-only controls at the bottom", async () => {
     start(vi.fn(() => json({ rev: 1, clients: 1, state: state() }))); await flush();
     expect(q('.rm-head [aria-label="Chess XP"]').querySelector("svg")).not.toBeNull();
