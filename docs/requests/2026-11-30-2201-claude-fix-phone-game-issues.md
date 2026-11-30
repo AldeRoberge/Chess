@@ -9,4 +9,4 @@
 - [x] fix the landscape layout that still scrolls (page no longer scrolls at 844x390 and 667x375; moves panel scrolls inside)
 - [x] add tests where CI misses coverage (wrapper and controls test in src/remote/client.test.ts)
 - [x] run tests and type-check (tsc clean; vitest excluding e2e: 1299 passed)
-- [ ] commit, push and open a PR
+- [x] commit, push and open a PR (PR #6)
