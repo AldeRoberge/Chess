@@ -1,7 +1,5 @@
 /** Hash routes: `#/table`, `#/world`, `#/log`, `#/perf`, `#/assistant`, `#/settings/<step-id>`. Old `#/setup` links still open settings. Hash routing works on any static host and file://. */
 export type Page = "table" | "world" | "log" | "perf" | "assistant";
-/** Name of a popup that can be shown in the URL as `?dialog=<name>` (see dialogUrl.ts). Kept open-ended until the popups are wired. */
-export type Dialog = string;
 export type Route = { page: Page } | { page: "settings"; step: string | null };
 
 export const PAGES: Page[] = ["table", "world", "log", "perf", "assistant"];

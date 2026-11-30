@@ -1,7 +1,7 @@
 import { openContextMenu, type CtxItem } from "./contextMenu";
 
 /** Builds the rows for one chip. May be async (a camera list, a permission check). */
-export type ChipMenu = (chip: HTMLElement) => CtxItem[] | Promise<CtxItem[]>;
+type ChipMenu = (chip: HTMLElement) => CtxItem[] | Promise<CtxItem[]>;
 
 /** Attributes that turn a top-bar status chip into a menu button. Paste into the chip's markup. */
 export const chipMenuAttrs = (id: string) => `data-menu="${id}" role="button" tabindex="0" aria-haspopup="menu"`;

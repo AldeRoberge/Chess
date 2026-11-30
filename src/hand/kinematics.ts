@@ -8,7 +8,7 @@ const _q = new THREE.Quaternion();
 const _q2 = new THREE.Quaternion();
 const _axis = new THREE.Vector3();
 
-export function cloneJointPose(src: JointPose): JointPose {
+function cloneJointPose(src: JointPose): JointPose {
   const out: JointPose = {};
   for (const [name, j] of Object.entries(src)) {
     out[name] = {
@@ -61,11 +61,11 @@ export function applyJointPose(
  * Palm faces -X on the right generic-hand, +X on the left (model space).
  * Fingers run -Y; pinky is +Z.
  */
-export function palmNormal(handedness: Handedness): THREE.Vector3 {
+function palmNormal(handedness: Handedness): THREE.Vector3 {
   return new THREE.Vector3(handedness === "right" ? -1 : 1, 0, 0);
 }
 
-export function fingerDirection(
+function fingerDirection(
   pose: JointPose,
   finger: FingerId,
 ): THREE.Vector3 {
@@ -81,7 +81,7 @@ export function fingerDirection(
 }
 
 /** Flexion hinge: rotate around this axis to curl toward the palm. */
-export function fingerHinge(
+function fingerHinge(
   pose: JointPose,
   finger: FingerId,
   handedness: Handedness,
@@ -95,7 +95,7 @@ export function fingerHinge(
   return hinge.normalize();
 }
 
-export function rotateChain(
+function rotateChain(
   pose: JointPose,
   chain: readonly HandJointName[],
   jointIndex: number,

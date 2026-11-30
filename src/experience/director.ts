@@ -8,10 +8,10 @@ export type Phase = "idle" | "intro" | "menu" | "game" | "outro";
  */
 export interface PointerSample { id: string; x: number; y: number; z?: number; pinch?: number; down?: boolean }
 export interface Seat { id: string; x: number; y: number; angle: number } // angle: direction the player faces (deg), 0 = looking toward -y
-export interface MenuButton { id: string; label: string; x: number; y: number; r: number; mode: "engine" | "human"; elo?: number }
+interface MenuButton { id: string; label: string; x: number; y: number; r: number; mode: "engine" | "human"; elo?: number }
 export interface DirectorOut { phase: Phase; menu: MenuButton[]; progress: Record<string, number>; mode: "engine" | "human" | null; elo: number; events: ExperienceEvent[]; seat: Seat | null }
 
-export interface DirectorConfig { dwellMs: number; introMs: number; outroMs: number; leaveMs: number; elos: number[]; /** fixed opponent (kiosk): skips the hover menu */ preset: "menu" | "engine" | "human"; presetElo: number }
+interface DirectorConfig { dwellMs: number; introMs: number; outroMs: number; leaveMs: number; elos: number[]; /** fixed opponent (kiosk): skips the hover menu */ preset: "menu" | "engine" | "human"; presetElo: number }
 export const defaultDirectorConfig = (): DirectorConfig => ({ dwellMs: 1500, introMs: 6000, outroMs: 8000, leaveMs: 4000, elos: [500, 1000, 1500], preset: "menu", presetElo: 1000 });
 
 /** Lays the options out on the player's side of the table, rotated to face them. */

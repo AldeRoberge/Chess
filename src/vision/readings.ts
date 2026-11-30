@@ -79,7 +79,7 @@ export function agreement(a: Reading, b: Reading): number {
   return same / 64;
 }
 
-export interface BlendInput { reading: Reading | null | undefined; weight: number }
+interface BlendInput { reading: Reading | null | undefined; weight: number }
 export interface BlendResult {
   reading: Reading | null;
   /** Per input: did it take part in the mix (connected, weighted, and not thrown out as implausible). */

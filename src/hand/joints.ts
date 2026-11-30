@@ -81,7 +81,7 @@ export const FINGER_IDS: readonly FingerId[] = [
   "pinky",
 ];
 
-export type JointTransform = {
+type JointTransform = {
   position: [number, number, number];
   quaternion: [number, number, number, number];
 };

@@ -3,11 +3,11 @@
  * Pure of the DOM so it can be tested with a fake fetch. The panel drives it and renders its events.
  */
 import { vendorFetch } from "../net/vendorFetch";
-export interface ToolCall{ id: string; type: "function"; function: { name: string; arguments: string } }
+interface ToolCall{ id: string; type: "function"; function: { name: string; arguments: string } }
 export interface ChatMsg { role: "system" | "user" | "assistant" | "tool"; content: string | null; tool_calls?: ToolCall[]; tool_call_id?: string }
 
 /** read = no side effects; write = changes the app but can be undone; danger = asks you first. */
-export type Risk = "read" | "write" | "danger";
+type Risk = "read" | "write" | "danger";
 
 export interface ToolCtx {
   signal: AbortSignal;
@@ -43,7 +43,7 @@ export interface AgentOptions { apiKey: string; model: string; maxSteps?: number
 const REASONING = /^(o\d|gpt-5)/;
 
 /** What came back from one model call. */
-export interface Completion { content: string; toolCalls: ToolCall[]; usage?: { prompt: number; completion: number } }
+interface Completion { content: string; toolCalls: ToolCall[]; usage?: { prompt: number; completion: number } }
 
 const failure = async (r: Response) => {
   let detail = ""; try { detail = (await r.json())?.error?.message ?? ""; } catch { /* not JSON */ }

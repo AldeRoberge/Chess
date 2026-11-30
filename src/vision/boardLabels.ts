@@ -4,7 +4,7 @@ import type { GrayFrame, Pt } from "./types";
 export interface LabelHit { ch: string; x: number; y: number; conf: number; /** Height of the character's box in picture pixels, when the reader knows it: printed labels are all about the same size, stray marks are not. */ h?: number }
 
 /** Anything that can read characters off a picture. `rotate` is how far the picture is turned (0, 90, 180, 270 clockwise) before reading; hits come back in the original picture's pixels. */
-export type OcrEngine = (f: GrayFrame, rotate: number) => Promise<LabelHit[]>;
+type OcrEngine = (f: GrayFrame, rotate: number) => Promise<LabelHit[]>;
 
 const FILES = "abcdefgh", RANKS = "12345678";
 const sub = (a: Pt, b: Pt): Pt => ({ x: a.x - b.x, y: a.y - b.y });
@@ -13,13 +13,13 @@ const mul = (a: Pt, k: number): Pt => ({ x: a.x * k, y: a.y * k });
 const len = (a: Pt) => Math.hypot(a.x, a.y);
 
 /** Labels that sit on a line: where index 0 is (`p0`) and the step per index (`step`), plus how many distinct indexes agree. */
-export interface LabelLine { p0: Pt; step: Pt; count: number; /** The reads that make up the line, one per index. */ used: LabelHit[] }
+interface LabelLine { p0: Pt; step: Pt; count: number; /** The reads that make up the line, one per index. */ used: LabelHit[] }
 
 /** A row of printed labels needs at least this many different letters (or digits) lined up before it counts: two or three can be chance. */
 const MIN_LABELS = 4;
 
 /** Finds up to `max` lines of labels that agree on an even step (index -> position). Robust to stray hits (a letter read off a piece, a clock face). */
-export function fitLabelLines(hits: { k: number; p: Pt; conf: number; ref?: LabelHit }[], max = 2): LabelLine[] {
+function fitLabelLines(hits: { k: number; p: Pt; conf: number; ref?: LabelHit }[], max = 2): LabelLine[] {
   let rest = hits.slice();
   const out: LabelLine[] = [];
   for (let n = 0; n < max; n++) {
@@ -124,7 +124,7 @@ let worker: Promise<TessWorker | null> | null = null;
 let workerError = "";
 
 /** What the label reader is doing for one picture, so the screen can show it: still reading, found letters and digits, found none, or could not run at all. */
-export interface OcrReport { state: "reading" | "found" | "none" | "unavailable"; /** Only the reads that lined up as board labels. */ hits: LabelHit[]; /** How many marks the reader saw in all, lined up or not. */ seen: number; guesses: number; reason: string; t: number }
+interface OcrReport { state: "reading" | "found" | "none" | "unavailable"; /** Only the reads that lined up as board labels. */ hits: LabelHit[]; /** How many marks the reader saw in all, lined up or not. */ seen: number; guesses: number; reason: string; t: number }
 const reports = new WeakMap<GrayFrame, OcrReport>();
 export const ocrReportOf = (f: GrayFrame): OcrReport | null => reports.get(f) ?? null;
 

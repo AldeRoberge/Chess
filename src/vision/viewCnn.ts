@@ -2,7 +2,7 @@ import { conv1, conv3, floats, type Layer } from "./boardCnn";
 import { VIEW_SIDE } from "./boardView";
 
 /** Layer as exported by ml/train_view.py: k 3 and 1 are convolutions, k 0 is a dense layer on the flattened map. */
-export interface ViewLayerJson { k: 0 | 1 | 3; in: number; out: number; stride: number; relu: boolean; w: string; b: string }
+interface ViewLayerJson { k: 0 | 1 | 3; in: number; out: number; stride: number; relu: boolean; w: string; b: string }
 export interface ViewCnnJson { side: number; classes: number; layers: ViewLayerJson[] }
 
 /**

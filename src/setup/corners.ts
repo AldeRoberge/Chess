@@ -37,9 +37,9 @@ const RANKS = "87654321";
 const CANON_FILE = ["a", "h", "h", "a"] as const;
 const CANON_RANK = ["8", "8", "1", "1"] as const;
 
-export interface ShapeCorners { corners: Pt[]; separation: number; channel: Channel }
-export interface LabelOrientation { corners: Pt[]; labels: boolean; notes: string }
-export interface CornerDetection { corners: Pt[] | null; detail: string }
+interface ShapeCorners { corners: Pt[]; separation: number; channel: Channel }
+interface LabelOrientation { corners: Pt[]; labels: boolean; notes: string }
+interface CornerDetection { corners: Pt[] | null; detail: string }
 
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
 
@@ -536,7 +536,7 @@ function parseAiCorners(text: string, sx: number, sy: number): Pt[] | null {
 }
 
 /** Asks a vision model for a8, h8, h1, a1 in the picture's own pixels. Null when the reply is missing or not a real quad. */
-export async function detectCornersByAi(img: ImageData, apiKey: string, model?: string, doFetch: typeof fetch = vendorFetch): Promise<Pt[] | null> {
+async function detectCornersByAi(img: ImageData, apiKey: string, model?: string, doFetch: typeof fetch = vendorFetch): Promise<Pt[] | null> {
   const small = downscale(img), ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), 20000);
   try {
     const r = await doFetch("https://api.openai.com/v1/chat/completions", {
@@ -578,7 +578,7 @@ function alignTo(ref: Pt[], other: Pt[]): { pts: Pt[]; dist: number } {
 
 const joinAnd = (xs: string[]) => xs.length <= 1 ? xs[0] ?? "" : `${xs.slice(0, -1).join(", ")} and ${xs[xs.length - 1]}`;
 
-export interface DetectOptions { apiKey?: string; model?: string; doFetch?: typeof fetch }
+interface DetectOptions { apiKey?: string; model?: string; doFetch?: typeof fetch }
 
 /**
  * Shape, then the printed coordinates, then AI when a key is set. The measured board wins a disagreement;

@@ -2,7 +2,7 @@ import type { NodeSpec, Plugin } from "../core/types";
 import { performAction, virtualTable, type TableAction } from "../sim/virtualTable";
 
 /** What an AI player hands to the world: which colour it plays. */
-export interface PlayerInfo { color: "w" | "b" }
+interface PlayerInfo { color: "w" | "b" }
 
 interface WorldState { players: number }
 /**

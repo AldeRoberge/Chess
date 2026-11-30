@@ -1,14 +1,14 @@
 import type { GrayFrame, Pt } from "../vision/types";
 import { calibrate, detectDot, dotGrid, quadFromLit, type CalibrationResult } from "./autocal";
 
-export interface CalibIO {
+interface CalibIO {
   /** Make the projector show: black, full white, or a single dot at projector pixel (x,y). */
   show(cmd: { kind: "black" } | { kind: "white" } | { kind: "dot"; x: number; y: number }): void;
   /** Wait for the projector + camera to settle, then return the newest camera frame. */
   grab(): Promise<GrayFrame | null>;
 }
 
-export interface CalibrationOutput {
+interface CalibrationOutput {
   result: CalibrationResult | null;
   /** The projector's lit footprint in camera pixels (table / wall extent), TL,TR,BR,BL. */
   footprint: Pt[] | null;

@@ -1,5 +1,5 @@
 /** App look: a theme (token set) plus a light / dark / system mode, applied as data attributes on <html>. */
-export interface AppTheme { id: string; name: string }
+interface AppTheme { id: string; name: string }
 export type ModePref = "dark" | "light" | "system";
 
 export const APP_THEMES: AppTheme[] = [

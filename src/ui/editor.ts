@@ -44,7 +44,7 @@ const PREVIEW_PROBE_MS = 2000;
 const PREVIEW_HOLD_MS = 30000;
 /** Hiding fades the picture out over about this long. */
 const PREVIEW_FADE_MS = 600;
-export const HIDDEN_NOTE = "Hidden to preserve performance";
+const HIDDEN_NOTE = "Hidden to preserve performance";
 
 /** Which previews to hide: the costliest first, until the rest fit the budget. Hovered previews and cheap ones always stay. */
 export function chooseHidden(costs: Map<string, number>, keep: (id: string) => boolean, budget = PREVIEW_BUDGET_MS): Set<string> {
@@ -393,7 +393,7 @@ export class NodeEditor {
         s.value = cur;
       };
       fill(); s.onpointerdown = () => fill(); s.onchange = () => commit(s.value);
-      sync.set(p.id, (v) => { if (document.activeElement !== s) fill(); });
+      sync.set(p.id, () => { if (document.activeElement !== s) fill(); });
       if (p.icons) {
         // The piece icon for the chosen option sits beside the select; it follows the selection and the piece set.
         const cv = h("canvas"); cv.width = cv.height = 40; cv.style.cssText = "width:20px;height:20px;flex:none";

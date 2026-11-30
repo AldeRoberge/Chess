@@ -215,7 +215,7 @@ for (const [phrases, extra] of [[FR, extraPhrases.fr], [EN, extraPhrases.en]] as
 
 const PHRASES: Record<Lang, Phrases> = { fr: FR, en: EN };
 
-export interface NarratorConfig {
+interface NarratorConfig {
   voices: 1 | 2;
   names: [string, string];
   seed: number;

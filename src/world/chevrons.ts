@@ -1,4 +1,4 @@
-export interface P2 { x: number; y: number }
+interface P2 { x: number; y: number }
 
 /**
  * Animated marching chevrons (>>>) from `a` to `b`, in whatever pixel space the context uses.

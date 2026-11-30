@@ -18,14 +18,14 @@ export interface DragState {
   hover: string | null;
 }
 
-export interface DragConfig {
+interface DragConfig {
   /** how close to the middle of a square (in squares) the fingertip must be to pick its piece up */
   grabRadius: number;
   /** how long a fingertip may lose contact before the piece is dropped (ms): jitter in the height reading must not drop it */
   graceMs: number;
   promotion: "q" | "r" | "b" | "n";
 }
-export const defaultDragConfig = (): DragConfig => ({ grabRadius: 0.6, graceMs: 250, promotion: "q" });
+const defaultDragConfig = (): DragConfig => ({ grabRadius: 0.6, graceMs: 250, promotion: "q" });
 
 /** Square name under a board coordinate, or null off the board. */
 export function squareAt(x: number, y: number): string | null {

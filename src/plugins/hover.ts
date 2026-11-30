@@ -37,7 +37,7 @@ export function markSquares(ctx: CanvasRenderingContext2D, w: number, h: number,
   ctx.restore();
 }
 
-export interface BoardHoverOpts {
+interface BoardHoverOpts {
   title: string; fen?: string;
   /** Say only whether the tracked game has a piece (and its colour) on the square, never which piece. */
   presence?: boolean;

@@ -1,6 +1,6 @@
 import { Chess } from "chess.js";
 
-export interface PositionAnalysis {
+interface PositionAnalysis {
   fen: string;
   engine: "Stockfish" | "rules";
   turn: "w" | "b";
@@ -12,7 +12,7 @@ export interface PositionAnalysis {
   principal_variation: { uci: string; san: string }[];
   elapsed_ms: number;
 }
-export interface AnalysisOptions {
+interface AnalysisOptions {
   movetime_ms?: number;
   signal?: AbortSignal;
   worker?: () => Worker;

@@ -44,7 +44,7 @@ export function planeTurnable(q: Pt[]): boolean {
   return hi / lo <= MAX_DEPTH_RATIO;
 }
 
-export interface TurnBase { base: Pt[]; mode: "3d" | "flat" }
+interface TurnBase { base: Pt[]; mode: "3d" | "flat" }
 
 /**
  * What to turn, and how. When the grid sits on the square edges of the picture its perspective is real, so the board is

@@ -20,7 +20,7 @@ let blurTmp: Float32Array = new Float32Array(0);
 let sumBuf: Float32Array = new Float32Array(0);
 
 /** Separable box blur with clamped edges. */
-export function boxBlur(src: Float32Array, w: number, h: number, r: number): Float32Array {
+function boxBlur(src: Float32Array, w: number, h: number, r: number): Float32Array {
   if (r < 1) return src;
   const out = new Float32Array(w * h);
   if (blurTmp.length < w * h) blurTmp = new Float32Array(w * h);
@@ -51,7 +51,7 @@ function boxBlurInto(src: Float32Array, w: number, h: number, r: number, out: Fl
 }
 
 /** Three box passes approximate a gaussian of this radius. The passes after the first run in place: only the result is kept. */
-export function gaussBlur(src: Float32Array, w: number, h: number, r: number): Float32Array {
+function gaussBlur(src: Float32Array, w: number, h: number, r: number): Float32Array {
   if (r < 1) return src;
   const rr = Math.max(1, Math.round(r / 1.7)), out = new Float32Array(w * h);
   if (blurTmp.length < w * h) blurTmp = new Float32Array(w * h);

@@ -7,11 +7,11 @@ import { parseImport } from "./backups";
  * Shape: { "format": "chess-experience", "version": 1, "savedAt": <ms>, "graph": {nodes, edges}, "setup": <SetupConfig | null> }.
  * Files saved before this format (a bare graph or a backup-style export) still open.
  */
-export const CE_FORMAT = "chess-experience";
+const CE_FORMAT = "chess-experience";
 export const CE_VERSION = 1;
 export const CE_EXTENSION = ".ce.json";
 
-export interface CeFile { format: typeof CE_FORMAT; version: number; savedAt: number; graph: GraphJSON; setup: SetupConfig | null }
+interface CeFile { format: typeof CE_FORMAT; version: number; savedAt: number; graph: GraphJSON; setup: SetupConfig | null }
 
 export function serializeCe(graph: GraphJSON, setup: SetupConfig | null, savedAt = Date.now()): string {
   const file: CeFile = { format: CE_FORMAT, version: CE_VERSION, savedAt, graph, setup };
@@ -23,7 +23,7 @@ export function ceFileName(base = "chess-experience-workflow"): string {
   return base.replace(/\.ce\.json$|\.json$/i, "") + CE_EXTENSION;
 }
 
-export type CeParse = { ok: true; graph: GraphJSON; setup: SetupConfig | null } | { ok: false; error: string };
+type CeParse = { ok: true; graph: GraphJSON; setup: SetupConfig | null } | { ok: false; error: string };
 
 /** Reads a `.ce.json` document, or a legacy export. Anything else is rejected with a reason the user can see. */
 export function parseCe(text: string): CeParse {

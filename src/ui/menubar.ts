@@ -6,7 +6,7 @@ import { COACH_LEVELS, coachSettings, setCoachSettings } from "../narrator/coach
  * The top menu bar: File, Edit, View, Tools. Every item is a real <button> in the page (hidden while its menu is shut)
  * and keeps the id the old ribbon used, so app.ts wires them with `getElementById(id).onclick` and the assistant can still click them.
  */
-export interface MenuItem {
+interface MenuItem {
   id?: string;
   /** A function is re-read each time the menu opens, for rows that show a setting's current value. */
   label: string | (() => string);
@@ -26,13 +26,13 @@ export interface MenuItem {
   /** Items and separators that share a group can be shown or hidden together (`[data-group]`). */
   group?: string;
 }
-export interface MenuSub { label: string; icon?: string; items: MenuEntry[] }
-export interface MenuSep { sep: true; group?: string }
-export type MenuEntry = MenuItem | MenuSub | MenuSep;
-export interface MenuDef { id: string; label: string; entries: MenuEntry[] }
+interface MenuSub { label: string; icon?: string; items: MenuEntry[] }
+interface MenuSep { sep: true; group?: string }
+type MenuEntry = MenuItem | MenuSub | MenuSep;
+interface MenuDef { id: string; label: string; entries: MenuEntry[] }
 
 /** Off → Beginner → … → Expert → Off. */
-export function cycleCoachLevel() {
+function cycleCoachLevel() {
   const i = COACH_LEVELS.findIndex((l) => l.value === coachSettings().level);
   setCoachSettings({ level: COACH_LEVELS[(i + 1) % COACH_LEVELS.length].value });
 }
@@ -43,7 +43,7 @@ const SEP: MenuSep = { sep: true };
 const isSep = (e: MenuEntry): e is MenuSep => "sep" in e;
 const isSub = (e: MenuEntry): e is MenuSub => "items" in e;
 
-export const MENUS: MenuDef[] = [
+const MENUS: MenuDef[] = [
   {
     id: "file", label: "File", entries: [
       { id: "aiwiz", icon: "wand", label: "New workflow with AI…", tip: "Describe what you want and a model drafts the workflow. You review it before anything changes." },

@@ -72,7 +72,7 @@ import { initMenuBar, menuBarHtml, setChecked } from "./ui/menubar";
 import { installJoinBadge } from "./ui/joinBadge";
 import { PAGES, formatRoute, parseRoute, routeTitle, sameRoute, type Route } from "./ui/route";
 
-export interface Boot { graph: Graph; editor: NodeEditor; go(r: Route): void; route(): Route; step(now: number): void; start(): void; openWizard(): void; wizard: () => SetupWizard | null }
+interface Boot { graph: Graph; editor: NodeEditor; go(r: Route): void; route(): Route; step(now: number): void; start(): void; openWizard(): void; wizard: () => SetupWizard | null }
 
 /** Builds the whole app into `root`. Nothing runs until `start()` (rAF loop) or `step()` (tests). */
 export function boot(root: HTMLElement): Boot {

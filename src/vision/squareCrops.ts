@@ -30,7 +30,7 @@ export function boardGain(frame: GrayFrame, H: number[]): number {
  * and for each output the top-left source pixel and the bilinear fractions (idx -1 when it is off the image).
  * Only the pixel values change from frame to frame, so a warp needs no maths per pixel after the first frame.
  */
-export interface WarpPlan {
+interface WarpPlan {
   w: number; h: number;
   /** The corners and frame size this plan was built for. */
   sig: Float64Array;

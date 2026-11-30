@@ -10,7 +10,6 @@ export interface MixState {
 }
 
 const KEY = "cx.mixer.v1";
-export const BUSES: Bus[] = ["ambience", "sfx", "music", "narration"];
 const DEFAULTS: MixState = { master: 1, muted: false, ambience: 0.8, sfx: 1, music: 0.5, narration: 1 };
 
 const clamp = (v: number) => (Number.isFinite(v) ? Math.min(1, Math.max(0, v)) : 0);

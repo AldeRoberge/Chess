@@ -7,7 +7,7 @@ import { coachSettings } from "../narrator/coachSettings";
 import type { Speaker } from "../narrator/coach";
 
 /** Line colours: commentator A, commentator B, the AI opponent. */
-export const SPEAKER_COLOR: Record<Speaker, string> = { A: "#7fd4ff", B: "#ffb86b", C: "#b6f37a" };
+const SPEAKER_COLOR: Record<Speaker, string> = { A: "#7fd4ff", B: "#ffb86b", C: "#b6f37a" };
 /** How long the squares of a "this is known as …" line stay lit. */
 const INSIGHT_MS = 9000;
 

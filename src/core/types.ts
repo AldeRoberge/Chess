@@ -21,7 +21,7 @@ export type PortType =
   | "fx" // board effect cues and calls (FxCue[] / FxCall[])
   | "any";
 
-export interface PortDef {
+interface PortDef {
   id: string;
   type: PortType;
   label?: string;

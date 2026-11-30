@@ -1,6 +1,6 @@
 export type SceneId = "cavern" | "winter-forest" | "fire-watchtower" | "christmas-forest";
 
-export interface SceneDef {
+interface SceneDef {
   id: SceneId;
   name: string;
   timeOfDay: number; // 0..24h

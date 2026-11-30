@@ -7,7 +7,7 @@ import { vendorFetch } from "../net/vendorFetch";
 /** What the model is asked to return. Wires are "nodeId.portId". */
 export interface Draft { name?: string; summary?: string; nodes?: { id?: string; type?: string; x?: number; y?: number; params?: Record<string, unknown> }[]; edges?: { from?: string; to?: string }[] }
 export interface Built { name: string; summary: string; graph: GraphJSON; warnings: string[] }
-export interface Msg { role: "system" | "user" | "assistant"; content: string }
+interface Msg { role: "system" | "user" | "assistant"; content: string }
 
 export const AI_DEFAULT_MODEL = "gpt-4.1-mini";
 const SECRET = /key|token|secret|password/i;
@@ -81,7 +81,7 @@ export const parseDraft = (raw: string): Draft | null => {
   try { const j = JSON.parse(raw.trim().replace(/^```(?:json)?\s*|\s*```$/g, "")); return j && typeof j === "object" ? (j as Draft) : null; } catch { return null; }
 };
 
-export interface AiOptions { apiKey: string; model: string; timeoutMs?: number }
+interface AiOptions { apiKey: string; model: string; timeoutMs?: number }
 
 /** One chat round-trip. Returns the model's raw reply; throws on HTTP errors, timeouts and empty replies. */
 export async function chat(messages: Msg[], o: AiOptions, doFetch: typeof fetch = vendorFetch): Promise<string> {
@@ -129,7 +129,7 @@ export class AiSession {
 }
 
 const KEY = "cx.ai.v1";
-export interface AiSettings { apiKey: string; model: string; remember: boolean }
+interface AiSettings { apiKey: string; model: string; remember: boolean }
 export function loadAiSettings(): AiSettings {
   try { const j = JSON.parse(localStorage.getItem(KEY) ?? "null"); return { apiKey: String(j?.apiKey ?? ""), model: String(j?.model || AI_DEFAULT_MODEL), remember: !!j?.remember }; } catch { return { apiKey: "", model: AI_DEFAULT_MODEL, remember: false }; }
 }

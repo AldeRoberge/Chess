@@ -7,7 +7,7 @@ declare const __BUILD_COMMIT__: string;
 
 export const BUILD = { time: Date.parse(__BUILD_TIME__), commit: __BUILD_COMMIT__ };
 
-export const CI_REPO = "AldeRoberge/Chess";
+const CI_REPO = "AldeRoberge/Chess";
 export interface CiRun { state: "passed" | "failed" | "running"; commit: string; at: number; url: string }
 
 /** Latest ci.yml run on main, or null when GitHub can't say (offline, rate limited, no runs yet). */
@@ -26,7 +26,7 @@ export async function latestCi(fetchFn: typeof fetch = fetch): Promise<CiRun | n
 export const short = (sha: string) => sha.slice(0, 7);
 
 export type Tone = "ok" | "warn" | "bad" | "";
-export interface Badge { tone: Tone; text: string; tip: string; href?: string }
+interface Badge { tone: Tone; text: string; tip: string; href?: string }
 
 /** The build chip: its age, its commit, and whether CI on main has moved past it. `ci` is undefined while still asking, null when GitHub can't say. */
 export function buildBadge(build: { time: number; commit: string }, ci: CiRun | null | undefined, now = Date.now()): Badge {

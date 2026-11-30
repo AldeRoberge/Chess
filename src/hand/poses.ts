@@ -1,7 +1,7 @@
 import type { FingerId, HandPoseName } from "./joints";
 
 /** Extra flexion (radians) on top of the GLB bind / rest pose. Ported from Hexalt (src/lib/hand/poses.ts). */
-export type FingerCurl = { mcp: number; pip: number; dip: number; spread?: number; opposition?: number };
+type FingerCurl = { mcp: number; pip: number; dip: number; spread?: number; opposition?: number };
 export type HandPoseRecipe = Record<FingerId, FingerCurl>;
 
 const allFingers = (c: FingerCurl): HandPoseRecipe => ({ thumb: { ...c }, index: { ...c }, middle: { ...c }, ring: { ...c }, pinky: { ...c } });

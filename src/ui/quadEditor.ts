@@ -16,7 +16,7 @@ import { COACH_LABEL, drawPlacementMoves, placementMoves, type PieceMove } from 
 
 export { squareToQuad };
 
-export interface QuadEditorOpts {
+interface QuadEditorOpts {
   title: string;
   value: string;
   /** Corner names in order, e.g. a8,h8,h1,a1. */

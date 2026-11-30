@@ -160,7 +160,7 @@ export function readDial(frame: GrayFrame, quad: Pt[], flagHour = 12): ClockRead
 }
 
 /** Camera type unknown: try each reader and keep the most certain plausible one. The dial is held to a higher bar since it can see hands in noise. */
-export function readAuto(frame: GrayFrame, quad: Pt[], flagHour = 12): ClockRead {
+function readAuto(frame: GrayFrame, quad: Pt[], flagHour = 12): ClockRead {
   let best = none();
   for (const k of ["lcd", "phone", "analog"] as ClockKind[]) {
     const r = readClock(k, frame, quad, flagHour);

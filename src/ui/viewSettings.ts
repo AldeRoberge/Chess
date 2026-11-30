@@ -1,7 +1,7 @@
 import { loadPrefs, patchPrefs } from "../setup/prefs";
 
 /** Render quality and display helpers for the game previews (table board, 3D view, node board previews). */
-export interface RenderSettings { scale: number; fps: number; aa: boolean; shadows: "off" | "low" | "high"; quality: "low" | "medium" | "high" | "custom" }
+interface RenderSettings { scale: number; fps: number; aa: boolean; shadows: "off" | "low" | "high"; quality: "low" | "medium" | "high" | "custom" }
 export interface DisplaySettings { coords: boolean; legalMoves: boolean; hints: boolean; lastMove: boolean; frusta: boolean; flip: boolean; /** Show the 3D view tab. Off = the 3D scene is never built, so it costs nothing. */ world3d: boolean }
 export interface ViewSettings { render: RenderSettings; display: DisplaySettings }
 

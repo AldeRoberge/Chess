@@ -1,4 +1,4 @@
-export interface PieceSet { id: string; name: string; license: string }
+interface PieceSet { id: string; name: string; license: string }
 
 /** Open-source sets only (see public/pieces/CREDITS.md). Images live in public/pieces/<id>/<colour><type>.svg (bb, bk, … wr). */
 export const PIECE_SETS: PieceSet[] = [
@@ -10,7 +10,7 @@ export const PIECE_SETS: PieceSet[] = [
   { id: "firi", name: "Firi", license: "CC BY 4.0" },
 ];
 
-export interface PieceColors { white: string | null; black: string | null }
+interface PieceColors { white: string | null; black: string | null }
 
 const KEY = "chess-piece-set", CKEY = "chess-piece-colors";
 let current = PIECE_SETS[0];

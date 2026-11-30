@@ -1,6 +1,6 @@
 import type { CameraRig } from "./rigs";
 
-export interface CameraBasis {
+interface CameraBasis {
   f: [number, number, number]; r: [number, number, number]; u: [number, number, number];
   fl: number; // focal length in px
   project(p: [number, number, number]): { x: number; y: number } | null;
