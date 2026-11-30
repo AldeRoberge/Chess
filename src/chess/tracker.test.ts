@@ -1,5 +1,5 @@
 import { Chess } from "chess.js";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { Fusion } from "../vision/fusion";
 import { BoardSampler, defaultSamplerConfig } from "../vision/sampler";
 import { Stabilizer } from "../vision/stabilizer";
@@ -254,6 +254,21 @@ describe("PositionTracker", () => {
     const g = new Chess(); g.move("d4");
     t.observe(settled(g, [0])); // a8 rook "missing" but low confidence
     expect(t.observe(settled(g, [0])).last?.san).toBe("d4");
+  });
+  it("works out the legal moves once per position, not on every reading", () => {
+    const t = new PositionTracker();
+    const g = new Chess(); g.move("e4"); g.move("e5");
+    const picture = settled(g, [1, 2, 3, 4]); // four squares misread, no legal move explains them: the pair search runs
+    const moves = vi.spyOn(Chess.prototype, "moves");
+    try {
+      t.observe(picture);
+      const first = moves.mock.calls.length;
+      expect(first).toBeGreaterThan(0);
+      for (let i = 0; i < 20; i++) t.observe(picture);
+      expect(moves.mock.calls.length).toBe(first);
+    } finally {
+      moves.mockRestore();
+    }
   });
 });
 
