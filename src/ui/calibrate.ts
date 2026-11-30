@@ -14,15 +14,17 @@ export class Calibrate {
   private timer: ReturnType<typeof setInterval> | undefined;
   constructor(private graph: Graph, private persist: () => void) {}
   private cameras() {
-    return [...this.graph.nodes.values()].filter(n => n.type === "vision.boardReader" && !n.bypass).flatMap(n => {
-      const state = this.graph.states.get(n.id) as { sampler?: BoardSampler; cleaned?: GrayFrame; obs?: { motion: number }; autoDone: boolean; readOf: GrayFrame | null } | undefined;
-      return state?.sampler && state.cleaned ? [{ id: n.id, state, frame: state.cleaned, sampler: state.sampler }] : [];
+    // the chain's Brightness Reader holds the sampler; its flattened picture is the frame calibration captures
+    return [...this.graph.nodes.values()].filter(n => (n.type === "vision.brightness" || n.type === "vision.boardReader") && !n.bypass).flatMap(n => {
+      const state = this.graph.states.get(n.id) as { sampler?: BoardSampler; cleaned?: GrayFrame; flat?: { frame: GrayFrame } | null; obs?: { motion: number }; autoDone: boolean; readOf: GrayFrame | null } | undefined;
+      const frame = state?.cleaned ?? state?.flat?.frame;
+      return state?.sampler && frame ? [{ id: n.id, state, frame, sampler: state.sampler }] : [];
     });
   }
   command(c: CalibrationCommand): { ok: boolean; text: string } {
     if (c.action === "start") {
       if (this.view && ["capturing", "searching"].includes(this.view.phase)) return { ok: false, text: "Calibration is busy." };
-      const reader = [...this.graph.nodes.values()].find(n => n.type === "vision.boardReader");
+      const reader = [...this.graph.nodes.values()].find(n => n.type === "vision.brightness") ?? [...this.graph.nodes.values()].find(n => n.type === "vision.boardReader");
       const tracker = [...this.graph.nodes.values()].find(n => n.type === "game.tracker");
       this.baseline = { ...calibrationDefaults };
       for (const key of Object.keys(this.baseline) as (keyof DetectionSettings)[]) {
@@ -63,7 +65,7 @@ export class Calibrate {
     }
     if (v.phase !== "ready") return { ok: false, text: "Wait for the current capture or search." };
     const cameras = this.cameras();
-    if (!cameras.length) return { ok: false, text: "Connect a camera to a Board Reader and align its corners first." };
+    if (!cameras.length) return { ok: false, text: "Connect a camera and align its board corners first." };
     if (this.samples.length && (cameras.length !== this.samples[0].cameras.length || cameras.some(c => !this.samples[0].cameras.some(b => b.id === c.id && JSON.stringify(b.corners) === JSON.stringify(c.sampler.cfg.corners))))) return { ok: false, text: "Camera setup or corners changed. Restart calibration with camera following disabled." };
     v.phase = "capturing"; v.message = "Recording three fresh, still frames per camera. Keep your hands away.";
     const sample: CalibrationSample = { step: v.step, fen: v.fen, cameras: cameras.map(c => ({ id: c.id, corners: c.sampler.cfg.corners.map(p => ({ ...p })), frames: [] })) };

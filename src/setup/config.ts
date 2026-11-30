@@ -171,7 +171,7 @@ export function saveSetup(c: SetupConfig) { try { localStorage.setItem(KEY, JSON
 export function clearSetup() { try { localStorage.removeItem(KEY); } catch { /* storage unavailable */ } }
 
 /**
- * Each camera's detection chain, as separate nodes: Clean Picture -> Flatten Board -> Brightness Reader (rules, off by default)
+ * Each camera's detection chain, as separate nodes: Clean Picture -> Flatten Board -> Brightness Reader (rules)
  * + Neural Board Reader (ML) -> Blend Readings -> Camera Reading. Returns the Camera Reading, whose "obs" goes to the fuser.
  */
 function addDetectorChain(g: Graph, src: { id: string }, cam: CameraSetup, y: number): { id: string } {
@@ -179,8 +179,7 @@ function addDetectorChain(g: Graph, src: { id: string }, cam: CameraSetup, y: nu
   const clean = g.addNode("vision.clean", 330, y);
   wire(src, "frame", clean, "frame");
   const flat = g.addNode("vision.flatten", 652, y, { cam: cam.id, corners: cam.corners });
-  const rule = g.addNode("vision.brightness", 974, y);
-  rule.bypass = true; // the rule-based reader is off by default: the neural reader is the better detector, and Blend Readings passes its reading on
+  const rule = g.addNode("vision.brightness", 974, y); // on by default: it reads the board without a model, so Blend Readings still has a reading while the neural network loads
   const neural = g.addNode("vision.neuralBoard", 1296, y);
   const blend = g.addNode("vision.blend", 1618, y);
   const reading = g.addNode("vision.observe", 1940, y, { weight: cam.trust });

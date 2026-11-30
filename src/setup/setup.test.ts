@@ -101,11 +101,12 @@ describe("setup config", () => {
       const pose = [...build(c).nodes.values()].find((n) => n.type === "tracking.pose")!;
       expect(String(pose.params.cam1)).toContain(";"); expect(pose.params.cam2).toBe(poseDefault("cam2")); // unusable corners: left at the default
     });
-    it("builds each camera's detector chain by default; the rule-based reader starts bypassed and the neural reader feeds the blend", () => {
+    it("builds each camera's detector chain by default; the rule-based and neural readers both feed the blend", () => {
       const g = build(); const chain = (t: string) => [...g.nodes.values()].filter((n) => n.type === t);
       expect(types(g)).not.toContain("vision.boardReader");
       expect(chain("vision.clean")).toHaveLength(2); expect(chain("vision.flatten").map((n) => n.params.cam)).toEqual(defaultSetup().cameras.map((c) => c.id));
-      expect(chain("vision.brightness").every((n) => n.bypass === true)).toBe(true); expect(chain("vision.neuralBoard")).toHaveLength(2);
+      expect(chain("vision.brightness")).toHaveLength(2); expect(chain("vision.brightness").every((n) => !n.bypass)).toBe(true);
+      expect(edge(g, "vision.flatten", "flat", "vision.brightness", "flat")).toBe(true); expect(edge(g, "vision.brightness", "reading", "vision.blend", "r1")).toBe(true); expect(chain("vision.neuralBoard")).toHaveLength(2);
       expect(edge(g, "vision.flatten", "flat", "vision.neuralBoard", "flat")).toBe(true); expect(edge(g, "vision.neuralBoard", "reading", "vision.blend", "r2")).toBe(true); expect(edge(g, "vision.blend", "reading", "vision.observe", "reading")).toBe(true);
     });
     it("auto scene maps to the node's '(auto)'", () => { expect([...build().nodes.values()].find((n) => n.type === "scene.cues")!.params.scene).toBe("(auto)"); });
