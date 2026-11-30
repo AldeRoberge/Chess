@@ -36,7 +36,7 @@ function frameCanvas(f: GrayFrame): HTMLCanvasElement {
 }
 
 /** Where a fw×fh image lands inside a w×h box: uniform scale `s`, centred (letterboxed), so it never stretches. */
-export interface FitRect { x: number; y: number; s: number }
+interface FitRect { x: number; y: number; s: number }
 export function fitRect(fw: number, fh: number, w: number, h: number): FitRect {
   const s = Math.min(w / fw, h / fh);
   return { x: (w - fw * s) / 2, y: (h - fh * s) / 2, s };
@@ -78,7 +78,7 @@ export function looksLikeStart(b: { occ?: ArrayLike<number> | null; white?: Arra
 }
 
 /** Per-square read-out used by drawBoard (exported so tests and tooltips can share the numbers). */
-export interface SquareRead { piece: string | null; seen: boolean; score: number; prior: boolean }
+interface SquareRead { piece: string | null; seen: boolean; score: number; prior: boolean }
 export function readSquares(b: { occ: ArrayLike<number>; white: ArrayLike<number>; conf?: ArrayLike<number> } | null | undefined, fen?: string, live = false, presence = false): { reads: SquareRead[]; start: boolean } {
   let pcs = presence ? [] : fenPieces(fen);
   const fenBoard = (fen ?? "").split(" ")[0];
@@ -115,7 +115,7 @@ interface SqAnim { score: number; piece: string | null; white: boolean; pa: numb
 const anims = new WeakMap<CanvasRenderingContext2D, { t: number; sq: SqAnim[] }>();
 const smoothstep = (a: number, b: number, x: number) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 /** Opacity for a guess of this confidence: below ~10% it is nearly invisible, above ~65% it is solid. */
-export const lowConfAlpha = (score: number) => 0.06 + 0.94 * smoothstep(0.1, 0.65, score);
+const lowConfAlpha = (score: number) => 0.06 + 0.94 * smoothstep(0.1, 0.65, score);
 
 /**
  * Board preview: themed squares; on each, the piece (from `fen`, or the start position when a game has just begun) with a
@@ -199,7 +199,7 @@ export function drawBoard(ctx: CanvasRenderingContext2D, w: number, h: number, b
 }
 
 /** What one camera's reader says about a square: nothing, a white piece or a black piece, and how sure it is of that. */
-export interface TileRead { piece: string | null; occupied: boolean; white: boolean; conf: number }
+interface TileRead { piece: string | null; occupied: boolean; white: boolean; conf: number }
 /**
  * The raw reading of one camera (no start-position boost, no fusion): occupancy and colour per square.
  * The reader cannot tell piece types apart, so the type comes from the tracked game (or the start position) and only when its colour agrees.

@@ -21,7 +21,7 @@ export interface WatchReading {
   still: boolean;
 }
 
-export interface WatchConfig {
+interface WatchConfig {
   lowFit: number; lowQuality: number;
   /** How long a poor fit or unreadable board must last before calibrating. */
   lowForMs: number;
@@ -33,11 +33,11 @@ export interface WatchConfig {
   goodFit: number; goodQuality: number;
 }
 
-export const defaultWatchConfig = (): WatchConfig => ({
+const defaultWatchConfig = (): WatchConfig => ({
   lowFit: 0.35, lowQuality: 0.3, lowForMs: 6000, startWaitMs: 15000, cooldownMs: 30000, maxAttempts: 3, goodFit: 0.55, goodQuality: 0.6,
 });
 
-export type WatchReason = "fit" | "unreadable" | "no-start";
+type WatchReason = "fit" | "unreadable" | "no-start";
 
 export class CalibrationWatch {
   cfg: WatchConfig;

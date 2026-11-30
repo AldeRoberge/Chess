@@ -20,7 +20,7 @@ const INDEX_TIP = 8, THUMB_TIP = 4;
 /** A camera's last fingertip reading counts for this long (ms); after that it is a stale view and is ignored. */
 const FRESH_MS = 500;
 
-export interface Tips { index: Pt; thumb: Pt; t: number }
+interface Tips { index: Pt; thumb: Pt; t: number }
 interface HandsState { lm: any; loading: boolean; canvas: HTMLCanvasElement | null; last: number; rr: number; tips: (Tips | null)[]; pointers: PointerSample[]; err: string; failedAt: number }
 
 /** Fingertip positions from 2+ calibrated cameras: pixels in each view → one 3D point → board coordinates, height and pinch. */

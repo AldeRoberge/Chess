@@ -3,14 +3,14 @@ import type { ExperienceEvent } from "../core/events";
 import { sqName, type BoardBelief } from "../vision/types";
 
 /** "unclear": the cameras disagree with the game in more places than any move could explain, so the reading is at fault, not the player. */
-export type TrackStatus = "pending" | "synced" | "lifted" | "illegal" | "moved" | "unclear";
+type TrackStatus = "pending" | "synced" | "lifted" | "illegal" | "moved" | "unclear";
 /** A move changes at most four squares (castling). More confident disagreements than this are a misread board. */
 const MAX_MOVE_SQUARES = 6;
 /** Settled readings in a row that must disagree before a position is called illegal: one noisy frame is not a mistake. */
 const ILLEGAL_AFTER = 3;
 const MAX_UNCERTAIN_SQUARES = 2, UNCERTAIN_CONFIDENCE = 0.75;
 
-export interface MoveInfo {
+interface MoveInfo {
   san: string;
   from: string;
   to: string;
@@ -41,7 +41,7 @@ export interface TrackResult {
   events: ExperienceEvent[];
 }
 
-export interface TrackerConfig {
+interface TrackerConfig {
   maxCost: number; // accept candidate if confidence-weighted mismatch <= this
   margin: number; // best must beat the runner-up by this much
   confirm: number; // consecutive settled observations before committing

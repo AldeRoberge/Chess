@@ -3,7 +3,7 @@ import type { CameraSetup, SetupConfig } from "../../setup/config";
 import { nextCameraId, webcamSetup } from "../../setup/config";
 import type { CameraDevice } from "../../setup/devices";
 
-export type CamPermission = "granted" | "denied" | "prompt" | "unknown";
+type CamPermission = "granted" | "denied" | "prompt" | "unknown";
 
 export interface CameraMenuDeps {
   /** The saved setup, or null before setup was finished. */
@@ -25,7 +25,7 @@ export interface CameraMenuDeps {
 const PERMISSION_TEXT: Record<CamPermission, string> = { granted: "Allowed", denied: "Blocked", prompt: "Not asked yet", unknown: "Unknown" };
 
 /** Is `d` the device this camera uses? A camera saved before ids were known matches by label. */
-export const usesDevice = (cam: CameraSetup, d: CameraDevice) => (cam.deviceId ? cam.deviceId === d.deviceId : cam.label === d.label);
+const usesDevice = (cam: CameraSetup, d: CameraDevice) => (cam.deviceId ? cam.deviceId === d.deviceId : cam.label === d.label);
 
 /** Rows that pick the device for one webcam. */
 function deviceRows(deps: CameraMenuDeps, cam: CameraSetup): CtxItem[] {

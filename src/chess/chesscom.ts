@@ -27,7 +27,7 @@ export function pickGame(json: unknown, username: string, gameUrl = ""): RemoteG
 }
 
 export interface RemoteMove { from: string; to: string; uci: string; san: string; by: "you" | "opponent" }
-export type RemoteStep = { kind: "move"; move: RemoteMove } | { kind: "synced" } | { kind: "diverged" };
+type RemoteStep = { kind: "move"; move: RemoteMove } | { kind: "synced" } | { kind: "diverged" };
 
 const placement = (fen: string) => fen.split(" ")[0];
 

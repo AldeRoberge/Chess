@@ -4,7 +4,7 @@ import type { Capsule3D, V3 } from "./arm";
 export const LIGHT: V3 = [-0.3, 2.1, 0.4];
 export const SHADOW_STRENGTH = 0.55;
 
-export interface ShadowMask { x0: number; z0: number; cell: number; w: number; h: number; data: Float32Array }
+interface ShadowMask { x0: number; z0: number; cell: number; w: number; h: number; data: Float32Array }
 
 const CELL = 0.006, X0 = -0.7, X1 = 0.7, Z0 = -0.5, Z1 = 0.5;
 

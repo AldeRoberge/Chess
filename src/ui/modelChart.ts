@@ -1,7 +1,7 @@
 import { withIcon } from "./icons";
 import type { ModelInfo } from "../core/types";
 
-export interface ModelChartOpts {
+interface ModelChartOpts {
   title: string;
   current: string;
   models: ModelInfo[];

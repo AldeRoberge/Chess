@@ -3,7 +3,7 @@ export type V3 = [number, number, number];
 export interface Capsule3D { a: V3; b: V3; r: number; /** IR luminance 0..255 (skin is bright, sleeves dark) */ tone: number }
 export type Hand = "L" | "R";
 /** How the fingers close: around a piece between thumb and index, or into a fist. */
-export type GripStyle = "pinch" | "fist";
+type GripStyle = "pinch" | "fist";
 export interface ArmPose {
   side: 1 | -1; hand: Hand; active: boolean; shoulder: V3; elbow: V3; wrist: V3; stretched: boolean; capsules: Capsule3D[];
   /** unit direction the open fingers point in (wrist -> knuckles), for the skinned hand mesh */
@@ -11,7 +11,7 @@ export interface ArmPose {
 }
 
 export const UPPER = 0.3, FORE = 0.27, PALM = 0.085, FINGER = 0.075;
-export const SHOULDER_Y = 1.05, SHOULDER_Z = 0.62, SHOULDER_X = 0.19;
+const SHOULDER_Y = 1.05, SHOULDER_Z = 0.62, SHOULDER_X = 0.19;
 export const TONE_SKIN = 205, TONE_FOREARM = 185, TONE_SLEEVE = 70;
 
 const add = (a: V3, b: V3, k = 1): V3 => [a[0] + b[0] * k, a[1] + b[1] * k, a[2] + b[2] * k];
@@ -38,7 +38,7 @@ export function twoBoneIK(shoulder: V3, target: V3, pole: V3, l1: number, l2: nu
 /** Where a resting hand waits: just above the player's table edge, on its own side of the body. */
 export const restTarget = (side: 1 | -1, hand: Hand): V3 => [(hand === "R" ? 1 : -1) * side * 0.24, 0.75 + 0.12, side * 0.44];
 
-export interface ArmOpts {
+interface ArmOpts {
   side: 1 | -1;
   hand: Hand;
   /** where the fingertips should end up */

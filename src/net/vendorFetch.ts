@@ -2,7 +2,7 @@
 // so the key never reaches the browser. Without a server key (dev server, offline) it calls the vendor directly with the local key.
 
 export type Vendor = "openai" | "elevenlabs";
-export type ServerKeys = Record<Vendor, boolean>;
+type ServerKeys = Record<Vendor, boolean>;
 /** Stand-in for a key the server holds: non-empty so "is a key set?" checks pass; stripped before the request leaves. */
 export const SERVER_KEY = "server-managed";
 

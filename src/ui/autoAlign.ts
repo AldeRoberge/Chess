@@ -44,7 +44,7 @@ export function plausibleBoard(q: Pt[], f: { width: number; height: number }): b
   return inside / total >= MIN_INSIDE;
 }
 
-export interface Eval {
+interface Eval {
   /** Lower is better: distance from the real edges, a tilt penalty, a penalty for leaving the traced square lines, and a penalty for squares that show no contrast. */
   cost: number;
   q: number;
@@ -119,7 +119,7 @@ function* climb(f: GrayFrame, start: Pt[], steps: number[], maxIter: number, sho
  * Picks the corner order (which of the four is a8) that has the colours the right way round (a1 is dark). When two
  * orders tie (the board looks the same turned half way), the start position's pieces decide, then the order closest to `ref`.
  */
-export function pickRotation(f: GrayFrame, pts: Pt[], ref: Pt[] | null): Pt[] {
+function pickRotation(f: GrayFrame, pts: Pt[], ref: Pt[] | null): Pt[] {
   const opts = [0, 1, 2, 3].map((k) => { const c = rot(pts, k); return { c, ev: evaluate(f, c), near: ref ? c.reduce((s, p, i) => s + dist(p, ref[i]), 0) : 0 }; });
   const ok = opts.filter((o) => !o.ev.flipped);
   const pool = ok.length ? ok : opts, best = Math.min(...pool.map((o) => o.ev.cost)), tie = pool.filter((o) => o.ev.cost <= best + 0.02);
@@ -132,7 +132,7 @@ export function pickRotation(f: GrayFrame, pts: Pt[], ref: Pt[] | null): Pt[] {
 
 const MEM_KEY = "cx.align.v1";
 const MEM_MAX = 8;
-export interface CornerStore { getItem(key: string): string | null; setItem(key: string, value: string): void }
+interface CornerStore { getItem(key: string): string | null; setItem(key: string, value: string): void }
 
 function quadOf(v: unknown): Pt[] | null {
   if (!Array.isArray(v) || v.length !== 4) return null;
@@ -222,7 +222,7 @@ function rankByNet(f: GrayFrame, cands: Pt[][]): Pt[][] {
 /** How far the refined layouts end up from the merged one, on average, in squares. */
 const spreadOf = (all: Pt[][], mid: Pt[]) => all.reduce((s, c) => s + c.reduce((t, p, i) => t + dist(p, mid[i]), 0) / 4, 0) / all.length / (sideOf(mid) / 8);
 
-export interface AlignStatus { phase: "idle" | "find" | "try" | "merge" | "polish" | "done" | "failed"; progress: number; confidence: number; label: string }
+interface AlignStatus { phase: "idle" | "find" | "try" | "merge" | "polish" | "done" | "failed"; progress: number; confidence: number; label: string }
 
 /**
  * Finds the board from scratch and settles the grid on it. It tries each informed reading (the corners on screen, the checkerboard, the perspective of those edges, and alignments kept from earlier runs), refines each one against the
@@ -418,7 +418,7 @@ export class AlignFollower {
 }
 
 /** Most boards aligned at the same moment. */
-export const MAX_PARALLEL_ALIGN = 8;
+const MAX_PARALLEL_ALIGN = 8;
 
 /** How many boards to align at once: up to 8 on a machine with plenty of threads (and memory, where the browser says), fewer on a weak one. One thread is left for the page. */
 export function alignConcurrency(nav: { hardwareConcurrency?: number; deviceMemory?: number } = typeof navigator === "undefined" ? {} : navigator): number {
@@ -429,7 +429,7 @@ export function alignConcurrency(nav: { hardwareConcurrency?: number; deviceMemo
 }
 
 export interface AlignJob { id: string; frame: GrayFrame; start: Pt[] | null; prior?: Pt[][]; /** OCR reading of the board labels, when one is under way. */ labels?: Promise<Pt[][]> }
-export interface AlignResult { id: string; corners: Pt[]; confidence: number; phase: AlignStatus["phase"]; label: string }
+interface AlignResult { id: string; corners: Pt[]; confidence: number; phase: AlignStatus["phase"]; label: string }
 
 /**
  * Aligns many boards in one go. Up to `limit` AutoAligners are live at once and share each frame's time budget evenly;

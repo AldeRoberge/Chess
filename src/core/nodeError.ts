@@ -1,5 +1,5 @@
 /** A node failure turned into words a person can act on. `detail` keeps the raw technical text for the curious. */
-export interface NodeErrorInfo {
+interface NodeErrorInfo {
   /** One plain sentence: what went wrong. */
   message: string;
   /** What to try next (may be empty). */

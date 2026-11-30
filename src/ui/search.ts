@@ -1,7 +1,7 @@
 import "./search.css";
 import { revealInMenu } from "./menubar";
 
-export type SearchScope = "window" | "everywhere";
+type SearchScope = "window" | "everywhere";
 export interface SearchHit {
   id: string;
   label: string;
@@ -9,7 +9,7 @@ export interface SearchHit {
   text: string;
   reveal(): HTMLElement | null | void;
 }
-export interface SearchDeps {
+interface SearchDeps {
   entries(scope: SearchScope): SearchHit[];
   ask(query: string, scope: SearchScope, hits: SearchHit[]): void;
 }

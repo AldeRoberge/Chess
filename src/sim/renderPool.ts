@@ -2,7 +2,7 @@ import type { GrayFrame } from "../vision/types";
 import type { RenderOptions, Scene3D } from "./render3d";
 import type { RenderReq, RenderRes } from "./render.worker";
 
-export interface RenderJob { cam: string; key: string; scene: Scene3D; opts: RenderOptions }
+interface RenderJob { cam: string; key: string; scene: Scene3D; opts: RenderOptions }
 
 /**
  * A few module workers that ray-cast virtual cameras. A camera always goes to the same worker (its

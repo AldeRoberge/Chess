@@ -8,7 +8,7 @@ export interface BoardView { cam: string; t: number; img: Float32Array }
 /** Side of the masked board view in pixels. */
 export const VIEW_SIDE = 160;
 /** Squares of padding kept around the board outline before everything else is blacked out. */
-export const VIEW_PAD = 0.75;
+const VIEW_PAD = 0.75;
 
 /**
  * The board as the camera sees it, not straightened: the picture is turned in its own plane so the board's a8 -> h8 edge

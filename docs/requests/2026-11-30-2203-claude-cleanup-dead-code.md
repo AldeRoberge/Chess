@@ -9,3 +9,10 @@
 - [x] Remove confirmed dead code and junk, skipping protected areas
 - [x] Run check:ci
 - [x] Commit, push and open PR (https://github.com/AldeRoberge/Chess/pull/8)
+
+## Follow-up: "you decide", "keep going until everything is done"
+- [x] Delete icon-options/ and .cursor/agent-board.md
+- [x] Strip the export keyword from 176 file-local exports (skipped src/core/graph.ts, src/setup/config.ts, src/remote/)
+- [x] Keep HANDOFF.md, docs/requests/, fx/sounds.ts sound methods, startMusic
+- [x] Re-run check:ci
+- [ ] Push to PR #8

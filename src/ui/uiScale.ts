@@ -4,8 +4,8 @@
  * - `html.compact` marks small viewports (short or narrow) so the CSS can tighten paddings and go full screen.
  * - `html.coarse` marks touch-first devices (bigger hit targets).
  */
-export const uiScaleFor = (w: number, h: number) => Math.max(1, Math.min(1.75, Math.min(w / 1800, h / 1000)));
-export const isCompact = (w: number, h: number) => w < 1100 || h < 800;
+const uiScaleFor = (w: number, h: number) => Math.max(1, Math.min(1.75, Math.min(w / 1800, h / 1000)));
+const isCompact = (w: number, h: number) => w < 1100 || h < 800;
 
 export function installUiScale(win: Window = window, doc: Document = document) {
   const root = doc.documentElement;

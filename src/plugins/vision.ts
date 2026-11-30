@@ -49,7 +49,7 @@ const readerSplit = (w: number, h: number) => { const fh = Math.min(w * 0.75, h 
 
 let readerSeq = 0;
 /** What the auto-calibration watch needs from a node: the Board Reader and the pipeline's Flatten Board both provide it. */
-export interface CalState { sampler: { cam: string }; obs: SquareObs | null; watch: CalibrationWatch; aligner: AutoAligner | null; checkAt: number; fit: number; follower?: { unlock(): void } }
+interface CalState { sampler: { cam: string }; obs: SquareObs | null; watch: CalibrationWatch; aligner: AutoAligner | null; checkAt: number; fit: number; follower?: { unlock(): void } }
 /** Drops this reader's calibration (no camera, node removed) and its window. */
 export function stopCalibration(state: CalState, now: number) {
   if (state.aligner) { state.aligner = null; state.watch.ended(now); }

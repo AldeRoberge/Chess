@@ -2,7 +2,7 @@ import type { SetupConfig } from "./config";
 import type { ViewSettings } from "../ui/viewSettings";
 
 /** Everything the app remembers between visits besides the patch, setup and mapping (which have their own keys). */
-export interface Prefs {
+interface Prefs {
   tab?: number;
   /** Width in px of the right-hand inspector; unset = the responsive default. */
   asideW?: number;

@@ -1,6 +1,6 @@
 import { mixer } from "../scene/mixer";
 
-export type SfxKind = "tick" | "ok" | "back" | "deny" | "launch";
+type SfxKind = "tick" | "ok" | "back" | "deny" | "launch";
 
 /** Menu sounds synthesised on the fly: short sine / square blips, console style. Silent until the first user gesture. Levels follow the global mixer's SFX bus. */
 export class Sfx {

@@ -6,7 +6,7 @@ const colourName = (c: "w" | "b") => (c === "w" ? "white" : "black");
 const pct = (v: number) => `${Math.round(Math.min(1, Math.max(0, v)) * 100)}%`;
 
 /** One square where the detector and the game disagree. */
-export interface MismatchItem {
+interface MismatchItem {
   square: string;
   kind: "extra" | "missing" | "colour";
   /** How sure the detector is of what it sees on that square (0..1). */

@@ -42,7 +42,7 @@ export interface Tip {
 }
 
 /** Frame time above which the page is considered slow (about 42 fps). */
-export const SLOW_MS = 24;
+const SLOW_MS = 24;
 /** A struggling page must stay struggling this long before anything is suggested. */
 export const SUSTAIN_MS = 4000;
 /** Minimum gap between two notifications. */

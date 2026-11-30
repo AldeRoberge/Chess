@@ -6,11 +6,11 @@ import { pieceImage } from "./pieceSets";
 import { squareToQuad } from "./quadMap";
 
 /** Maps the board's unit square to picture pixels (u: file a→h, v: rank 8→1). See squareToQuad. */
-export type BoardMap = (u: number, v: number) => Pt;
+type BoardMap = (u: number, v: number) => Pt;
 
 // ---- alignment score -------------------------------------------------------------------------------------------
 
-export interface Alignment {
+interface Alignment {
   /** 0 (grid is nowhere near the squares) .. 1 (every grid line sits on a square edge). */
   q: number;
   /** The light and dark squares are the wrong way round: a1 must be a dark square, so the corners are probably rotated or mirrored. */
@@ -169,7 +169,7 @@ export function scoreAlignment(f: GrayFrame, m: BoardMap): Alignment {
 // ---- traced square lines, the perspective guide ---------------------------------------------------------------
 
 /** One grid line as seen in the picture: ax + by + c = 0, with a² + b² = 1. `k` is the line's index, 0..8. */
-export interface TracedLine { alongU: boolean; k: number; a: number; b: number; c: number; w: number }
+interface TracedLine { alongU: boolean; k: number; a: number; b: number; c: number; w: number }
 /** Straight edges traced from the squares. The empty middle weighs more than the rims, where pieces sit. */
 export interface GridGuide { lines: TracedLine[] }
 
@@ -445,7 +445,7 @@ export const alignColor = (q: number, light = 54) => `hsl(${Math.round(28 + 102 
 
 // ---- piece icons along the edges --------------------------------------------------------------------------------
 
-export interface EdgeIcon { code: string; u: number; v: number; edge: "top" | "bottom" | "left" | "right"; /** The board square (0 = a8 .. 63 = h1) this icon stands for. */ sq: number }
+interface EdgeIcon { code: string; u: number; v: number; edge: "top" | "bottom" | "left" | "right"; /** The board square (0 = a8 .. 63 = h1) this icon stands for. */ sq: number }
 const BACK = ["r", "n", "b", "q", "k", "b", "n", "r"];
 /** How far outside the board's edge the icons sit, in squares. */
 const OUT = 0.95;
@@ -514,7 +514,7 @@ export function pieceSides(f: GrayFrame, corners: Pt[]): number {
  * class over all 64 squares (0..1). Pieces' colour comes from the model's whole-board read, not from brightness, so a
  * dark piece on a dark square or an infra-red picture does not confuse it.
  */
-export function startMatch(net: BoardCnn, f: GrayFrame, corners: Pt[]): number {
+function startMatch(net: BoardCnn, f: GrayFrame, corners: Pt[]): number {
   const p = net.classify(extractBoard(f, corners));
   let s = 0;
   for (let sq = 0; sq < 64; sq++) s += p[sq * 3 + (sq < 16 ? 2 : sq >= 48 ? 1 : 0)];

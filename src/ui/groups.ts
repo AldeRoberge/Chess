@@ -5,7 +5,7 @@ import { GROUP_COLORS, NODE_H, NODE_W, fitAround, nextGroupId, nodesInside, orga
 
 const h = <K extends keyof HTMLElementTagNameMap>(tag: K, cls = "", text = "") => { const e = document.createElement(tag); if (cls) e.className = cls; if (text) e.textContent = text; return e; };
 
-export interface GroupHooks {
+interface GroupHooks {
   graph: Graph;
   scale(): number;
   /** A node's box in world coordinates (measured from the DOM when it is on screen). */

@@ -32,7 +32,7 @@ let current: HTMLAudioElement | null = null;
 let chain: Promise<void> = Promise.resolve();
 let epoch = 0;
 
-export function stopSpeaking() {
+function stopSpeaking() {
   epoch++;
   if (typeof speechSynthesis !== "undefined") speechSynthesis.cancel();
   if (current) { current.pause(); current = null; }
@@ -105,7 +105,7 @@ function speakEleven(text: string, who: Speaker, s: VoiceSettings) {
 }
 
 /** A text-to-speech provider: each one plays a line for speaker A or B with its own settings. */
-export interface TtsProvider {
+interface TtsProvider {
   id: VoiceSettings["provider"];
   /** Label shown in the "Voice engine" dropdown. */
   label: string;

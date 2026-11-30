@@ -1,6 +1,6 @@
 /** Spoken setup guide. The Assistant page shows each line and speaks it; the person replies in the same box. */
 
-export interface GuideLine { say: string }
+interface GuideLine { say: string }
 
 /** Short lines, written to be spoken. One step at a time. */
 export function guideLines(cameraCount: number): GuideLine[] {
@@ -16,7 +16,7 @@ export function guideLines(cameraCount: number): GuideLine[] {
   ];
 }
 
-export type GuideAct = "next" | "back" | "repeat" | "ask";
+type GuideAct = "next" | "back" | "repeat" | "ask";
 
 /** What a short reply means while the guide is running. Anything else is a real question. */
 export function guideReply(text: string): GuideAct {

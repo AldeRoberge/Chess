@@ -10,7 +10,7 @@ export function radioMenu<T extends string>(label: string, options: { value: T; 
   return { kind: "submenu", label, items: () => options.map((o) => ({ kind: "action" as const, label: `${get() === o.value ? "●" : "○"}  ${o.label}`, run: () => set(o.value) })) };
 }
 
-export const SCALES = [{ value: "0.5", label: "50%" }, { value: "0.75", label: "75%" }, { value: "1", label: "100%" }, { value: "1.5", label: "150%" }, { value: "0", label: "Native (screen)" }];
+const SCALES = [{ value: "0.5", label: "50%" }, { value: "0.75", label: "75%" }, { value: "1", label: "100%" }, { value: "1.5", label: "150%" }, { value: "0", label: "Native (screen)" }];
 export const FPS = [{ value: "15", label: "15 fps" }, { value: "30", label: "30 fps" }, { value: "60", label: "60 fps" }, { value: "0", label: "Unlimited" }];
 
 export function styleItems(): CtxItem[] {

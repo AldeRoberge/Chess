@@ -16,7 +16,7 @@ export interface Surface {
   inliers: number;
 }
 
-export interface PlaneOpts { iterations: number; tol: number; minInliers: number; maxPlanes: number; up: V3; seed: number }
+interface PlaneOpts { iterations: number; tol: number; minInliers: number; maxPlanes: number; up: V3; seed: number }
 export const defaultPlaneOpts = (): PlaneOpts => ({ iterations: 300, tol: 0.03, minInliers: 200, maxPlanes: 12, up: [0, 1, 0], seed: 3 });
 
 /**

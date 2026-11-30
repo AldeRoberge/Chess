@@ -2,7 +2,7 @@
  * Where the pointer is on each node's preview canvas. The editor writes it (pointer events + paint size);
  * the hover card and the preview highlight read it, so neither needs to know about the other.
  */
-export interface PreviewPointer { fx: number; fy: number; w: number; h: number }
+interface PreviewPointer { fx: number; fy: number; w: number; h: number }
 const at = new Map<string, PreviewPointer>();
 
 export const setPreviewPointer = (id: string, p: PreviewPointer | null) => { if (p) at.set(id, p); else at.delete(id); };

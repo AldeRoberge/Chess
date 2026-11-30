@@ -7,7 +7,7 @@ import "./spinner.css";
  * `withSpinner()` for "<spinner> Connecting…" status lines, and `drawSpinner()` on a canvas.
  */
 export const SPINNERS = ["knight", "board", "rook", "pawn", "orbit", "clock"] as const;
-export type SpinKind = (typeof SPINNERS)[number];
+type SpinKind = (typeof SPINNERS)[number];
 
 /** A piece glyph placed at (x, y) in the 24x24 box, `s` times its natural size. The wrapper is left free for CSS animation. */
 const piece = (name: string, x: number, y: number, s: number) =>

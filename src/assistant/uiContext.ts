@@ -4,7 +4,7 @@ import { defaultSetup } from "../setup/config";
 import { PARAM_DOCS } from "../ui/paramDocs";
 import type { AssistantHost } from "./host";
 
-export interface UIControl {
+interface UIControl {
   id: string | null;
   kind: string;
   label: string;

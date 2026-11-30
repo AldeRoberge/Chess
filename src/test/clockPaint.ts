@@ -1,7 +1,7 @@
 import { glyph5x7 } from "../vision/clockReader";
 import type { GrayFrame } from "../vision/types";
 
-export interface Rect { x: number; y: number; w: number; h: number }
+interface Rect { x: number; y: number; w: number; h: number }
 export const rectQuad = (r: Rect) => [{ x: r.x, y: r.y }, { x: r.x + r.w, y: r.y }, { x: r.x + r.w, y: r.y + r.h }, { x: r.x, y: r.y + r.h }];
 
 export const blank = (w = 320, h = 200, v = 190): GrayFrame => ({ width: w, height: h, data: new Uint8ClampedArray(w * h).fill(v), t: 0 });

@@ -5,7 +5,7 @@ const cross = (a: Pt, b: Pt, c: Pt) => (b.x - a.x) * (c.y - b.y) - (b.y - a.y) *
 const dist = (a: Pt, b: Pt) => Math.hypot(a.x - b.x, a.y - b.y);
 
 /** Shortest side a corner box may have, in picture pixels. */
-export const MIN_SIDE = 6;
+const MIN_SIDE = 6;
 /** How far the top edge (a8 to h8) may point away from "to the right" before the board counts as upside down, in degrees. A board turned a quarter turn is fine; one turned past this is not. */
 export const MAX_TILT = 110;
 

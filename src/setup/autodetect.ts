@@ -28,7 +28,7 @@ export function estimateFov(corners: Pt[], w: number, h: number): number | null 
 }
 
 /** Mean colour of one board square, sampled at a 3x3 grid inside it. */
-export interface SquareMean { dark: boolean; r: number; g: number; b: number }
+interface SquareMean { dark: boolean; r: number; g: number; b: number }
 
 /** A point on the board by bilinear interpolation: u runs a->h, v runs rank 8 -> rank 1 (0..1 each). */
 function boardPoint(c: Pt[], u: number, v: number): Pt {
@@ -38,7 +38,7 @@ function boardPoint(c: Pt[], u: number, v: number): Pt {
 }
 
 /** The 64 squares of the board as they appear in the picture (RGBA image data, corners in its pixels). */
-export function squareMeans(img: ImageData, corners: Pt[]): SquareMean[] {
+function squareMeans(img: ImageData, corners: Pt[]): SquareMean[] {
   const { width: W, height: H, data } = img, out: SquareMean[] = [];
   for (let rank = 8; rank >= 1; rank--) {
     for (let file = 0; file < 8; file++) {

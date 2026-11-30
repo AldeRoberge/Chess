@@ -1,13 +1,13 @@
 import { clamp, logit, type BoardBelief } from "./types";
 
-export interface StabilizerConfig {
+interface StabilizerConfig {
   decay: number; // 0..1 integrator memory per tick
   on: number; // log-odds to switch ON
   off: number; // log-odds to switch OFF (hysteresis)
   settleMs: number; // quiet time before the board is declared settled
   holdOnHand: boolean;
 }
-export const defaultStabilizerConfig = (): StabilizerConfig => ({ decay: 0.8, on: 3, off: -3, settleMs: 700, holdOnHand: true });
+const defaultStabilizerConfig = (): StabilizerConfig => ({ decay: 0.8, on: 3, off: -3, settleMs: 700, holdOnHand: true });
 
 /**
  * Temporal filter: leaky log-odds integration + Schmitt-trigger hysteresis per square, frozen

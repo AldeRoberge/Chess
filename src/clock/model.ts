@@ -13,7 +13,7 @@ export function parseControl(s: string): TimeControl {
 }
 
 /** Model tuning. Sigma is a standard deviation in ms. */
-export interface ClockTuning {
+interface ClockTuning {
   /** Extra sigma per second of real time for the running side (our clock vs the physical clock). */
   drift: number;
   /** Extra sigma when a move press is only inferred from the board. */
@@ -21,7 +21,7 @@ export interface ClockTuning {
   /** Baseline sigma of a reading (the digit display itself rounds to a second). */
   readSigma: number;
 }
-export const DEFAULT_TUNING: ClockTuning = { drift: 150, pressSigma: 400, readSigma: 500 };
+const DEFAULT_TUNING: ClockTuning = { drift: 150, pressSigma: 400, readSigma: 500 };
 
 export interface Reading { ms: number; conf: number; sigmaMs?: number }
 

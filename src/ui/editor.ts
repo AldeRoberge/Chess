@@ -44,7 +44,7 @@ const PREVIEW_PROBE_MS = 2000;
 const PREVIEW_HOLD_MS = 30000;
 /** Hiding fades the picture out over about this long. */
 const PREVIEW_FADE_MS = 600;
-export const HIDDEN_NOTE = "Hidden to preserve performance";
+const HIDDEN_NOTE = "Hidden to preserve performance";
 
 /** Which previews to hide: the costliest first, until the rest fit the budget. Hovered previews and cheap ones always stay. */
 export function chooseHidden(costs: Map<string, number>, keep: (id: string) => boolean, budget = PREVIEW_BUDGET_MS): Set<string> {

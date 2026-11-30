@@ -7,7 +7,7 @@ const sourceParams = (c: CameraSetup) => ({ device: c.deviceId || (c.kind === "w
  * The camera → bot pipeline as ordinary nodes, in three groups: each camera feeds its own Board Reader; the readers go through
  * Multi-Camera Fusion and the Temporal Stabilizer; the Move Tracker and Stockfish Opponent play from that board.
  */
-export function cameraBotGraph(cameras: CameraSetup[], elo: number, color = "b"): GraphJSON {
+function cameraBotGraph(cameras: CameraSetup[], elo: number, color = "b"): GraphJSON {
   const n = cameras.length, rowH = 350, W = 360, colX = (x0: number, i: number) => x0 + 24 + i * 410;
   const node = (id: string, type: string, x: number, y: number, params: NodeInstance["params"]): NodeInstance => ({ id, type, x, y, w: W, params });
   const nodes: NodeInstance[] = [], edges: GraphJSON["edges"] = [];

@@ -38,7 +38,7 @@ const norm = (s: string | null | undefined) => (s ?? "").replace(/\s+/g, " ").tr
 const visibleText = (e: Element) => norm(e.textContent);
 
 /** Icon-only buttons get their accessible name as a card. Anything with visible text already says what it is. */
-export function fallbackTip(e: HTMLElement): Tip | null {
+function fallbackTip(e: HTMLElement): Tip | null {
   const tag = e.tagName.toLowerCase(), role = e.getAttribute("role");
   if (!(tag === "button" || tag === "a" || role === "button" || role === "tab")) return null;
   if (visibleText(e)) return null;
@@ -48,7 +48,7 @@ export function fallbackTip(e: HTMLElement): Tip | null {
 }
 
 /** A card that is only the element's own visible label (no body, rows, keys...) tells the reader nothing. */
-export function isRedundant(el: Element, t: Tip): boolean {
+function isRedundant(el: Element, t: Tip): boolean {
   if (t.body || t.rows?.length || t.keys?.length || t.hint || t.preview) return false;
   const title = norm(t.title);
   return !!title && visibleText(el) === title;
@@ -56,7 +56,7 @@ export function isRedundant(el: Element, t: Tip): boolean {
 
 /** Open menus, dropdowns and context menus: no card may sit on top of them. */
 const OPEN_MENU = '[aria-haspopup][aria-expanded="true"], [role="menu"]:not([hidden])';
-export function menuOpen(doc: Document): boolean {
+function menuOpen(doc: Document): boolean {
   for (const m of doc.querySelectorAll<HTMLElement>(OPEN_MENU)) if (!m.closest("[hidden]")) return true;
   return false;
 }

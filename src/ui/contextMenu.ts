@@ -13,7 +13,7 @@ export type CtxItem =
   | { kind: "separator" }
   | (Ico & { kind: "info"; label: string; value?: string });
 
-export type Provider = (ev: MouseEvent) => CtxItem[] | null | undefined;
+type Provider = (ev: MouseEvent) => CtxItem[] | null | undefined;
 
 const providers = new Map<Element, Provider>();
 let openMenu: { root: HTMLElement; close(): void } | null = null;

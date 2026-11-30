@@ -13,7 +13,7 @@ export const calibrationGames: { title: string; fen: string }[] = [
 ];
 export const calibrationSteps = calibrationGames.length;
 const gameAt = (step: number) => new Chess(calibrationGames[step].fen);
-export interface PositionDiff { moves: { from: string; to: string; code: string }[]; removed: { sq: string; code: string }[]; added: { sq: string; code: string }[] }
+interface PositionDiff { moves: { from: string; to: string; code: string }[]; removed: { sq: string; code: string }[]; added: { sq: string; code: string }[] }
 const grid = (fen: string) => new Chess(fen).board().flat().map((p, i) => ({ sq: `${"abcdefgh"[i % 8]}${8 - Math.floor(i / 8)}`, code: p ? p.color + p.type : "" }));
 /** What the player has to do to turn one board into the next: pieces that slide to a new square, pieces that come off, and pieces that go on. */
 export function positionDiff(fromFen: string, toFen: string): PositionDiff {

@@ -2,7 +2,7 @@ import { mixer } from "../scene/mixer";
 
 /** What a sound recipe gets: its start time, loudness, a pitch ratio and how dramatic the moment was (0..1). */
 interface Play { t: number; vol: number; pitch: number; strength: number }
-export interface SoundDef { id: string; label: string; desc: string }
+interface SoundDef { id: string; label: string; desc: string }
 
 export const SOUNDS: SoundDef[] = [
   { id: "ripple", label: "Sonar ripple", desc: "Falling pings that echo outward, matching a ripple on the table." },

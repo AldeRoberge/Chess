@@ -15,7 +15,7 @@ import type { GrayFrame } from "./types";
  */
 const W = 480, H = 360;
 export interface Light { name: string; gain: number; gradient: number; noise: number }
-export const LIGHTS: Light[] = [
+const LIGHTS: Light[] = [
   { name: "normal", gain: 1, gradient: 0.15, noise: 10 },
   { name: "bright", gain: 1.75, gradient: 0.15, noise: 10 },
   { name: "very bright", gain: 2.1, gradient: 0.1, noise: 8 },
@@ -35,8 +35,8 @@ function lum(step: number, rig: string) {
 }
 const shot = (step: number, rig: string, l: Light, seed: number): GrayFrame => applySensor(lum(step, rig), { width: W, height: H, rig: RIGS[rig], noise: l.noise, gain: l.gain, gradient: l.gradient, seed });
 
-export interface Score { errors: number; miss: number; fp: number; colour: number; undecided: number; squares: number; boards: number; exact: number }
-export function runPrecision(light: Light, tweak: Partial<SamplerConfig> = {}): Score {
+interface Score { errors: number; miss: number; fp: number; colour: number; undecided: number; squares: number; boards: number; exact: number }
+function runPrecision(light: Light, tweak: Partial<SamplerConfig> = {}): Score {
   const s: Score = { errors: 0, miss: 0, fp: 0, colour: 0, undecided: 0, squares: 0, boards: 0, exact: 0 };
   for (const rig of Object.keys(RIGS)) {
     const sampler = new BoardSampler(rig, { ...defaultSamplerConfig(), ...tweak, corners: rigCorners(RIGS[rig]) });
