@@ -30,7 +30,7 @@ const portDot = (dot: HTMLElement, hex: string) => { dot.style.background = port
 const h = <K extends keyof HTMLElementTagNameMap>(tag: K, cls = "", text = "") => { const e = document.createElement(tag); if (cls) e.className = cls; if (text) e.textContent = text; return e; };
 
 interface View { x: number; y: number; k: number }
-interface NodeView { heat: { bar: HTMLElement; spark: HTMLCanvasElement; txt: HTMLElement }; el: HTMLElement; preview?: HTMLCanvasElement; generic?: boolean; fid: HTMLElement; ms: HTMLElement; err: HTMLElement; params: Map<string, (v: any) => void>; statKey?: string; seen?: Map<string, unknown>; pins: Map<string, HTMLElement>; paint?: { outs: unknown[]; extra: string; at: number }; cost?: number; hidden?: boolean; holdUntil?: number; fadeAt?: number }
+interface NodeView { heat: { bar: HTMLElement; spark: HTMLCanvasElement; txt: HTMLElement }; el: HTMLElement; preview?: HTMLCanvasElement; generic?: boolean; fid: HTMLElement; ms: HTMLElement; err: HTMLElement; params: Map<string, (v: any) => void>; statKey?: string; seen?: Map<string, unknown>; pins: Map<string, HTMLElement>; /** Pin offsets inside the node box; valid until the node's size changes (see sizeWatch). */ pinCache?: Map<string, { x: number; y: number }>; /** Node box size, cached for culling; cleared by sizeWatch. */ size?: { w: number; h: number }; paint?: { outs: unknown[]; extra: string; at: number }; cost?: number; hidden?: boolean; holdUntil?: number; fadeAt?: number }
 
 /** A preview may repaint at least this often even when nothing it shows seems to have changed (status text, theme, animations). */
 const PREVIEW_REFRESH_MS = 500;
@@ -68,6 +68,10 @@ export class NodeEditor {
   private resetDismissed = false;
   private svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
   private views = new Map<string, NodeView>();
+  /** Clears a node's cached pin offsets and size whenever its box changes size. Without ResizeObserver nothing is cached. */
+  private sizeWatch: ResizeObserver | null = typeof ResizeObserver === "undefined" ? null : new ResizeObserver((entries) => {
+    for (const en of entries) { const v = this.views.get((en.target as HTMLElement).dataset.id ?? ""); if (v) { v.pinCache = undefined; v.size = undefined; } }
+  });
   private view: View = { x: 40, y: 30, k: 0.85 };
   private selected = new Set<string>();
   private drag: { from: { node: string; port: string }; x: number; y: number } | null = null;
@@ -134,7 +138,7 @@ export class NodeEditor {
   }
 
   rebuild() {
-    for (const v of this.views.values()) v.el.remove();
+    for (const v of this.views.values()) { this.sizeWatch?.unobserve(v.el); v.el.remove(); }
     this.views.clear();
     this.layer.render();
     for (const n of this.graph.nodes.values()) this.addView(n);
@@ -269,6 +273,7 @@ export class NodeEditor {
     el.style.left = n.x + "px"; el.style.top = n.y + "px";
     this.world.append(el);
     this.views.set(n.id, { el, preview, fid, ms, err, params, pins, heat: { bar: track.firstElementChild as HTMLElement, spark, txt: heatTxt } });
+    this.sizeWatch?.observe(el);
     this.applySize(n);
 
     head.addEventListener("pointerdown", (e) => {
@@ -530,7 +535,7 @@ export class NodeEditor {
     ];
   }
 
-  removeNode(id: string) { setPreviewPointer(id, null); this.graph.removeNode(id); this.views.get(id)?.el.remove(); this.views.delete(id); this.selected.delete(id); this.root.classList.toggle("has-sel", this.selected.size > 0); this.dirty = true; this.onChange(); }
+  removeNode(id: string) { setPreviewPointer(id, null); this.graph.removeNode(id); const gone = this.views.get(id); if (gone) this.sizeWatch?.unobserve(gone.el); gone?.el.remove(); this.views.delete(id); this.selected.delete(id); this.root.classList.toggle("has-sel", this.selected.size > 0); this.dirty = true; this.onChange(); }
 
   addNodeAt(type: string, cx: number, cy: number) {
     const n = this.graph.addNode(type, (cx - this.view.x) / this.view.k, (cy - this.view.y) / this.view.k);
@@ -787,9 +792,14 @@ export class NodeEditor {
     const v = this.views.get(id), n = this.graph.nodes.get(id);
     const dot = v?.pins.get(key);
     if (!v || !n || !dot) return null;
-    let x = dot.offsetWidth / 2, y = dot.offsetHeight / 2, el: HTMLElement | null = dot;
-    while (el && el !== v.el) { x += el.offsetLeft; y += el.offsetTop; el = el.offsetParent as HTMLElement | null; }
-    return { x: n.x + x, y: n.y + y };
+    let off = v.pinCache?.get(key);
+    if (!off) { // layout reads are the costly part of a wire refresh; they are repeated only after the node changes size
+      let x = dot.offsetWidth / 2, y = dot.offsetHeight / 2, el: HTMLElement | null = dot;
+      while (el && el !== v.el) { x += el.offsetLeft; y += el.offsetTop; el = el.offsetParent as HTMLElement | null; }
+      off = { x, y };
+      if (this.sizeWatch && v.el.offsetParent !== null) (v.pinCache ??= new Map()).set(key, off); // a hidden node reads zeros: never cache those
+    }
+    return { x: n.x + off.x, y: n.y + off.y };
   }
 
   private wirePath(a: { x: number; y: number }, b: { x: number; y: number }) {
@@ -848,7 +858,9 @@ export class NodeEditor {
     if (!this.root.clientWidth || !this.root.clientHeight) return true; // no layout yet (hidden or detached): keep painting as before
     const k = this.view.k, m = 120;
     const x = n.x * k + this.view.x, y = n.y * k + this.view.y;
-    const w = v.el.offsetWidth * k, h = v.el.offsetHeight * k;
+    const size = v.size ?? { w: v.el.offsetWidth, h: v.el.offsetHeight }; // read once per layout, not once per frame
+    if (this.sizeWatch && v.el.offsetParent !== null) v.size = size;
+    const w = size.w * k, h = size.h * k;
     return x + w > -m && y + h > -m && x < this.root.clientWidth + m && y < this.root.clientHeight + m;
   }
 
