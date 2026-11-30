@@ -8,5 +8,5 @@
 - [x] Remove the 33 ms board heartbeat cap (now one 60 Hz frame)
 - [x] Remove the 33 ms gate on the 3D scene post (now 15 ms, so 60 Hz)
 - [x] Stop the performance advisor suggesting a 30 fps cap
-- [ ] Run check:ci
-- [ ] Open a draft PR, wait for green CI, squash merge
+- [x] Run check:ci
+- [x] Open a draft PR (#11), wait for green CI, squash merge (merged as 897061e)
