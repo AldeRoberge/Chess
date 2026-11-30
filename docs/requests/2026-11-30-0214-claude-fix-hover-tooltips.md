@@ -9,3 +9,4 @@
 - [x] Generic fallback cards only for icon-only buttons (their aria-label)
 - [x] Longer hover delay (380 ms to 650 ms)
 - [x] Tests, type-check, commit and push to main
+- [x] Follow-up: fix the failing e2e test on main ("hover-selects Stockfish 500"): it expected a seat greeting, but the narrator now stays quiet until the first move
