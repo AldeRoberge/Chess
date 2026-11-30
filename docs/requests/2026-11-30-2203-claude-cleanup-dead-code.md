@@ -15,4 +15,4 @@
 - [x] Strip the export keyword from 176 file-local exports (skipped src/core/graph.ts, src/setup/config.ts, src/remote/)
 - [x] Keep HANDOFF.md, docs/requests/, fx/sounds.ts sound methods, startMusic
 - [x] Re-run check:ci
-- [ ] Push to PR #8
+- [x] Push to PR #8
