@@ -28,7 +28,7 @@ export interface PerfSample {
   hot?: { title: string; avg: number };
 }
 
-export type TipAction = "lite" | "hide-nodes" | "table-tab" | "quality-low" | "quality-medium" | "fps-30" | "heat-off" | "open-perf" | "close-perf";
+export type TipAction = "lite" | "hide-nodes" | "table-tab" | "quality-low" | "quality-medium" | "heat-off" | "open-perf" | "close-perf";
 
 export interface Tip {
   id: string;
@@ -69,7 +69,7 @@ export function suggestions(s: PerfSample): Tip[] {
     id: "table-quality", saves: s.viewMs * 0.5,
     title: "The table is drawn at full quality",
     body: `Painting the board takes ${r1(s.viewMs)} ms per frame at scale ${s.scale || "native"}${s.fps === 0 ? " with no frame cap" : ""}. Medium looks nearly the same and costs about half.`,
-    actions: [{ label: "Medium quality", act: "quality-medium" }, ...(s.fps === 0 || s.fps > 30 ? [{ label: "Cap at 30 fps", act: "fps-30" as const }] : [])],
+    actions: [{ label: "Medium quality", act: "quality-medium" }],
   });
   if (s.hot && s.hot.avg > 8) out.push({
     id: "heavy-node", saves: s.hot.avg * 0.25,

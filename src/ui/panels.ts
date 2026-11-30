@@ -34,8 +34,8 @@ const downloadText = (name: string, s: string) => {
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 };
 const flipped = () => viewSettings().display.flip;
-/** Longest the Game board canvas may go without a repaint, so time-based overlay animations keep moving while the position is idle. */
-const BOARD_HEARTBEAT_MS = 33;
+/** Longest the Game board canvas may go without a repaint, so time-based overlay animations keep moving while the position is idle. One display frame at 60 Hz: 33 ms here capped the board's animations at 30 fps. */
+const BOARD_HEARTBEAT_MS = 16;
 const visSq = (sq: number) => (flipped() ? 63 - sq : sq);
 const tableXY = (q: { x: number; y: number }) => (flipped() ? { x: 8 - q.x, y: 8 - q.y } : q);
 const GLYPH: Record<string, string> = { wp: "♙", wn: "♘", wb: "♗", wr: "♖", wq: "♕", wk: "♔", bp: "♟", bn: "♞", bb: "♝", br: "♜", bq: "♛", bk: "♚" };
