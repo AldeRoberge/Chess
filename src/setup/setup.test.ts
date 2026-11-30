@@ -74,8 +74,8 @@ describe("setup config", () => {
 
     it("wires cameras -> readers -> fusion -> stabilizer -> tracker -> director/engine/narrator/cues/output", () => {
       const g = build();
-      expect(types(g).filter((t) => t === "source.synthetic")).toHaveLength(2); expect(types(g).filter((t) => t === "vision.boardReader")).toHaveLength(2);
-      expect(edge(g, "source.synthetic", "frame", "vision.boardReader", "frame")).toBe(true); expect(edge(g, "vision.boardReader", "obs", "vision.fuse", "o2")).toBe(true);
+      expect(types(g).filter((t) => t === "source.synthetic")).toHaveLength(2); expect(types(g).filter((t) => t === "vision.observe")).toHaveLength(2);
+      expect(edge(g, "source.synthetic", "frame", "vision.clean", "frame")).toBe(true); expect(edge(g, "vision.observe", "obs", "vision.fuse", "o2")).toBe(true);
       for (const [a, ap, b, bp] of [["vision.fuse", "board", "vision.stabilize", "board"], ["vision.stabilize", "board", "game.tracker", "board"], ["experience.director", "director", "game.tracker", "director"], ["game.tracker", "game", "game.engine", "game"], ["game.tracker", "events", "narration.narrator", "events"], ["experience.director", "events", "scene.cues", "events2"], ["game.engine", "events", "narration.narrator", "events3"], ["scene.cues", "scene", "scene.output", "scene"], ["narration.narrator", "lines", "narration.ai", "lines"], ["narration.ai", "lines", "narration.speech", "lines"], ["sim.person", "seats", "experience.director", "seats"], ["sim.scenario", "events", "game.tracker", "control"]] as const)
         expect(edge(g, a, ap, b, bp), `${a}.${ap} -> ${b}.${bp}`).toBe(true);
       g.tick(1000); expect([...g.stats.values()].every((s) => !s.error)).toBe(true);
@@ -85,7 +85,7 @@ describe("setup config", () => {
       const g = build(c); const by = (t: string) => [...g.nodes.values()].find((n) => n.type === t)!;
       expect(by("scene.cues").params).toMatchObject({ scene: "cavern", rain: 0.3, hour: 5 }); expect(by("experience.director").params).toMatchObject({ preset: "engine", presetElo: "1500" });
       expect(by("narration.narrator").params).toMatchObject({ voices: "1", nameA: "Hugo" }); expect(by("narration.speech").params).toMatchObject({ enabled: false, volume: 0.4 });
-      expect(by("scene.output").params.dmx).toBe(true); expect(by("sim.scenario").params).toMatchObject({ scenario: "opera-game", play: true }); expect(by("vision.boardReader").params.weight).toBe(1.5);
+      expect(by("scene.output").params.dmx).toBe(true); expect(by("sim.scenario").params).toMatchObject({ scenario: "opera-game", play: true }); expect(by("vision.observe").params.weight).toBe(1.5);
     });
     it("people tracking replaces the virtual player with a pose node whose camera poses come from the board corners", () => {
       const c = defaultSetup(); c.tracking.pose = true;
@@ -101,6 +101,13 @@ describe("setup config", () => {
       const pose = [...build(c).nodes.values()].find((n) => n.type === "tracking.pose")!;
       expect(String(pose.params.cam1)).toContain(";"); expect(pose.params.cam2).toBe(poseDefault("cam2")); // unusable corners: left at the default
     });
+    it("builds each camera's detector chain by default; the rule-based reader starts bypassed and the neural reader feeds the blend", () => {
+      const g = build(); const chain = (t: string) => [...g.nodes.values()].filter((n) => n.type === t);
+      expect(types(g)).not.toContain("vision.boardReader");
+      expect(chain("vision.clean")).toHaveLength(2); expect(chain("vision.flatten").map((n) => n.params.cam)).toEqual(defaultSetup().cameras.map((c) => c.id));
+      expect(chain("vision.brightness").every((n) => n.bypass === true)).toBe(true); expect(chain("vision.neuralBoard")).toHaveLength(2);
+      expect(edge(g, "vision.flatten", "flat", "vision.neuralBoard", "flat")).toBe(true); expect(edge(g, "vision.neuralBoard", "reading", "vision.blend", "r2")).toBe(true); expect(edge(g, "vision.blend", "reading", "vision.observe", "reading")).toBe(true);
+    });
     it("auto scene maps to the node's '(auto)'", () => { expect([...build().nodes.values()].find((n) => n.type === "scene.cues")!.params.scene).toBe("(auto)"); });
     it("builds webcam sources (device or label fallback) and omits the virtual-only nodes when no virtual camera is used; caps at four cameras", () => {
       const c = defaultSetup(); c.cameras = [webcamSetup("dev9", "Cam 9", "A"), webcamSetup("", "Label only", "B")]; c.cameras[1].online = false; c.cameras[0].channel = "red";
@@ -108,7 +115,7 @@ describe("setup config", () => {
       expect(cams.map((n) => n.params.device)).toEqual(["dev9", "Label only"]); expect(cams[0].params.channel).toBe("red"); expect(cams[1].params.online).toBe(false);
       expect(types(g)).not.toContain("sim.scenario"); expect(types(g)).not.toContain("sim.pose");
       const five = defaultSetup(); five.cameras = ["A", "B", "C", "D", "E"].map((id) => virtualCamera("A", id));
-      expect(types(build(five)).filter((t) => t === "vision.boardReader")).toHaveLength(MAX_CAMERAS);
+      expect(types(build(five)).filter((t) => t === "vision.observe")).toHaveLength(MAX_CAMERAS);
     });
     it("replaces whatever graph was there before", () => {
       const g = build(); const before = g.nodes.size; buildGraphFromConfig(g, defaultSetup()); expect(g.nodes.size).toBe(before);

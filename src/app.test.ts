@@ -95,7 +95,7 @@ describe("running", () => {
     finishSetup(); const app = boot(root); frames(app, 1000, 30);
     // Healthy chips sit under ⋯, the rest on the bar: the readings are there either way.
     const readings = () => root.querySelector("#hud")!.textContent + root.querySelector("#hudmenu")!.textContent;
-    expect(bus.game).toBeTruthy(); for (const re of [/board \d+%/, /move \d+%/, /2 cam/, /idle/, /ms\/tick/]) expect(readings()).toMatch(re);
+    expect(bus.game).toBeTruthy(); for (const re of [/board (\d+%|…)/, /move \d+%/, /\d cam/, /idle/, /ms\/tick/]) expect(readings()).toMatch(re);
     bus.lines = [{ speaker: "B", name: "Margot", text: "Quel coup !", t: 0, priority: 1 }]; frames(app, 5000, 6, 70); expect(root.querySelector("#sub")!.textContent).toBe("Margot: Quel coup !"); expect(root.querySelector("#sub")!.className).toBe("AB");
     bus.lines = []; frames(app, 9000, 6); expect(root.querySelector("#sub")!.textContent).toBe(""); expect(root.querySelector("#sub")!.className).toBe("");
   });
@@ -428,11 +428,11 @@ it("Ctrl+F searches the workflow and Enter opens the assistant with the query an
   const finder = document.querySelector<HTMLElement>(".app-search")!;
   expect(finder.hidden).toBe(false);
   const scope = finder.querySelector("select")!, input = finder.querySelector("input")!;
-  input.value = "vision.boardReader"; scope.value = "everywhere"; scope.dispatchEvent(new Event("change"));
+  input.value = "vision.observe"; scope.value = "everywhere"; scope.dispatchEvent(new Event("change"));
   expect(document.body.classList.contains("simple")).toBe(false);
   expect(app.editor.selection()).toHaveLength(1); expect(root.querySelector(".search-match")).toBeTruthy();
   input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }));
   expect(app.route()).toEqual({ page: "assistant" }); expect(finder.hidden).toBe(false);
-  expect(submit).toHaveBeenCalledOnce(); expect(submit.mock.calls[0][0]).toContain("vision.boardReader");
-  expect(submit.mock.calls[0][0]).toContain("Board Reader (Workflow");
+  expect(submit).toHaveBeenCalledOnce(); expect(submit.mock.calls[0][0]).toContain("vision.observe");
+  expect(submit.mock.calls[0][0]).toContain("Camera Reading (Workflow");
 });

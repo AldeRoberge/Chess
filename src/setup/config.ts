@@ -170,7 +170,26 @@ export function withDefaults(c: Partial<SetupConfig>): SetupConfig {
 export function saveSetup(c: SetupConfig) { try { localStorage.setItem(KEY, JSON.stringify(c)); } catch { /* storage unavailable */ } }
 export function clearSetup() { try { localStorage.removeItem(KEY); } catch { /* storage unavailable */ } }
 
-/** Turns a SetupConfig into the shipped patch: cameras -> readers -> fusion -> tracker -> narration / scenes / output. */
+/**
+ * Each camera's detection chain, as separate nodes: Clean Picture -> Flatten Board -> Brightness Reader (rules, off by default)
+ * + Neural Board Reader (ML) -> Blend Readings -> Camera Reading. Returns the Camera Reading, whose "obs" goes to the fuser.
+ */
+function addDetectorChain(g: Graph, src: { id: string }, cam: CameraSetup, y: number): { id: string } {
+  const wire = (a: { id: string }, ap: string, b: { id: string }, bp: string) => g.connect({ node: a.id, port: ap }, { node: b.id, port: bp });
+  const clean = g.addNode("vision.clean", 330, y);
+  wire(src, "frame", clean, "frame");
+  const flat = g.addNode("vision.flatten", 652, y, { cam: cam.id, corners: cam.corners });
+  const rule = g.addNode("vision.brightness", 974, y);
+  rule.bypass = true; // the rule-based reader is off by default: the neural reader is the better detector, and Blend Readings passes its reading on
+  const neural = g.addNode("vision.neuralBoard", 1296, y);
+  const blend = g.addNode("vision.blend", 1618, y);
+  const reading = g.addNode("vision.observe", 1940, y, { weight: cam.trust });
+  wire(clean, "frame", flat, "frame"); wire(flat, "flat", rule, "flat"); wire(flat, "flat", neural, "flat");
+  wire(rule, "reading", blend, "r1"); wire(neural, "reading", blend, "r2"); wire(blend, "reading", reading, "reading");
+  return reading;
+}
+
+/** Turns a SetupConfig into the shipped patch: cameras -> detector chains -> fusion -> tracker -> narration / scenes / output. */
 export function buildGraphFromConfig(g: Graph, c: SetupConfig) {
   for (const id of [...g.nodes.keys()]) g.removeNode(id);
   const wire = (a: { id: string }, ap: string, b: { id: string }, bp: string) => g.connect({ node: a.id, port: ap }, { node: b.id, port: bp });
@@ -186,8 +205,8 @@ export function buildGraphFromConfig(g: Graph, c: SetupConfig) {
       src = g.addNode("source.synthetic", 20, y, { online: cam.online, cam: cam.rig });
       if (world) wire(world, "world", src, "world");
     }
-    const rd = g.addNode("vision.boardReader", 330, y, { cam: cam.id, corners: cam.corners, weight: cam.trust });
-    wire(src, "frame", rd, "frame"); wire(rd, "obs", fuse, `o${i + 1}`); sources.push(src);
+    const reading = addDetectorChain(g, src, cam, y);
+    wire(reading, "obs", fuse, `o${i + 1}`); sources.push(src);
   });
   const stab = g.addNode("vision.stabilize", 900, 150);
   const trk = g.addNode("game.tracker", 1160, 60);
