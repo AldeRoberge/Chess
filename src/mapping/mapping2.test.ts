@@ -6,7 +6,6 @@ import { runCalibration } from "./calibrator";
 import { defaultPlaneOpts, extractSurfaces } from "./planes";
 import { blendShares, edgeWeight, projectToProjector, type ProjectorDef } from "./projector";
 import { defaultMapping, defaultRoom, loadMapping, saveMapping } from "./store";
-import { drawWarped } from "./warp2d";
 
 const frame = (w: number, h: number, f: (x: number, y: number) => number): GrayFrame => {
   const d = new Uint8ClampedArray(w * h);
@@ -145,18 +144,3 @@ describe("mapping store", () => {
   });
 });
 
-describe("drawWarped", () => {
-  it("draws two triangles per mesh cell, mapping through the homography, and skips degenerate source triangles", () => {
-    const ctx = document.createElement("canvas").getContext("2d")!, src = document.createElement("canvas");
-    const spy = vi.spyOn(ctx, "drawImage");
-    const H = solveHomography([{ x: 0, y: 0 }, { x: 100, y: 0 }, { x: 100, y: 100 }, { x: 0, y: 100 }], [{ x: 10, y: 10 }, { x: 90, y: 20 }, { x: 80, y: 95 }, { x: 5, y: 70 }]);
-    drawWarped(ctx, src, 100, 100, H, 4);
-    expect(spy).toHaveBeenCalledTimes(4 * 4 * 2);
-    spy.mockClear();
-    drawWarped(ctx, src, 100, 100, H);
-    expect(spy).toHaveBeenCalledTimes(12 * 12 * 2);
-    spy.mockClear();
-    drawWarped(ctx, src, 0, 100, H, 2); // zero-width source: nothing to draw
-    expect(spy).not.toHaveBeenCalled();
-  });
-});

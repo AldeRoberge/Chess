@@ -4,7 +4,6 @@ import { BOARD_MARGIN, BOARD_PX, BOARD_SIDE } from "./boardImage";
 export interface BoardLayerJson { k: 1 | 3; in: number; out: number; stride: number; relu: boolean; w: string; b: string }
 export interface BoardCnnJson { side: number; classes?: number; layers: BoardLayerJson[] }
 /** Piece classes in the order the model outputs them: 0 empty, 1-6 white pawn..king, 7-12 black pawn..king. */
-export const PIECE_CLASSES = 13;
 export const PIECE_NAMES = ["empty", "P", "N", "B", "R", "Q", "K", "p", "n", "b", "r", "q", "k"];
 
 export interface Layer { k: 1 | 3; cin: number; cout: number; stride: number; relu: boolean; w: Float32Array; b: Float32Array }

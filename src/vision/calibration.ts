@@ -12,7 +12,6 @@ export const calibrationGames: { title: string; fen: string }[] = [
   { title: "Board 5 of 5: five pieces (check)", fen: "2r5/8/5k2/8/8/2K5/1B6/6Q1 w - - 0 1" },
 ];
 export const calibrationSteps = calibrationGames.length;
-const NAMES: Record<string, string> = { p: "pawn", n: "knight", b: "bishop", r: "rook", q: "queen", k: "king" };
 const gameAt = (step: number) => new Chess(calibrationGames[step].fen);
 export interface PositionDiff { moves: { from: string; to: string; code: string }[]; removed: { sq: string; code: string }[]; added: { sq: string; code: string }[] }
 const grid = (fen: string) => new Chess(fen).board().flat().map((p, i) => ({ sq: `${"abcdefgh"[i % 8]}${8 - Math.floor(i / 8)}`, code: p ? p.color + p.type : "" }));

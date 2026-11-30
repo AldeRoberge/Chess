@@ -393,7 +393,7 @@ export class NodeEditor {
         s.value = cur;
       };
       fill(); s.onpointerdown = () => fill(); s.onchange = () => commit(s.value);
-      sync.set(p.id, (v) => { if (document.activeElement !== s) fill(); });
+      sync.set(p.id, () => { if (document.activeElement !== s) fill(); });
       if (p.icons) {
         // The piece icon for the chosen option sits beside the select; it follows the selection and the piece set.
         const cv = h("canvas"); cv.width = cv.height = 40; cv.style.cssText = "width:20px;height:20px;flex:none";

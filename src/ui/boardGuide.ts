@@ -465,7 +465,6 @@ export function edgeIcons(): EdgeIcon[] {
 // ---- how sure we are of each piece ------------------------------------------------------------------------------
 
 /** The steps of certainty: 1 sure, 0.5 unsure, 0.2 only a guess from the game state, 0 unknown or impossible. */
-export const LEVELS = [1, 0.5, 0.2, 0] as const;
 const LEVEL_COLOR: Record<number, string> = { 1: "#35e07a", 0.5: "#e6d83c", 0.2: "#ff9a3c", 0: "#ff4d4d" };
 
 /** Snaps a probability (0..1) to the nearest-below step: >=0.85 sure, >=0.5 unsure, >=0.2 a guess, else nothing. */

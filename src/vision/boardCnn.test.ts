@@ -6,7 +6,7 @@ import { applySensor, renderLuminance } from "../sim/render3d";
 import { RIGS, rigCorners } from "../sim/rigs";
 import { parseCorners } from "../plugins/shared";
 import { BoardCache } from "./boardCnn";
-import { BOARD_SIDE, extractBoard } from "./boardImage";
+import { BOARD_SIDE } from "./boardImage";
 import { loadBoardCnn } from "./boardModel";
 import { BoardSampler, defaultSamplerConfig } from "./sampler";
 import { loadSquareCnn } from "./squareModel";
@@ -61,7 +61,7 @@ describe("whole-board CNN", () => {
     for (const m of ["e4", "e5", "Nf3", "Nc6", "Bb5", "a6", "Bxc6", "dxc6"]) t.game.move(m);
     const truth = truthOf(t.game), midScene = t.scene3d();
     const total = { rules: 0, cnn: 0, board: 0 }, ms = { cnn: 0, board: 0 };
-    const kind = truth.map((v, i) => { const p = t.game.board().flat()[i]; return p ? "pnbrqk".indexOf(p.type) : -1; });
+    const kind = truth.map((_v, i) => { const p = t.game.board().flat()[i]; return p ? "pnbrqk".indexOf(p.type) : -1; });
     let pieces = 0, typed = 0;
     for (const rig of ["A", "B", "C"]) {
       const o = { width: 480, height: 360, rig: RIGS[rig], shadows: true };
