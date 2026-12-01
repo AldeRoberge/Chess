@@ -12,39 +12,60 @@ const add = (a: Pt, b: Pt): Pt => ({ x: a.x + b.x, y: a.y + b.y });
 const mul = (a: Pt, k: number): Pt => ({ x: a.x * k, y: a.y * k });
 const len = (a: Pt) => Math.hypot(a.x, a.y);
 
-/** Labels that sit on a line: where index 0 is (`p0`) and the step per index (`step`), plus how many distinct indexes agree. */
-interface LabelLine { p0: Pt; step: Pt; count: number; /** The reads that make up the line, one per index. */ used: LabelHit[] }
+/** Labels that sit on a line: where index 0 is (`p0`) and the step per index (`step`), how many distinct indexes agree, and how much the OCR's confidence adds up to. */
+interface LabelLine { p0: Pt; step: Pt; count: number; /** Sum over the indexes of the best read's confidence (0..1 each): a line of sure reads weighs more than one of shaky reads. */ weight: number; /** The reads that make up the line, one per index. */ used: LabelHit[] }
 
 /** A row of printed labels needs at least this many different letters (or digits) lined up before it counts: two or three can be chance. */
 const MIN_LABELS = 4;
+/** And their confidences must average at least this, so a row of shaky reads does not pass on numbers alone. */
+const MIN_MEAN_CONF = 0.55;
 
-/** Finds up to `max` lines of labels that agree on an even step (index -> position). Robust to stray hits (a letter read off a piece, a clock face). */
+/** A read's weight: how sure the OCR is (0..1). */
+const wOf = (h: { conf: number }) => Math.min(1, Math.max(0.02, h.conf / 100));
+
+/**
+ * Finds up to `max` lines of labels that agree on an even step (index -> position). Every read counts by its confidence:
+ * the best line is the one whose sure reads add up the most, not simply the one with the most reads, and the final fit
+ * is a weighted one in which a read far off the line (a letter off a piece, a logo) is progressively ignored (a robust
+ * reweighting), so a false positive cannot drag the line and a shaky read pulls less than a sure one.
+ */
 function fitLabelLines(hits: { k: number; p: Pt; conf: number; ref?: LabelHit }[], max = 2): LabelLine[] {
   let rest = hits.slice();
   const out: LabelLine[] = [];
   for (let n = 0; n < max; n++) {
-    let best: { line: LabelLine; inl: typeof rest; score: number } | null = null;
+    let best: { p0: Pt; step: Pt; inl: typeof rest; score: number } | null = null;
     for (const a of rest) for (const b of rest) {
       if (b.k <= a.k) continue;
       const step = mul(sub(b.p, a.p), 1 / (b.k - a.k)), s = len(step);
       if (s < 4) continue;
       const p0 = sub(a.p, mul(step, a.k));
       const inl = rest.filter((h) => len(sub(h.p, add(p0, mul(step, h.k)))) < s * 0.35);
-      const ks = new Set(inl.map((h) => h.k)).size;
-      const score = ks + inl.reduce((t, h) => t + h.conf, 0) / 1000;
-      if (ks >= MIN_LABELS && (!best || score > best.score)) best = { line: { p0, step, count: ks, used: [] }, inl, score };
+      const per = new Map<number, number>();
+      for (const h of inl) per.set(h.k, Math.max(per.get(h.k) ?? 0, wOf(h)));
+      const score = [...per.values()].reduce((t, v) => t + v, 0);
+      if (per.size >= MIN_LABELS && score / per.size >= MIN_MEAN_CONF && (!best || score > best.score)) best = { p0, step, inl, score };
     }
     if (!best) break;
-    // refit on the inliers, one hit per index (the best read)
-    const per = new Map<number, (typeof rest)[number]>();
-    for (const h of best.inl) { const o = per.get(h.k); if (!o || h.conf > o.conf) per.set(h.k, h); }
-    const pts = [...per.values()], m = pts.length;
-    const mk = pts.reduce((t, h) => t + h.k, 0) / m, mx = pts.reduce((t, h) => t + h.p.x, 0) / m, my = pts.reduce((t, h) => t + h.p.y, 0) / m;
-    const sk = pts.reduce((t, h) => t + (h.k - mk) ** 2, 0);
-    const step = sk > 0 ? { x: pts.reduce((t, h) => t + (h.k - mk) * (h.p.x - mx), 0) / sk, y: pts.reduce((t, h) => t + (h.k - mk) * (h.p.y - my), 0) / sk } : best.line.step;
-    out.push({ p0: { x: mx - step.x * mk, y: my - step.y * mk }, step, count: m, used: pts.map((h) => h.ref).filter((r): r is LabelHit => !!r) });
-    const used = new Set(best.inl);
-    rest = rest.filter((h) => !used.has(h));
+    // weighted refit over the inliers and the near misses, far reads fading out, a few rounds
+    let p0 = best.p0, step = best.step;
+    const cand = rest.filter((h) => len(sub(h.p, add(p0, mul(step, h.k)))) < len(step) * 0.6);
+    let wt = cand.map((h) => wOf(h));
+    for (let it = 0; it < 4; it++) {
+      const sw = wt.reduce((t, v) => t + v, 0), mk = cand.reduce((t, h, i) => t + wt[i] * h.k, 0) / sw;
+      const mx = cand.reduce((t, h, i) => t + wt[i] * h.p.x, 0) / sw, my = cand.reduce((t, h, i) => t + wt[i] * h.p.y, 0) / sw;
+      const skk = cand.reduce((t, h, i) => t + wt[i] * (h.k - mk) ** 2, 0);
+      if (skk > 1e-9) step = { x: cand.reduce((t, h, i) => t + wt[i] * (h.k - mk) * (h.p.x - mx), 0) / skk, y: cand.reduce((t, h, i) => t + wt[i] * (h.k - mk) * (h.p.y - my), 0) / skk };
+      p0 = { x: mx - step.x * mk, y: my - step.y * mk };
+      const tol = Math.max(1, len(step) * 0.2);
+      wt = cand.map((h) => wOf(h) / (1 + (len(sub(h.p, add(p0, mul(step, h.k)))) / tol) ** 2)); // Cauchy: reads far from the line fade out
+    }
+    // one read per index: the one that is both sure and on the line, and still near it
+    const per = new Map<number, { h: (typeof cand)[number]; w: number }>();
+    cand.forEach((h, i) => { if (len(sub(h.p, add(p0, mul(step, h.k)))) >= len(step) * 0.35) return; const o = per.get(h.k); if (!o || wt[i] > o.w) per.set(h.k, { h, w: wt[i] }); });
+    const kept = [...per.values()];
+    if (kept.length >= MIN_LABELS) out.push({ p0, step, count: kept.length, weight: kept.reduce((t, o) => t + wOf(o.h), 0), used: kept.map((o) => o.h.ref).filter((r): r is LabelHit => !!r) });
+    const gone = new Set(best.inl);
+    rest = rest.filter((h) => !gone.has(h));
   }
   return out;
 }
@@ -98,17 +119,17 @@ function analyse(all: LabelHit[]): { quads: Pt[][]; fl: LabelLine[]; rl: LabelLi
     const ux = t + 0.5, vx = s + 0.5; // board coordinates of the crossing
     if (!edgeOk(ux) || !edgeOk(vx)) continue;
     const x = add(L.p0, mul(u, t));
-    out.push({ q: quadOf(sub(sub(x, mul(u, ux)), mul(v, vx)), u, v), w: L.count + D.count + 10 });
+    out.push({ q: quadOf(sub(sub(x, mul(u, ux)), mul(v, vx)), u, v), w: L.weight + D.weight + 10 });
   }
   if (!out.length) {
     // one kind of label: the other axis is a quarter turn of the first (a board is not mirrored)
     for (const L of fl) {
       const u = L.step, v = { x: -u.y, y: u.x };
-      for (const vl of [8.5, -0.5]) out.push({ q: quadOf(sub(sub(L.p0, mul(u, 0.5)), mul(v, vl)), u, v), w: L.count });
+      for (const vl of [8.5, -0.5]) out.push({ q: quadOf(sub(sub(L.p0, mul(u, 0.5)), mul(v, vl)), u, v), w: L.weight });
     }
     for (const D of rl) {
       const v = D.step, u = { x: v.y, y: -v.x };
-      for (const ul of [-0.5, 8.5]) out.push({ q: quadOf(sub(sub(D.p0, mul(v, 0.5)), mul(u, ul)), u, v), w: D.count });
+      for (const ul of [-0.5, 8.5]) out.push({ q: quadOf(sub(sub(D.p0, mul(v, 0.5)), mul(u, ul)), u, v), w: D.weight });
     }
   }
   return { quads: out.sort((a, b) => b.w - a.w).map((o) => o.q), fl, rl };

@@ -137,7 +137,7 @@ export function openQuadEditor(o: QuadEditorOpts) {
       if (rep.state !== scan.ocrState) { scan.ocrState = rep.state; scan.ocrAt = now; }
       if (rep.hits.length && live4(Math.max(scan.ocrAt, rep.t))) {
         ctx.globalAlpha = pulse(scan.ocrAt); ctx.strokeStyle = "#ff4fd8"; ctx.lineWidth = 2;
-        for (const h of rep.hits) { const x = h.x * sx, y = h.y * sy; ctx.strokeRect(x - 11, y - 11, 22, 22); ctx.globalAlpha = 1; tag(h.ch, x - 4, y - 18, "#ff4fd8"); ctx.globalAlpha = pulse(scan.ocrAt); }
+        for (const h of rep.hits) { const x = h.x * sx, y = h.y * sy, a = 0.35 + 0.65 * Math.min(1, h.conf / 100); ctx.globalAlpha = pulse(scan.ocrAt) * a; ctx.strokeRect(x - 11, y - 11, 22, 22); ctx.globalAlpha = a; tag(`${h.ch} ${Math.round(h.conf)}%`, x - 4, y - 18, "#ff4fd8"); } // fainter the less sure the OCR is
         ctx.globalAlpha = 1;
       }
       if (aligner || live4(scan.ocrAt) || rep.state === "unavailable") {

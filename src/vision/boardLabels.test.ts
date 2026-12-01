@@ -102,3 +102,29 @@ describe("noise is not shown as labels", () => {
     setOcrEngine(null);
   });
 });
+
+describe("confidence weighting", () => {
+  it("prefers a row of sure reads over a longer row of shaky ones", () => {
+    const top = labels({ x: 300, y: 200 }, 40, 0.1, { digits: false, top: true }), bottom = labels({ x: 300, y: 700 }, 40, 0.1, { digits: false }); // a different board, further down
+    const sure = top.hits.slice(0, 5).map((h) => ({ ...h, conf: 95 })), shaky = bottom.hits.slice(0, 7).map((h) => ({ ...h, conf: 60 }));
+    const qs = quadsFromLabels([...shaky, ...sure]); // 5 x 0.95 = 4.75 beats 7 x 0.60 = 4.2, though the shaky row has more reads
+    expect(qs.length).toBeGreaterThanOrEqual(2);
+    expect(Math.min(...qs.slice(0, 2).map((q) => err(q, top.quad)))).toBeLessThan(1);
+    for (const q of qs.slice(0, 2)) expect(err(q, bottom.quad)).toBeGreaterThan(5);
+  });
+  it("rejects a row whose reads are all shaky, however many", () => {
+    const { hits } = labels({ x: 300, y: 200 }, 40, 0.1, { digits: false });
+    expect(quadsFromLabels(hits.map((h) => ({ ...h, conf: 40 })))).toEqual([]);
+  });
+  it("a stray read near the line, unsure, does not drag the fit or replace the sure read", () => {
+    const { hits, quad } = labels({ x: 300, y: 200 }, 40, 0.1);
+    const c = hits.find((h) => h.ch === "c")!, stray: LabelHit = { ch: "c", x: c.x + 9, y: c.y - 8, conf: 35 };
+    expect(err(quadsFromLabels([...hits, stray])[0], quad)).toBeLessThan(1);
+    const used = usedLabelHits([...hits, stray]); expect(used).not.toContain(stray); expect(used).toContain(c);
+  });
+  it("lets a confident read outvote a doubtful one on the same letter", () => {
+    const { hits } = labels({ x: 300, y: 200 }, 40, 0.1);
+    const c = hits.find((h) => h.ch === "c")!, twin: LabelHit = { ...c, x: c.x + 5, y: c.y + 4, conf: 50 };
+    expect(usedLabelHits([...hits, twin])).toContain(c); expect(usedLabelHits([...hits, twin])).not.toContain(twin);
+  });
+});
