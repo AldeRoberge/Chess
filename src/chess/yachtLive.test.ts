@@ -65,6 +65,15 @@ describe("yacht live sync", () => {
     expect(sync.pending).toBe(0);
   });
 
+  it("sends each move's clock and confidence, and null for moves without one", async () => {
+    const f = fakeFetch();
+    const sync = createYachtLiveSync({ baseUrl: "https://y", gameId: "chess-1", header, fetchImpl: f.fn });
+    await sync.update(["e4", "e5"], [{ ms: 297400.6, conf: 0.87 }, null]);
+    const [, first, second] = f.bodies[0]!.events as unknown as { event: { move: Record<string, unknown> } }[];
+    expect(first!.event.move).toMatchObject({ ply: 1, clockMs: 297401, clockConfidence: 0.87 });
+    expect(second!.event.move).toMatchObject({ ply: 2, clockMs: null, clockConfidence: null });
+  });
+
   it("finish sends the end event with the result", async () => {
     const f = fakeFetch();
     const sync = createYachtLiveSync({ baseUrl: "https://y", gameId: "chess-1", header, fetchImpl: f.fn });
