@@ -1,17 +1,8 @@
 import { Chess } from "chess.js";
+import { analyzeViaYacht, depthForMovetime, getYachtBaseUrl, type PositionAnalysis } from "./yachtClient";
 
-interface PositionAnalysis {
-  fen: string;
-  engine: "Stockfish" | "rules";
-  turn: "w" | "b";
-  terminal: string | null;
-  /** Scores are normalized to White, irrespective of who is to move. */
-  score: { unit: "centipawns" | "mate"; white: number; bound: "exact" | "lower" | "upper" } | null;
-  depth: number | null;
-  best_move: { uci: string; san: string } | null;
-  principal_variation: { uci: string; san: string }[];
-  elapsed_ms: number;
-}
+export type { PositionAnalysis };
+
 interface AnalysisOptions {
   movetime_ms?: number;
   signal?: AbortSignal;
@@ -29,6 +20,11 @@ export function terminalPosition(game: Chess): string | null {
 
 /** A separate, bounded worker: analysis never changes the opponent's Elo, pending search or position. */
 export async function analyzePosition(fen: string, options: AnalysisOptions = {}): Promise<PositionAnalysis> {
+  // With a YACHT URL configured, the search runs on YACHT's engine host (ADR 0002). Otherwise the local worker runs it.
+  const yachtUrl = getYachtBaseUrl();
+  if (yachtUrl && !new Chess(fen).isGameOver()) {
+    return analyzeViaYacht(fen, { baseUrl: yachtUrl, depth: depthForMovetime(Number(options.movetime_ms) || 1000), signal: options.signal });
+  }
   const game = new Chess(fen), start = performance.now(), terminal = terminalPosition(game);
   const base: PositionAnalysis = { fen: game.fen(), engine: terminal ? "rules" : "Stockfish", turn: game.turn(), terminal, score: null, depth: null, best_move: null, principal_variation: [], elapsed_ms: 0 };
   if (options.signal?.aborted) throw new DOMException("Stopped", "AbortError");
