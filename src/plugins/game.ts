@@ -14,6 +14,7 @@ import { chesscomNode } from "./chesscom";
 import { drawBoard, withDetail } from "./shared";
 import { boardHover, pct, tone, visualSize } from "./hover";
 import type { TipRow } from "../ui/tooltip";
+import { observeTrackResult } from "../chess/yachtSession";
 
 /** Height (in preview units) of the strip under the tracker's board that says in words what it sees. */
 const FOOT_H = 54;
@@ -79,6 +80,7 @@ const track: NodeSpec<TrackState> = {
     state.res = span("track moves (observe)", () => t.observe(board));
     if (resumed.length) state.res = { ...state.res, events: [...resumed, ...state.res.events] };
     bus.game = state.res;
+    void observeTrackResult(state.res, bus.botColor);
     persistGame(state.res, director as DirectorOut | undefined);
     if (state.res.events.some((e) => e.type === "new-game")) { virtualTable.reset(); clearSavedGame(); }
     if ((state.res.status === "moved" || state.res.events.some((e) => e.type === "new-game")) && state.res.events.length) pushLog(bus.events, state.res.events.filter((e) => e.type !== "resume")); // the log reads the bus; a held piece must not reprint "lifted" every tick
