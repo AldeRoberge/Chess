@@ -25,10 +25,20 @@ export interface YachtLiveOptions {
   now?: () => Date;
 }
 
+/** The clock of the side that made a move: time left in ms, and how sure the tracker is of it (0..1). */
+export interface MoveClock {
+  ms: number;
+  conf: number;
+}
+
 /** Handle returned by `createYachtLiveSync`. */
 export interface YachtLiveSync {
-  /** Diffs the given SAN history against what YACHT has and queues the difference. Resolves when sent. */
-  update(history: readonly string[]): Promise<void>;
+  /**
+   * Diffs the given SAN history against what YACHT has and queues the difference. `clocks[i]` is the
+   * clock after ply i+1 (null or missing when there is none). Only moves YACHT does not have yet use it.
+   * Resolves when sent.
+   */
+  update(history: readonly string[], clocks?: readonly (MoveClock | null)[]): Promise<void>;
   /** Queues the end of the game and sends everything pending. */
   finish(result: "1-0" | "0-1" | "1/2-1/2", termination: string): Promise<void>;
   /** Events queued but not yet accepted by YACHT. */
@@ -81,7 +91,7 @@ export function createYachtLiveSync(opts: YachtLiveOptions): YachtLiveSync {
   };
 
   return {
-    update: history => serial(async () => {
+    update: (history, clocks = []) => serial(async () => {
       if (!started && history.length === 0) return;
       startIfNeeded();
       const keep = commonPrefix(sent, history);
@@ -90,9 +100,15 @@ export function createYachtLiveSync(opts: YachtLiveOptions): YachtLiveSync {
       history.forEach((san, index) => {
         if (index < keep) { replay.move(san); return; }
         const move = replay.move(san);
+        const clock = clocks[index] ?? null;
         enqueue({
           kind: "move",
-          move: { ply: index + 1, san: move.san, uci: move.lan, fenAfter: replay.fen(), clockMs: null, fidelity: 1, input: "board", timestamp: now().toISOString() },
+          move: {
+            ply: index + 1, san: move.san, uci: move.lan, fenAfter: replay.fen(),
+            clockMs: clock ? Math.round(Math.max(0, clock.ms)) : null,
+            clockConfidence: clock ? Math.min(1, Math.max(0, clock.conf)) : null,
+            fidelity: 1, input: "board", timestamp: now().toISOString(),
+          },
         });
       });
       sent = history.slice();
