@@ -13,7 +13,7 @@ import { bus } from "../core/bus";
 import { applyH, boardToImage, invertH } from "../vision/homography";
 import { sqIndex, sqName } from "../vision/types";
 import { drawChevrons } from "../world/chevrons";
-import { brief, CAM_PRESETS, drawBoard, drawFrame, drawReaderBoard, readerTiles, fenPieces, fmtCorners, frameScale, looksLikeStart, parseCorners, withDetail, type DetailRow } from "./shared";
+import { brief, CAM_PRESETS, drawBoard, drawFrame, drawReaderBoard, readerTiles, fenPieces, fmtCorners, frameProbe, frameScale, looksLikeStartEither, parseCorners, probeChange, withDetail, type DetailRow } from "./shared";
 import { FRAME_H, FRAME_W } from "../sim/rigs";
 import { boardHover, boardSquareAt, markSquares, cropFrame, framePixel, isLightSquare, markPixel, pieceLabel, pct, tone, visualSize } from "./hover";
 import type { TipRow } from "../ui/tooltip";
@@ -25,7 +25,7 @@ import { CalibrationWatch, type WatchReading } from "../vision/autoCalibrate";
 import { GOOD } from "../ui/boardGuide";
 import { recallCorners, rememberCorners } from "../vision/cornerMemory";
 
-interface ReaderState { sampler: BoardSampler; frame: GrayFrame | null; obs: SquareObs | null; corners: string; autoDone: boolean; calT: number; calTries: number; lastT: number; cleaner: FrameCleaner; key: string; inflight: number; epoch: number; ready: Cleaned | null; raw: GrayFrame | null; analysis: GrayFrame | null; cleaned: GrayFrame | null; readOf: GrayFrame | null; follower: AlignFollower; followOf: GrayFrame | null; followWrote: string; lockTry: number; watch: CalibrationWatch; aligner: AutoAligner | null; checkAt: number; fit: number; camName: string }
+interface ReaderState { sampler: BoardSampler; frame: GrayFrame | null; obs: SquareObs | null; corners: string; autoDone: boolean; calT: number; calTries: number; lastT: number; cleaner: FrameCleaner; key: string; inflight: number; epoch: number; ready: Cleaned | null; raw: GrayFrame | null; probe: number[] | null; analysis: GrayFrame | null; cleaned: GrayFrame | null; readOf: GrayFrame | null; follower: AlignFollower; followOf: GrayFrame | null; followWrote: string; lockTry: number; watch: CalibrationWatch; aligner: AutoAligner | null; checkAt: number; fit: number; camName: string }
 const AUTO_CAL_RETRY_MS = 1000, AUTO_CAL_MAX_TRIES = 8, AUTO_CAL_MIN_LUMA = 20;
 /** A move has been played: the pieces are no longer where the start-position calibration assumes. */
 const gameStarted = () => (bus.game?.ply ?? 0) > 0;
@@ -86,7 +86,7 @@ export function autoCalibrate(state: CalState, params: Record<string, number | s
     state.fit = corners ? evaluate(f, corners).q : 0;
     const r: WatchReading = {
       now, fit: state.fit, quality: o?.quality ?? 0,
-      startSeen: looksLikeStart(o) || g?.status === "synced", started: (g?.ply ?? 0) > 0,
+      startSeen: looksLikeStartEither(o, true) || g?.status === "synced", started: (g?.ply ?? 0) > 0,
       still: !!o && o.motion <= 0.02 && !Array.from(o.handSquares as ArrayLike<number>).some(Boolean),
     };
     if (state.aligner) {
@@ -150,7 +150,7 @@ const reader: NodeSpec<ReaderState> = {
   ],
   previewSize: READER_BASE,
   frameOf: (s) => s.frame,
-  init: () => ({ sampler: new BoardSampler("A", defaultSamplerConfig()), frame: null, obs: null, corners: "", autoDone: false, calT: -Infinity, calTries: 0, lastT: -1, cleaner: new FrameCleaner(), key: `reader${++readerSeq}`, inflight: 0, epoch: 0, ready: null, raw: null, analysis: null, cleaned: null, readOf: null, follower: new AlignFollower(), followOf: null, followWrote: "", lockTry: 0, watch: new CalibrationWatch(), aligner: null, checkAt: -Infinity, fit: 1, camName: "" }),
+  init: () => ({ sampler: new BoardSampler("A", defaultSamplerConfig()), frame: null, obs: null, corners: "", autoDone: false, calT: -Infinity, calTries: 0, lastT: -1, cleaner: new FrameCleaner(), key: `reader${++readerSeq}`, inflight: 0, epoch: 0, ready: null, raw: null, probe: null, analysis: null, cleaned: null, readOf: null, follower: new AlignFollower(), followOf: null, followWrote: "", lockTry: 0, watch: new CalibrationWatch(), aligner: null, checkAt: -Infinity, fit: 1, camName: "" }),
   process({ frame }, { now, params, state, setFidelity, span }) {
     if (params.split) { params.split = false; bus.splitReaders = true; }
     const s = state.sampler;
@@ -161,14 +161,18 @@ const reader: NodeSpec<ReaderState> = {
       const saved = recallCorners(frame.source);
       if (saved && String(params.corners) === fmtCorners(CAM_PRESETS.A) && saved !== params.corners && parseCorners(saved)) params.corners = saved;
     }
-    if (!frame) { stopCalibration(state, now); if (state.raw) cleanPool().forget(state.key); state.frame = state.raw = state.analysis = state.cleaned = state.ready = null; state.cleaner.recent = []; state.epoch++; state.inflight = 0; state.obs = null; state.follower.unlock(); setFidelity(null); return { obs: null }; }
+    if (!frame) { stopCalibration(state, now); if (state.raw) cleanPool().forget(state.key); state.frame = state.raw = state.analysis = state.cleaned = state.ready = null; state.probe = null; state.cleaner.recent = []; state.epoch++; state.inflight = 0; state.obs = null; state.follower.unlock(); setFidelity(null); return { obs: null }; }
     // The picture you line up stays at the camera's resolution. The squares are read from a 480×360 average of it, which is the space the saved corners are in.
     // Clean-up: a median filter plus the mean of the last few frames of a still board (benchmarked: far fewer phantom and missed pieces than reading raw frames).
     // The mean restarts whenever the board is changing (a hand, a moved piece), so motion is never smeared into the picture the reader samples. The preview is not averaged.
     // In the browser this runs in a worker and its result is read on the next tick; a frame that arrives while one is still being cleaned is skipped.
     if (frame !== state.raw) {
-      state.raw = frame;
-      const opts = { width: FRAME_W, height: FRAME_H, keep: Number(params.average), clean: !!params.clean, reset: !!(state.obs && state.obs.motion > 0.02) };
+      // Restart the average from the picture that just arrived, not from the previous (already averaged)
+      // reading: that reading is one frame late, so the first frame of a move was smeared into the still
+      // board. A sparse probe on the raw frame sees the change immediately. (vision.clean does the same.)
+      const probe = frameProbe(frame), changed = probeChange(state.probe, probe);
+      state.probe = probe; state.raw = frame;
+      const opts = { width: FRAME_W, height: FRAME_H, keep: Number(params.average), clean: !!params.clean, reset: changed > 5 || !!(state.obs && state.obs.motion > 0.02) };
       const pool = cleanPool();
       if (!pool.supported) state.ready = span("clean up picture", () => state.cleaner.run(frame, opts));
       else {
@@ -228,7 +232,7 @@ const reader: NodeSpec<ReaderState> = {
       state.calT = img.t; state.calTries++;
       state.readOf = img; state.lastT = img.t; state.obs = span("sample board (read)", () => s.read(img, Number(params.weight)));
       // Reloaded mid-game: the open ranks are enough to learn the empty squares, but the start position will not show, so learn once.
-      if (looksLikeStart(state.obs) || (gameStarted() && s.calibrated)) state.autoDone = true; // otherwise keep looking, slowly, until the start position is on the board
+      if (looksLikeStartEither(state.obs, true) || (gameStarted() && s.calibrated)) state.autoDone = true; // otherwise keep looking, slowly, until the start position is on the board
     }
     if (img !== state.readOf || !state.obs) { state.readOf = img; state.lastT = img.t; state.obs = span("sample board (read)", () => s.read(img, Number(params.weight))); } // one read per camera frame
     if (state.analysis && !calibrationRuntime.active) { const f = state.analysis; span("auto-calibrate", () => autoCalibrate(state, params, f, now, !!ready)); }

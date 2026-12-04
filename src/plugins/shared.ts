@@ -20,6 +20,21 @@ export function frameScale(w: number, h: number): { sx: number; sy: number } {
   return w > FRAME_W && h > FRAME_H ? { sx: w / FRAME_W, sy: h / FRAME_H } : { sx: 1, sy: 1 };
 }
 
+/** A sparse luminance sample of a frame (about 1500 points): cheap enough to run on every camera frame. */
+export function frameProbe(f: GrayFrame): number[] {
+  const step = Math.max(1, Math.floor(f.data.length / 1500)), out: number[] = [];
+  for (let i = 0; i < f.data.length; i += step) out.push(f.data[i]);
+  return out;
+}
+/** Mean absolute change between two frame probes. Zero means still; a hand or a moved piece lifts it well past 5. */
+export function probeChange(prev: number[] | null, next: number[]): number {
+  if (!prev) return 0; // the first frame has no history to restart
+  if (prev.length !== next.length) return Infinity; // a new capture size: never mix the two
+  let d = 0;
+  for (let i = 0; i < next.length; i++) d += Math.abs(next[i] - prev[i]);
+  return d / next.length;
+}
+
 /** Plain grey copy of a frame, built once per frame object and shared by every preview that shows it (camera + reader previews, 15x/s). */
 const frameCache = new WeakMap<GrayFrame, HTMLCanvasElement>();
 let scratch: ImageData | null = null;
@@ -67,14 +82,33 @@ export const confColor = (c: number, a = 1) => `hsla(${Math.round(Math.max(0, Ma
  * Does the reading look like a game that has just begun (both back ranks and pawn rows full, right colours, middle empty)?
  * Used when no tracked position exists yet, so the pieces can be assumed to stand where they start.
  */
-export function looksLikeStart(b: { occ?: ArrayLike<number> | null; white?: ArrayLike<number> | null } | null | undefined): boolean {
+export function looksLikeStart(b: { occ?: ArrayLike<number> | null; white?: ArrayLike<number> | null } | null | undefined, loose = false): boolean {
   if (!b?.occ || !b.white) return false;
   let ok = 0;
   for (let i = 0; i < 64; i++) {
     const pc = START_PIECES[i], seen = b.occ[i] > 0.5;
-    if (!pc) ok += seen ? 0 : 1; else if (seen && (b.white[i] > 0.5) === (pc === pc.toUpperCase())) ok++;
+    if (!pc) ok += seen ? 0 : 1;
+    else if (seen) {
+      const w = b.white[i];
+      // Loose mode: a piece whose colour the camera cannot decide yet still belongs on its start square.
+      // The tracker treats such a square as either colour until a move settles it.
+      if (loose && w > 0.35 && w < 0.65) ok++;
+      else if ((w > 0.5) === (pc === pc.toUpperCase())) ok++;
+    }
   }
   return ok >= 56; // at most 8 of 64 squares disagree
+}
+
+/**
+ * The start position seen either way round. A camera whose corners are marked 180° round can present
+ * it with white on top; accept that reading too, so auto-learn settles instead of re-calibrating for
+ * ever. `loose` also accepts pieces whose colour is still undecided.
+ */
+export function looksLikeStartEither(b: { occ?: ArrayLike<number> | null; white?: ArrayLike<number> | null } | null | undefined, loose = false): boolean {
+  if (!b?.occ || !b.white) return false;
+  if (looksLikeStart(b, loose)) return true;
+  const occ = Array.from(b.occ).reverse(), white = Array.from(b.white).reverse();
+  return looksLikeStart({ occ, white }, loose);
 }
 
 /** Per-square read-out used by drawBoard (exported so tests and tooltips can share the numbers). */

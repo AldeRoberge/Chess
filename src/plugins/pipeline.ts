@@ -24,7 +24,7 @@ import { CalibrationWatch } from "../vision/autoCalibrate";
 import { autoCalibrate, stopCalibration } from "./vision";
 import { sqName, type GrayFrame, type SquareObs } from "../vision/types";
 import { FRAME_H, FRAME_W, RIGS, rigCorners } from "../sim/rigs";
-import { brief, confColor, drawFrame, fmtCorners, frameScale, looksLikeStart, parseCorners, withDetail, type DetailRow } from "./shared";
+import { brief, confColor, drawFrame, fmtCorners, frameProbe, frameScale, looksLikeStartEither, parseCorners, probeChange, withDetail, type DetailRow } from "./shared";
 import { boardSquareAt, isLightSquare, markSquares, pct, tone, visualSize } from "./hover";
 
 /**
@@ -140,7 +140,6 @@ function squareHover(p: { x: number; y: number }, w: number, h: number, r: Readi
   return { title: sqName(q), tag: title, color: "#35e0b4", body, rows, mark: (ctx) => markSquares(ctx, v.w, v.h, q) };
 }
 
-const sparse = (f: GrayFrame) => { const step = Math.max(1, Math.floor(f.data.length / 1500)), out: number[] = []; for (let i = 0; i < f.data.length; i += step) out.push(f.data[i]); return out; };
 const meanLuma = (f: GrayFrame) => { const d = f.data, step = Math.max(1, Math.floor(d.length / 4096)); let sum = 0, n = 0; for (let i = 0; i < d.length; i += step) { sum += d[i]; n++; } return n ? sum / n : 0; };
 
 // ---------------------------------------------------------------- Clean Picture
@@ -160,8 +159,7 @@ const clean: NodeSpec<CleanState> = {
     if (!frame) { if (state.raw) cleanPool().forget(state.key); state.raw = state.out = state.ready = state.probe = null; state.cleaner.recent = []; state.epoch++; state.inflight = 0; setFidelity(null); return { frame: null }; }
     if (frame !== state.raw) {
       // how much changed since the last picture, from a sparse sample: a hand or a moved piece must not be averaged into the still board
-      const probe = sparse(frame);
-      let d = 0; if (state.probe && state.probe.length === probe.length) { for (let i = 0; i < probe.length; i++) d += Math.abs(probe[i] - state.probe[i]); d /= probe.length; }
+      const probe = frameProbe(frame), d = probeChange(state.probe, probe);
       state.probe = probe; state.motion = d; state.raw = frame;
       const opts = { width: FRAME_W, height: FRAME_H, keep: Number(params.average), clean: !!params.clean, reset: d > 5 };
       const pool = cleanPool(), t0 = performance.now();
@@ -285,7 +283,7 @@ const brightness: NodeSpec<BrightState> = {
     else if (params.autoCal && !state.autoDone && (!started || !s.calibrated) && img !== state.of && img.t - state.calT >= (state.calTries >= 8 ? 5000 : 1000) && !(state.obs && state.obs.motion > 0.02) && meanLuma(img) >= 20) {
       s.calibrateFromStart(img); state.calT = img.t; state.calTries++;
       state.of = img; state.obs = s.read(img, 1);
-      if (looksLikeStart(state.obs) || (started && s.calibrated)) state.autoDone = true; // otherwise keep looking, slowly, until the start position is on the board
+      if (looksLikeStartEither(state.obs, true) || (started && s.calibrated)) state.autoDone = true; // otherwise keep looking, slowly, until the start position is on the board
     }
     if (img !== state.of || !state.obs) { const t0 = performance.now(); state.of = img; state.obs = s.read(img, 1); state.ms = performance.now() - t0; }
     const o = state.obs;

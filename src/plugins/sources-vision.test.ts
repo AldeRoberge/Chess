@@ -4,7 +4,7 @@ import { VirtualTable, virtualTable } from "../sim/virtualTable";
 import { bus } from "../core/bus";
 import { RIGS, rigCorners } from "../sim/rigs";
 import { checkerFrame, flatFrame, node, shoot, tick } from "../test/helpers";
-import { CAM_PRESETS, drawBoard, drawFrame, fmtCorners, looksLikeStart, parseCorners, readSquares } from "./shared";
+import { CAM_PRESETS, drawBoard, drawFrame, fmtCorners, frameProbe, looksLikeStart, looksLikeStartEither, parseCorners, probeChange, readSquares } from "./shared";
 import { resample } from "../vision/enhance";
 
 describe("resample", () => {
@@ -57,6 +57,24 @@ describe("per-square confidence and the start prior", () => {
     const b = startBelief(); for (let i = 8; i < 16; i++) b.occ[i] = 0; for (let i = 24; i < 32; i++) b.occ[i] = 1; // all black pawns advanced
     expect(looksLikeStart(b)).toBe(false);
     expect(readSquares(b, undefined).reads[0].prior).toBe(false);
+  });
+  it("accepts the start position seen 180° round, and pieces whose colour is still undecided", () => {
+    const b = startBelief();
+    const turned = { occ: Array.from(b.occ).reverse(), white: Array.from(b.white).reverse() };
+    expect(looksLikeStart(turned)).toBe(false); // white pieces are on the top rows
+    expect(looksLikeStartEither(turned)).toBe(true);
+    const unsure = startBelief();
+    for (let i = 55; i < 64; i++) unsure.white[i] = 0.5; // nine white pieces the glare left colourless
+    expect(looksLikeStart(unsure)).toBe(false);
+    expect(looksLikeStart(unsure, true)).toBe(true);
+  });
+  it("measures picture change from a sparse probe, and never mixes capture sizes", () => {
+    const a = flatFrame(10, 4, 2), b = flatFrame(10, 4, 2), c = flatFrame(30, 4, 2);
+    const pa = frameProbe(a);
+    expect(probeChange(null, pa)).toBe(0); // the first frame has no history to restart
+    expect(probeChange(pa, frameProbe(b))).toBe(0); // a still picture
+    expect(probeChange(pa, frameProbe(c))).toBe(20); // a real change
+    expect(probeChange(pa, frameProbe(flatFrame(10, 8, 4)))).toBe(Infinity); // a new capture size
   });
   it("scores a missing expected piece low", () => {
     const b = startBelief(1); b.occ[0] = 0; const { reads } = readSquares(b, "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1");
@@ -239,6 +257,17 @@ describe("vision.boardReader", () => {
     const o = n.run({ frame: f })!.obs; expect(o.weight).toBe(1.5); expect(o.occ[0]).toBeGreaterThan(0.9); expect(o.occ[27]).toBeLessThan(0.1); expect(n.h.fidelity).toBeGreaterThan(0.9);
     expect(n.run({ frame: f })!.obs).toBe(o); // same frame time: cached
     expect(n.run({ frame: shoot(table, "A", 200, 6, 2) })!.obs).not.toBe(o);
+  });
+  it("restarts the frame average as soon as the incoming picture changes, so a move is not smeared", () => {
+    bus.game = null;
+    const n = node("vision.boardReader", { cam: "A", corners: fmtCorners(rigCorners(RIGS.A)), average: 4 });
+    const still = shoot(table, "A", 100, 6, 1);
+    n.run({ frame: still });
+    n.run({ frame: { ...still, t: 110 } }); // same pixels, new frame: the average keeps growing
+    expect((n.state as any).cleaner.recent.length).toBe(2);
+    const moved = new VirtualTable(); moved.play("e4", 0); moved.tick(0); moved.tick(500); moved.tick(900);
+    n.run({ frame: shoot(moved, "A", 200, 6, 2) });
+    expect((n.state as any).cleaner.recent.length).toBe(1); // the still frames are dropped, not averaged into the move
   });
   it("honours manual 'learn' (and clears it), a disabled auto-learn, a threshold change, and corner edits (ignoring garbage)", () => {
     const n = node("vision.boardReader", { corners: fmtCorners(rigCorners(RIGS.A)), autoCal: false });
