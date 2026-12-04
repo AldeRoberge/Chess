@@ -74,6 +74,13 @@ export function startOutputPage(index: number) {
       } else {
         c.fillStyle = calibCmd.kind === "white" ? "#fff" : "#000"; c.fillRect(0, 0, w, h);
         if (calibCmd.kind === "square") { c.fillStyle = "#fff"; c.fillRect((calibCmd.x - calibCmd.size / 2) * w / pw, (calibCmd.y - calibCmd.size / 2) * h / ph, calibCmd.size * w / pw, calibCmd.size * h / ph); }
+        if (calibCmd.kind === "circle") { c.fillStyle = "#fff"; c.beginPath(); c.ellipse(calibCmd.x * w / pw, calibCmd.y * h / ph, calibCmd.r * w / pw, calibCmd.r * h / ph, 0, 0, 2 * Math.PI); c.fill(); }
+        if (calibCmd.kind === "triangle") {
+          const cx = calibCmd.x * w / pw, cy = calibCmd.y * h / ph, rx = calibCmd.size * w / pw, ry = calibCmd.size * h / ph, a0 = (calibCmd.angle ?? 0) - Math.PI / 2;
+          c.fillStyle = "#fff"; c.beginPath();
+          for (let k = 0; k < 3; k++) { const a = a0 + k * 2 * Math.PI / 3; const px = cx + rx * Math.cos(a), py = cy + ry * Math.sin(a); k ? c.lineTo(px, py) : c.moveTo(px, py); }
+          c.closePath(); c.fill();
+        }
         if (calibCmd.kind === "dot") { c.fillStyle = "#fff"; c.beginPath(); c.arc(calibCmd.x * (w / pw), calibCmd.y * (h / ph), Math.max(6, w / 120), 0, 7); c.fill(); }
       }
     } else { if (calibShown !== false) { calib.style.display = "none"; calibShown = false; } out.render(scene, renderOverlay, t); }

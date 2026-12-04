@@ -298,21 +298,36 @@ describe("WorldPanel", () => {
     btn(p, "Auto-calibrate").click(); await tick();
     expect((p as any).status.textContent).toContain("Open the output window");
   });
-  it("runs the growing-square sequence and stores only an independently verified fit", async () => {
+  it("runs the circle-and-triangle calibration sequence and stores an independently verified fit", async () => {
     vi.useFakeTimers(); vi.spyOn(window, "open").mockReturnValue({ closed: false } as any);
     const { p, g, cam, ch, status } = make(); btn(p, "Open output").click();
     ch.onmessage!({ data: { type: "size", index: 0, w: 1920, h: 1080 } });
     const truth = solveHomography([{ x: 0, y: 0 }, { x: 1920, y: 0 }, { x: 1920, y: 1080 }, { x: 0, y: 1080 }], [{ x: 80, y: 60 }, { x: 560, y: 50 }, { x: 540, y: 400 }, { x: 100, y: 420 }]), inv = invertH(truth);
     const mk = (f: (x: number, y: number) => number) => { const d = new Uint8ClampedArray(640 * 480); for (let y = 0; y < 480; y++) for (let x = 0; x < 640; x++) d[y * 640 + x] = f(x, y); return { width: 640, height: 480, data: d, t: performance.now() }; };
+    const inTri = (x: number, y: number, cx: number, cy: number, size: number, angle: number) => {
+      const a0 = angle - Math.PI / 2;
+      const v = [0, 1, 2].map(k => ({ x: cx + size * Math.cos(a0 + k * 2 * Math.PI / 3), y: cy + size * Math.sin(a0 + k * 2 * Math.PI / 3) }));
+      const c0 = (v[1].x - v[0].x) * (y - v[0].y) - (v[1].y - v[0].y) * (x - v[0].x);
+      const c1 = (v[2].x - v[1].x) * (y - v[1].y) - (v[2].y - v[1].y) * (x - v[1].x);
+      const c2 = (v[0].x - v[2].x) * (y - v[2].y) - (v[0].y - v[2].y) * (x - v[2].x);
+      return (c0 >= 0 && c1 >= 0 && c2 >= 0) || (c0 <= 0 && c1 <= 0 && c2 <= 0);
+    };
     const tracker = setInterval(() => {
       const cmd = ch.sent.filter(m => m.type === "calib").at(-1)?.cmd; if (!cmd) return;
-      g.outputs.set(cam.id, { frame: cmd.kind === "square" ? mk((x, y) => { const q = applyH(inv, x, y); return Math.abs(q.x - cmd.x) < cmd.size / 2 && Math.abs(q.y - cmd.y) < cmd.size / 2 ? 230 : 4; }) : mk(() => 4) });
+      g.outputs.set(cam.id, {
+        frame: cmd.kind === "circle"
+          ? mk((x, y) => { const q = applyH(inv, x, y); return Math.hypot(q.x - cmd.x, q.y - cmd.y) <= cmd.r ? 230 : 4; })
+          : cmd.kind === "triangle"
+            ? mk((x, y) => { const q = applyH(inv, x, y); return inTri(q.x, q.y, cmd.x, cmd.y, cmd.size, cmd.angle ?? 0) ? 230 : 4; })
+            : mk(() => 4),
+      });
     }, 250);
     btn(p, "Auto-calibrate").click(); expect(p.root.querySelector('[aria-label="Live camera preview"]')).toBeTruthy(); btn(p, "Start calibration").click();
-    await vi.advanceTimersByTimeAsync(3400 * 12);
-    expect(status()).toMatch(/wall-L calibrated: square fit/); expect(loadMapping().calibration["wall-L"].camToProj).toHaveLength(9);
+    await vi.advanceTimersByTimeAsync(3400 * 14);
+    expect(status()).toMatch(/wall-L calibrated: circle fit/); expect(loadMapping().calibration["wall-L"].camToProj).toHaveLength(9);
     expect(loadMapping().calibration["wall-L"].projSize).toEqual({ w: 1920, h: 1080 });
-    expect(ch.sent.filter(m => m.type === "calib" && m.cmd.kind === "square")).toHaveLength(3);
+    expect(ch.sent.filter(m => m.type === "calib" && m.cmd.kind === "circle")).toHaveLength(5);
+    expect(ch.sent.filter(m => m.type === "calib" && m.cmd.kind === "triangle")).toHaveLength(3);
     clearInterval(tracker); btn(p, "Close").click();
   });
   it("imports an OBJ room scan, recentres it on the floor, and maps its planes", async () => {

@@ -81,7 +81,14 @@ export class ProjectorCalibrationView {
       for (const x of [0.4, 0.6]) ctx.fillRect(x * w - side / 2, h / 2 - side / 2, side, side);
     }
     if (cmd.kind === "grid") for (let y = 0; y < 8; y++) for (let x = 0; x < 8; x++) { ctx.fillStyle = (x + y) % 2 ? "#fff" : "#111"; ctx.fillRect(x * w / 8, y * h / 8, w / 8, h / 8); }
-    if (cmd.kind === "square") { ctx.fillStyle = "#fff"; ctx.fillRect((cmd.x-cmd.size/2)*w/1280, (cmd.y-cmd.size/2)*h/720, cmd.size*w/1280, cmd.size*h/720); }
+    if (cmd.kind === "square") { const pw = cmd.projW ?? 1280, ph = cmd.projH ?? 720; ctx.fillStyle = "#fff"; ctx.fillRect((cmd.x-cmd.size/2)*w/pw, (cmd.y-cmd.size/2)*h/ph, cmd.size*w/pw, cmd.size*h/ph); }
+    if (cmd.kind === "circle") { const pw = cmd.projW ?? 1280, ph = cmd.projH ?? 720; ctx.fillStyle = "#fff"; ctx.beginPath(); ctx.ellipse(cmd.x * w / pw, cmd.y * h / ph, cmd.r * w / pw, cmd.r * h / ph, 0, 0, 2 * Math.PI); ctx.fill(); }
+    if (cmd.kind === "triangle") {
+      const pw = cmd.projW ?? 1280, ph = cmd.projH ?? 720, cx = cmd.x * w / pw, cy = cmd.y * h / ph, rx = cmd.size * w / pw, ry = cmd.size * h / ph, a0 = (cmd.angle ?? 0) - Math.PI / 2;
+      ctx.fillStyle = "#fff"; ctx.beginPath();
+      for (let k = 0; k < 3; k++) { const a = a0 + k * 2 * Math.PI / 3; const px = cx + rx * Math.cos(a), py = cy + ry * Math.sin(a); k ? ctx.lineTo(px, py) : ctx.moveTo(px, py); }
+      ctx.closePath(); ctx.fill();
+    }
     if (cmd.kind === "dot") { ctx.fillStyle = "#fff"; ctx.beginPath(); ctx.arc(cmd.x * w / 1280, cmd.y * h / 720, Math.max(3, w / 120), 0, 2 * Math.PI); ctx.fill(); }
   }
   showDifference(dark: GrayFrame, lit: GrayFrame, detected: Pt | null) {
@@ -91,9 +98,9 @@ export class ProjectorCalibrationView {
     const image = ctx.createImageData(lit.width, lit.height);
     for (let i = 0; i < lit.data.length; i++) {
       const delta = Math.max(0, lit.data[i] - dark.data[i]);
-      image.data[4*i] = delta > 40 ? 255 : delta * 3;
-      image.data[4*i+1] = delta > 40 ? 180 : delta * 3;
-      image.data[4*i+2] = delta > 40 ? 0 : delta * 3;
+      image.data[4*i] = delta > 14 ? 255 : delta * 6;
+      image.data[4*i+1] = delta > 14 ? 180 : delta * 6;
+      image.data[4*i+2] = delta > 14 ? 0 : delta * 6;
       image.data[4*i+3] = 255;
     }
     ctx.putImageData(image, 0, 0);

@@ -15,6 +15,8 @@ export type CalibCmd =
   | { kind: "boardhighlight"; boardToProj: number[]; projW?: number; projH?: number; head?: number }
   | { kind: "pairs"; color: "red" | "green" | "blue"; head?: number }
   | { kind: "dot"; x: number; y: number; head?: number }
+  | { kind: "circle"; x: number; y: number; r: number; projW?: number; projH?: number; head?: number }
+  | { kind: "triangle"; x: number; y: number; size: number; angle?: number; projW?: number; projH?: number; head?: number }
   | { kind: "square"; x: number; y: number; size: number; projW?: number; projH?: number; head?: number }
   | { kind: "end"; head?: number };
 

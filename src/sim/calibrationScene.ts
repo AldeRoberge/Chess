@@ -4,8 +4,23 @@ import { projectToProjector, type ProjectorDef } from "../mapping/projector";
 import { SQUARE, TABLE_Y } from "../world/coords";
 import type { GrayFrame } from "../vision/types";
 
-export type SimPattern = { kind: "black" } | { kind: "white" } | { kind: "dot"; x: number; y: number } | { kind: "square"; x: number; y: number; size: number };
+export type SimPattern =
+  | { kind: "black" }
+  | { kind: "white" }
+  | { kind: "dot"; x: number; y: number }
+  | { kind: "circle"; x: number; y: number; r: number }
+  | { kind: "triangle"; x: number; y: number; size: number; angle?: number }
+  | { kind: "square"; x: number; y: number; size: number };
 export const SIM_PROJECTOR_SIZE = { w: 640, h: 480 };
+
+function inTriangle(x: number, y: number, cx: number, cy: number, size: number, angle: number) {
+  const a0 = angle - Math.PI / 2;
+  const v = [0, 1, 2].map(k => ({ x: cx + size * Math.cos(a0 + k * 2 * Math.PI / 3), y: cy + size * Math.sin(a0 + k * 2 * Math.PI / 3) }));
+  const c0 = (v[1].x - v[0].x) * (y - v[0].y) - (v[1].y - v[0].y) * (x - v[0].x);
+  const c1 = (v[2].x - v[1].x) * (y - v[1].y) - (v[2].y - v[1].y) * (x - v[1].x);
+  const c2 = (v[0].x - v[2].x) * (y - v[2].y) - (v[0].y - v[2].y) * (x - v[2].x);
+  return (c0 >= 0 && c1 >= 0 && c2 >= 0) || (c0 <= 0 && c1 <= 0 && c2 <= 0);
+}
 
 /** A self-contained optical scene. Only show() and captured pixels cross the calibration boundary. */
 export function createCalibrationScene() {
@@ -35,7 +50,11 @@ export function createCalibrationScene() {
       const data = new Uint8ClampedArray(base);
       for (let i = 0; i < data.length; i++) {
         if (px[i] < 0) continue;
-        const lit = pattern.kind === "white" || (pattern.kind === "dot" && Math.hypot(px[i] - pattern.x, py[i] - pattern.y) < 12) || (pattern.kind === "square" && Math.abs(px[i]-pattern.x) <= pattern.size/2 && Math.abs(py[i]-pattern.y) <= pattern.size/2);
+        const lit = pattern.kind === "white"
+          || (pattern.kind === "dot" && Math.hypot(px[i] - pattern.x, py[i] - pattern.y) < 12)
+          || (pattern.kind === "circle" && Math.hypot(px[i] - pattern.x, py[i] - pattern.y) <= pattern.r)
+          || (pattern.kind === "triangle" && inTriangle(px[i], py[i], pattern.x, pattern.y, pattern.size, pattern.angle ?? 0))
+          || (pattern.kind === "square" && Math.abs(px[i]-pattern.x) <= pattern.size/2 && Math.abs(py[i]-pattern.y) <= pattern.size/2);
         if (lit) data[i] += 90;
       }
       return { width, height, data, t: Date.now(), source: "virtual calibration camera" };

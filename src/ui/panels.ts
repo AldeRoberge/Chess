@@ -4,7 +4,7 @@ import type { Graph } from "../core/graph";
 import { bus } from "../core/bus";
 import { extractSurfaces } from "../mapping/planes";
 import { runCalibration } from "../mapping/calibrator";
-import { runSquareCalibration, type SquarePattern } from "../mapping/squareCalibration";
+import { runCircleCalibration, type CircleCalibPattern } from "../mapping/circleCalibration";
 import { grabSettledFrame } from "../mapping/settledCapture";
 import { loadMapping, saveMapping, defaultMapping, type MappingConfig } from "../mapping/store";
 import { virtualTable } from "../sim/virtualTable";
@@ -720,7 +720,9 @@ export class WorldPanel {
     let closed = false;
     const projSize = this.projSize.get(i) ?? { w: 1280, h: 720 };
     const show = (cmd: CalibCmd) => {
-      const full = cmd.kind === "square" || cmd.kind === "boardgrid" ? { ...cmd, projW: cmd.projW ?? projSize.w, projH: cmd.projH ?? projSize.h, head: i } : { ...cmd, head: i };
+      const full = cmd.kind === "square" || cmd.kind === "circle" || cmd.kind === "triangle" || cmd.kind === "boardgrid"
+        ? { ...cmd, projW: cmd.projW ?? projSize.w, projH: cmd.projH ?? projSize.h, head: i }
+        : { ...cmd, head: i };
       view.showPattern(full);
       this.ch.postMessage({ type: "calib", cmd: full });
     };
@@ -745,7 +747,7 @@ export class WorldPanel {
     view.start.onclick = async () => {
       view.start.disabled = true; view.grid.disabled = true; view.lines.disabled = true; view.illuminate.disabled = true; view.applyBoard.disabled = true; view.clearDetails();
       const io = {
-        show: (cmd: { kind: "black" } | SquarePattern) => show(cmd),
+        show: (cmd: CircleCalibPattern) => show(cmd),
         grab: () => grabSettledFrame(() => this.graph.outputs.get(camId)?.frame ?? null, () => closed, 700, 6000, 2),
       };
       this.status.textContent = `Calibrating ${p.id}…`;
@@ -786,19 +788,23 @@ export class WorldPanel {
           view.showBoard(boardFrame, boardCorners);
           view.addDetail(boardFound ? `Chessboard fit: ${Math.round(board.confidence * 100)}% confidence. Verify the grid and orientation.` : "Using the connected board reader's corners. Verify the grid and orientation.");
         } else view.addDetail("Board not found quickly. Mark its corners in the camera preview to map the board.");
-        view.addDetail("Measuring three growing squares; the offset last square independently checks the fit.");
-        const out = await runSquareCalibration(io, projSize, (step, total, observation, dark, frame) => {
-          view.showDifference(dark, frame, null);
-          const message = `Square ${step}/${total}: ${observation ? "four corners detected" : "not fully visible or not reliably detected"}`;
+        view.addDetail("Measuring center circle, 4 smaller circles, and 3 verification triangles…");
+        const out = await runCircleCalibration(io, projSize, (step) => {
+          view.showDifference(step.dark, step.lit, step.detection?.center ?? null);
+          const kind = step.stage === "center" ? "Center circle" : step.stage === "circle" ? "Small circle" : "Triangle";
+          const info = step.detection
+            ? `found at (${Math.round(step.detection.center.x)}, ${Math.round(step.detection.center.y)}), r≈${step.detection.radius.toFixed(1)}px`
+            : "not detected";
+          const message = `${kind} (${step.index}/${step.total}): ${info}`;
           view.addDetail(message); view.setStatus(message); this.status.textContent = message;
         });
         if (closed) return;
-        if (!out || !Number.isFinite(out.rms) || !Number.isFinite(out.validationRms) || out.rms > 10 || out.validationRms > 12) {
+        if (!out || !Number.isFinite(out.rms) || !Number.isFinite(out.validationRms) || out.rms > 15 || out.validationRms > 20) {
           this.status.textContent = out
-            ? `Square calibration rejected: fit ${out.rms.toFixed(2)}px, independent check ${out.validationRms.toFixed(2)}px. Existing calibration retained.`
-            : "Square calibration could not locate every complete square. Check camera coverage and exposure; existing calibration retained.";
+            ? `Calibration rejected: circle fit ${out.rms.toFixed(2)}px, triangle check ${out.validationRms.toFixed(2)}px. Existing calibration retained.`
+            : "Calibration could not locate enough projected circles/triangles. Check camera coverage and exposure; existing calibration retained.";
         } else {
-          view.addDetail(`Square fit ${out.rms.toFixed(2)}px RMS; independent square ${out.validationRms.toFixed(2)}px RMS.`);
+          view.addDetail(`Circle fit ${out.rms.toFixed(2)}px RMS (${out.circles} circles); triangle check ${out.validationRms.toFixed(2)}px RMS (${out.triangles} triangles).`);
           const input = view.getPoseInputs();
           const manual = input.corners.length === 4 && input.width === boardFrame.width && input.height === boardFrame.height;
           const corners = manual ? input.corners : boardCorners;
@@ -815,7 +821,7 @@ export class WorldPanel {
           this.cfg.calibration[p.id] = { camToProj: out.camToProj, rms: out.rms, projSize, board: boardMapping, boardToProj, poses };
           if (poses) this.cfg.projectors[i] = { ...this.cfg.projectors[i], pos: poses.projector.pos, target: poses.projector.target, fovY: poses.projectorFov, aspect: projSize.w / projSize.h };
           this.apply(); if (poses) this.view.showCalibrationPositions(); this.renderRig(this.root.querySelector(".rig")!);
-          this.status.textContent = `${p.id} calibrated: square fit ${out.rms.toFixed(2)}px RMS; independent square ${out.validationRms.toFixed(2)}px. ${boardMapping ? "Chessboard mapped; verify its orientation." : "Chessboard not found; projector mapping saved without board placement."} ${poseStatus}`;
+          this.status.textContent = `${p.id} calibrated: circle fit ${out.rms.toFixed(2)}px RMS; triangle check ${out.validationRms.toFixed(2)}px. ${boardMapping ? "Chessboard mapped; verify its orientation." : "Chessboard not found; projector mapping saved without board placement."} ${poseStatus}`;
         }
         view.setStatus(this.status.textContent);
       } catch (error) {
