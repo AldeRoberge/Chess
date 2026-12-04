@@ -36,7 +36,7 @@ export class ProjectorCalibrationView {
       const pane = document.createElement("div"), caption = document.createElement("strong"); caption.textContent = label; pane.append(caption, canvas); previews.append(pane);
     }
     const poseHelp = document.createElement("p"); poseHelp.textContent = "For estimated 3D positions, click the board corners in the live camera image in order: a8, h8, h1, a1. Enter the vertical fields of view in degrees. The projected squares must fall on the board plane. Click again after four corners to start over.";
-    const lenses = document.createElement("div");
+    const lenses = document.createElement("div"); lenses.className = "projector-calibration-lenses";
     for (const [label, input, value] of [["Camera vertical FOV (degrees)", this.cameraFov, "60"], ["Projector vertical FOV (degrees)", this.projectorFov, "40"]] as const) {
       const l = document.createElement("label"); l.textContent = label + " "; input.type = "number"; input.min = "10"; input.max = "170"; input.value = value; l.append(input); lenses.append(l);
     }
