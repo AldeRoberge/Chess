@@ -177,7 +177,7 @@ function quadFromComponent(ptsX: number[], ptsY: number[]): [Pt, Pt, Pt, Pt] | n
  */
 export function detectArucoMarkers(
   frame: GrayFrame,
-  opts: { minArea?: number; maxAreaFrac?: number; maxHamming?: number } = {},
+  opts: { minArea?: number; maxAreaFrac?: number; maxHamming?: number; allowedIds?: readonly number[] } = {},
 ): ArucoMarker[] {
   const { width: w, height: h, data } = frame;
   const n = w * h;
@@ -296,8 +296,10 @@ export function detectArucoMarkers(
     // Match against dictionary across 4 rotations
     let bestId = -1, bestRot = 0, bestDist = 99;
     let rotBits = bits;
+    const idList = opts.allowedIds ?? ARUCO_4X4_50.map((_, idx) => idx);
     for (let rot = 0; rot < 4; rot++) {
-      for (let id = 0; id < ARUCO_4X4_50.length; id++) {
+      for (const id of idList) {
+        if (ARUCO_4X4_50[id] == null) continue;
         const d = popcount16(rotBits ^ ARUCO_4X4_50[id]);
         if (d < bestDist) {
           bestDist = d;
@@ -374,7 +376,7 @@ export function projectedArucoGrid(
   projH: number,
   opts: { scale?: number; inset?: number; offsetX?: number; offsetY?: number } = {},
 ): ProjectedArucoSpec[] {
-  const scale = opts.scale ?? 0.14;
+  const scale = opts.scale ?? 0.09;
   const inset = opts.inset ?? 0.34;
   const ox = (opts.offsetX ?? 0) * projW;
   const oy = (opts.offsetY ?? 0) * projH;
@@ -387,6 +389,25 @@ export function projectedArucoGrid(
     { id: 2, x: cx1, y: cy1, size },
     { id: 3, x: cx0, y: cy1, size },
   ];
+}
+
+/** Generate a 3x2 grid of 6 small ArUco markers (IDs 0..5) to maximize hits around board/piece clutter. */
+export function projectedArucoGrid3x2(
+  projW: number,
+  projH: number,
+  scale = 0.085,
+): ProjectedArucoSpec[] {
+  const size = Math.max(36, Math.round(Math.min(projW, projH) * scale));
+  const xs = [projW * 0.25, projW * 0.5, projW * 0.75];
+  const ys = [projH * 0.32, projH * 0.68];
+  const specs: ProjectedArucoSpec[] = [];
+  let id = 0;
+  for (const y of ys) {
+    for (const x of xs) {
+      specs.push({ id: id++, x, y, size });
+    }
+  }
+  return specs;
 }
 
 /** Pair each detected ArUco marker's 4 corners with its known projector pixel corners. */

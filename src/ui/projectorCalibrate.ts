@@ -4,9 +4,15 @@ import { estimateCalibrationPoses } from "../mapping/poseEstimate";
 import { grabSettledFrame } from "../mapping/settledCapture";
 import { createSpatialTransform, projectorCoverageInCamera, validateAlignmentMm } from "../mapping/spatialMapping";
 import type { MappingConfig } from "../mapping/store";
-import { correspondencesFromProjectedAruco, detectArucoMarkers, projectedArucoGrid } from "../vision/aruco";
+import {
+  correspondencesFromProjectedAruco,
+  detectArucoMarkers,
+  projectedArucoGrid,
+  projectedArucoGrid3x2,
+  type ProjectedArucoSpec,
+} from "../vision/aruco";
 import { checkCameraSignal } from "../vision/chessboardDetector";
-import { applyH } from "../vision/homography";
+import { applyH, solveHomography } from "../vision/homography";
 import { sqName, type GrayFrame, type Pt } from "../vision/types";
 import type { CalibCmd } from "./channel";
 import { ProjectorCalibrationView, type CameraFixControl } from "./projectorCalibrationView";
@@ -150,7 +156,7 @@ export function openProjectorCalibration(opts: ProjectorCalibrateOpts): Projecto
     const fmtPt = (pt: Pt) => `(${pt.x.toFixed(1)}, ${pt.y.toFixed(1)})`;
     const io = {
       show: (cmd: DotCalibPattern) => show(cmd),
-      grab: () => grabSettledFrame(readFrame, () => closed, 400, 3500, 2),
+      grab: () => grabSettledFrame(readFrame, () => closed, 250, 2200, 2),
     };
     setStatus(`Calibrating ${p.id}…`);
     view.setStatus("Checking camera signal…");
@@ -162,25 +168,27 @@ export function openProjectorCalibration(opts: ProjectorCalibrateOpts): Projecto
       view.addDetail(`Camera frame: ${initial.width}x${initial.height} src="${initial.source ?? "unknown"}" luma=[${sig.min}..${sig.max}] mean=${sig.mean.toFixed(1)} ok=${sig.ok}`);
       if (!sig.ok) throw new Error(sig.error ?? "Camera video feed has no signal.");
 
-      // 1. Multi-scale / multi-position projected ArUco calibration
-      const arucoAttempts = [
-        { label: "compact center", scale: 0.12, inset: 0.36, offsetX: 0, offsetY: 0 },
-        { label: "medium spread", scale: 0.16, inset: 0.28, offsetX: 0, offsetY: 0 },
-        { label: "small shifted", scale: 0.09, inset: 0.38, offsetX: 0.05, offsetY: -0.04 },
+      // 1. Multi-scale / multi-position projected ArUco calibration (starting small ~60px)
+      const arucoSpecsList: { label: string; specs: ProjectedArucoSpec[] }[] = [
+        { label: "6-marker small", specs: projectedArucoGrid3x2(projSize.w, projSize.h, 0.085) },
+        { label: "compact small", specs: projectedArucoGrid(projSize.w, projSize.h, { scale: 0.09, inset: 0.34 }) },
+        { label: "shifted small", specs: projectedArucoGrid(projSize.w, projSize.h, { scale: 0.085, inset: 0.36, offsetX: 0.06, offsetY: -0.05 }) },
       ];
       let arucoFrame = initial;
       const allArucoPairs: { proj: Pt; cam: Pt }[] = [];
       const seenMarkerIds = new Set<number>();
+      let bootstrapAdded = false;
 
-      for (const attempt of arucoAttempts) {
-        const specs = projectedArucoGrid(projSize.w, projSize.h, attempt);
+      for (let ai = 0; ai < arucoSpecsList.length; ai++) {
+        const attempt = arucoSpecsList[ai];
+        const specs = attempt.specs;
         view.addDetail(`ArUco "${attempt.label}": ${specs.map((s) => `id=${s.id}@(${Math.round(s.x)},${Math.round(s.y)}) s=${s.size}`).join(", ")}`);
         show({ kind: "aruco", markers: specs, projW: projSize.w, projH: projSize.h });
         view.setStatus(`Projecting ArUco (${attempt.label})…`);
-        arucoFrame = await grabSettledFrame(readFrame, () => closed, 400, 3000, 2);
+        arucoFrame = await grabSettledFrame(readFrame, () => closed, 300, 2200, 2);
         if (closed) return;
         const aSig = checkCameraSignal(arucoFrame);
-        const detected = detectArucoMarkers(arucoFrame);
+        const detected = detectArucoMarkers(arucoFrame, { allowedIds: [0, 1, 2, 3, 4, 5], maxHamming: 1 });
         view.addDetail(`  frame luma=[${aSig.min}..${aSig.max}] mean=${aSig.mean.toFixed(1)} -> detected ${detected.length} marker(s)`);
         for (const m of detected) {
           view.addDetail(`    id=${m.id} hamming=${m.hamming} center=${fmtPt(m.center)} corners=[${m.corners.map(fmtPt).join(" ")}]`);
@@ -188,6 +196,38 @@ export function openProjectorCalibration(opts: ProjectorCalibrateOpts): Projecto
         }
         const pairs = correspondencesFromProjectedAruco(detected, specs);
         allArucoPairs.push(...pairs);
+
+        // If we found at least 1 marker, use its 4 corners to project 4 markers directly inside the camera's FOV!
+        if (!bootstrapAdded && detected.length >= 1 && seenMarkerIds.size < 3) {
+          const m = detected[0];
+          const spec = specs.find((s) => s.id === m.id);
+          if (spec) {
+            try {
+              const half = spec.size / 2;
+              const hRough = solveHomography(m.corners, [
+                { x: spec.x - half, y: spec.y - half },
+                { x: spec.x + half, y: spec.y - half },
+                { x: spec.x + half, y: spec.y + half },
+                { x: spec.x - half, y: spec.y + half },
+              ]);
+              const camTargets = [
+                { id: 0, x: arucoFrame.width * 0.3, y: arucoFrame.height * 0.3 },
+                { id: 1, x: arucoFrame.width * 0.7, y: arucoFrame.height * 0.3 },
+                { id: 2, x: arucoFrame.width * 0.7, y: arucoFrame.height * 0.7 },
+                { id: 3, x: arucoFrame.width * 0.3, y: arucoFrame.height * 0.7 },
+              ];
+              const guidedSpecs: ProjectedArucoSpec[] = camTargets
+                .map((t) => ({ id: t.id, ...applyH(hRough, t.x, t.y), size: spec.size }))
+                .filter((p) => p.x > spec.size && p.x < projSize.w - spec.size && p.y > spec.size && p.y < projSize.h - spec.size);
+              if (guidedSpecs.length >= 2) {
+                bootstrapAdded = true;
+                arucoSpecsList.splice(ai + 1, 0, { label: "camera-guided", specs: guidedSpecs });
+                view.addDetail(`  Bootstrapped ${guidedSpecs.length} camera-guided markers from id=${m.id}.`);
+              }
+            } catch { /* ignore degenerate 1-marker homography */ }
+          }
+        }
+
         if (seenMarkerIds.size >= 3 && allArucoPairs.length >= 12) break;
       }
 

@@ -144,7 +144,7 @@ export function detectProjectedDot(
     }
   }
 
-  const minPeak = opts.minPeak ?? 20;
+  const minPeak = opts.minPeak ?? 38;
   if (peak < minPeak) {
     return { detection: null, rejectReason: "low-snr" };
   }
