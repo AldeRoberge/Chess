@@ -320,16 +320,16 @@ describe("WorldPanel", () => {
     const tracker = setInterval(() => {
       const cmd = ch.sent.filter(m => m.type === "calib").at(-1)?.cmd; if (!cmd) return;
       g.outputs.set(cam.id, {
-        frame: cmd.kind === "circle"
-          ? mk((x, y) => { const q = applyH(inv, x, y); return Math.hypot(q.x - cmd.x, q.y - cmd.y) <= cmd.r ? 230 : 4; })
+        frame: cmd.kind === "dot"
+          ? mk((x, y) => { const q = applyH(inv, x, y); return Math.hypot(q.x - cmd.x, q.y - cmd.y) <= (cmd.r ?? 24) ? 230 : 4; })
           : mk(() => 4),
       });
     }, 250);
     btn(p, "Auto-calibrate").click(); expect(p.root.querySelector('[aria-label="Live camera preview"]')).toBeTruthy(); btn(p, "Start calibration").click();
     await vi.advanceTimersByTimeAsync(3400 * 35);
-    expect(status()).toMatch(/wall-L calibrated/); expect(loadMapping().calibration["wall-L"].camToProj).toHaveLength(9);
+    expect(status()).toMatch(/Calibrated \(Dots\): 12\/12/); expect(loadMapping().calibration["wall-L"].camToProj).toHaveLength(9);
     expect(loadMapping().calibration["wall-L"].projSize).toEqual({ w: 1920, h: 1080 });
-    expect(ch.sent.filter(m => m.type === "calib" && m.cmd.kind === "circle").length).toBeGreaterThanOrEqual(12);
+    expect(ch.sent.filter(m => m.type === "calib" && m.cmd.kind === "dot").length).toBeGreaterThanOrEqual(12);
     clearInterval(tracker); btn(p, "Close").click();
   });
   it("imports an OBJ room scan, recentres it on the floor, and maps its planes", async () => {

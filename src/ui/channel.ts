@@ -22,6 +22,7 @@ export type CalibCmd =
   | { kind: "circle"; x: number; y: number; r: number; projW?: number; projH?: number; head?: number }
   | { kind: "triangle"; x: number; y: number; size: number; angle?: number; projW?: number; projH?: number; head?: number }
   | { kind: "square"; x: number; y: number; size: number; projW?: number; projH?: number; head?: number }
+  | { kind: "close"; head?: number }
   | { kind: "end"; head?: number };
 
 export type OutMsg =

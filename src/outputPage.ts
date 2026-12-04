@@ -21,7 +21,7 @@ const writeSession = (key: string, val: unknown) => {
 export function startOutputPage(index: number) {
   document.body.className = "output";
   document.title = `Projector ${index + 1} Output`;
-  document.body.innerHTML = `<canvas id="o"></canvas><canvas id="u"></canvas><canvas id="c"></canvas><div class="hint">Projector ${index + 1} Output <button type="button" id="fullscreen-output">Enter fullscreen</button></div>`;
+  document.body.innerHTML = `<canvas id="o"></canvas><canvas id="u"></canvas><canvas id="c"></canvas><div class="hint">Projector ${index + 1} Output <button type="button" id="fullscreen-output">Enter fullscreen</button> <button type="button" id="close-output">Close</button></div>`;
   const canvas = document.getElementById("o") as HTMLCanvasElement, uncal = document.getElementById("u") as HTMLCanvasElement, calib = document.getElementById("c") as HTMLCanvasElement;
   const stateKey = `cx.output.state.v1.${index}`, calibKey = `cx.output.calib.v1.${index}`;
   const savedState = readSession<{ scene?: ReturnType<typeof initialSceneState>; overlay?: any }>(stateKey);
@@ -85,6 +85,12 @@ export function startOutputPage(index: number) {
     }
     else if (m.type === "calib") {
       if (m.cmd.head != null && m.cmd.head !== index) return;
+      if (m.cmd.kind === "close") {
+        void document.exitFullscreen?.().catch(() => {});
+        ch.postMessage({ type: "closed", index } satisfies InMsg);
+        window.close();
+        return;
+      }
       calibCmd = m.cmd.kind === "end" ? null : m.cmd;
       writeSession(calibKey, calibCmd && PERSISTENT_CALIB.has(calibCmd.kind) ? calibCmd : null);
     }
@@ -107,12 +113,37 @@ export function startOutputPage(index: number) {
   };
   window.addEventListener("resize", size); size();
   window.addEventListener("pagehide", () => { saveStateNow(); ch.postMessage({ type: "closed", index } satisfies InMsg); });
-  const fullscreen = () => {
-    const request = document.documentElement.requestFullscreen?.();
-    if (request && typeof request.catch === "function") void request.catch(() => { const hint = document.querySelector(".hint"); if (hint) hint.append(" Fullscreen was blocked; try again from this window."); });
+  const fullscreen = async (silent = false) => {
+    try {
+      const getDetails = (window as Window & { getScreenDetails?: () => Promise<{ screens: Array<{ isPrimary?: boolean }> }> }).getScreenDetails;
+      let screen: { isPrimary?: boolean } | undefined;
+      if (getDetails) {
+        try {
+          const details = await getDetails.call(window);
+          screen = details.screens.find((s) => !s.isPrimary);
+        } catch { /* permission not granted */ }
+      }
+      const req = (document.documentElement as HTMLElement & { requestFullscreen?: (opts?: { screen?: unknown }) => Promise<void> }).requestFullscreen;
+      if (!req) return;
+      const p = screen ? req.call(document.documentElement, { screen }) : req.call(document.documentElement);
+      if (p && typeof p.catch === "function") {
+        await p.catch(() => {
+          if (!silent) {
+            const hint = document.querySelector(".hint");
+            if (hint) hint.append(" Fullscreen was blocked; try again from this window.");
+          }
+        });
+      }
+    } catch { /* ignore */ }
   };
-  document.getElementById("fullscreen-output")!.addEventListener("click", fullscreen);
-  document.addEventListener("dblclick", fullscreen);
+  document.getElementById("fullscreen-output")!.addEventListener("click", () => void fullscreen(false));
+  document.getElementById("close-output")!.addEventListener("click", () => {
+    void document.exitFullscreen?.().catch(() => {});
+    ch.postMessage({ type: "closed", index } satisfies InMsg);
+    window.close();
+  });
+  document.addEventListener("dblclick", () => void fullscreen(false));
+  void fullscreen(true);
   const loop = (t: number) => {
     if (calibCmd) {
       if (uncalShown !== false) { uncal.style.display = "none"; uncalShown = false; }

@@ -31,9 +31,20 @@ export class ProjectorDisplays {
       this.render();
     } catch { this.root.textContent = "Display access was not granted. Allow window placement in the browser, or move the output window manually."; }
   }
-  /** Only positions a window when the saved assignment still matches a currently connected display. */
+  /** Only positions a window when the saved assignment or a secondary display matches a connected screen. */
+  targetScreen(projectorId: string): DisplayScreen | undefined {
+    const screens = this.details?.screens;
+    if (!screens?.length) return undefined;
+    const assigned = screens.find((s) => this.assignments[key(s)] === projectorId);
+    if (assigned) return assigned;
+    if (Object.keys(this.assignments).length > 0) return undefined;
+    const secondary = screens.filter((s) => !s.isPrimary);
+    if (!secondary.length) return undefined;
+    const idx = Math.max(0, this.projectorIds().indexOf(projectorId));
+    return secondary[idx % secondary.length];
+  }
   features(projectorId: string): string {
-    const screen = this.details?.screens.find(s => this.assignments[key(s)] === projectorId);
+    const screen = this.targetScreen(projectorId);
     return screen ? `popup,left=${screen.availLeft},top=${screen.availTop},width=${screen.availWidth},height=${screen.availHeight}` : "popup,width=960,height=540";
   }
   private stopPreviews() { this.generation++; for (const stream of this.streams) for (const track of stream.getTracks()) track.stop(); this.streams = []; }

@@ -155,7 +155,15 @@ export default {
     const url = new URL(req.url);
     const remote = await handleRemote(req, env, url);
     if (remote) return remote;
-    if (!url.pathname.startsWith(PREFIX)) return env.ASSETS.fetch(req);
+    if (!url.pathname.startsWith(PREFIX)) {
+      const res = await env.ASSETS.fetch(req);
+      if (res.headers.get("content-type")?.includes("text/html")) {
+        const h = new Headers(res.headers);
+        h.set("Cache-Control", "no-cache");
+        return new Response(res.body, { status: res.status, statusText: res.statusText, headers: h });
+      }
+      return res;
+    }
     const route = url.pathname.slice(PREFIX.length);
     const c = cors(req);
     if (req.method === "OPTIONS") return new Response(null, { status: originOk(req, env) ? 204 : 403, headers: c });

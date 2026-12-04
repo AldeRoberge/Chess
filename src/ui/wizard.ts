@@ -509,6 +509,19 @@ export class SetupWizard {
         this.projWins.set(i, window.open(`?output=${i}`, `cx-out-${i}`, this.displays.features(p.id)));
         this.deps.sfx.play("tick"); this.renderProjectors();
       };
+      const closeBtn = el("button", "sys-act"); closeBtn.type = "button";
+      closeBtn.innerHTML = `${icon("close", 14)}<span>Close output</span>`;
+      closeBtn.hidden = !isOpen;
+      closeBtn.onclick = () => {
+        if (win && !win.closed) win.close();
+        this.sendCalib({ kind: "close", head: i });
+        this.projWins.delete(i);
+        this.liveOutputs.delete(i);
+        this.projSize.delete(i);
+        this.projStatus = `${p.id}: output closed.`;
+        this.deps.sfx.play("tick");
+        this.renderProjectors();
+      };
       const calBtn = el("button", "sys-act hot"); calBtn.type = "button";
       calBtn.innerHTML = `${icon("target", 14)}<span>${cal ? "Re-calibrate" : "Calibrate"}</span>`;
       calBtn.onclick = () => this.calibrateProjector(i);
@@ -518,7 +531,7 @@ export class SetupWizard {
         b.onclick = () => { this.sendCalib(cmd); this.projStatus = cmd.kind === "end" ? `${p.id}: live scene.` : `${p.id}: showing ${cmd.kind}.`; this.renderProjectors(); };
         return b;
       };
-      wrap.append(openBtn, calBtn, pat({ kind: "white", head: i }, "White", "sun"), pat({ kind: "grid", head: i }, "Grid", "grid"), pat({ kind: "black", head: i }, "Black", "pause"), pat({ kind: "end", head: i }, "Live", "live"));
+      wrap.append(openBtn, closeBtn, calBtn, pat({ kind: "white", head: i }, "White", "sun"), pat({ kind: "grid", head: i }, "Grid", "grid"), pat({ kind: "black", head: i }, "Black", "pause"), pat({ kind: "end", head: i }, "Live", "live"));
       tog.append(wrap);
       tr.append(bd, nm, outCell, calCell, tog);
       body.append(tr);
