@@ -19,12 +19,12 @@ import type { GrayFrame } from "./types";
  * Writes <out>.x (uint8 crops, value * 127.5) and <out>.y (0 empty, 1 white, 2 black). Skipped in the normal run.
  */
 // CNN_BOARD=1 cuts the whole board into one flattened image per sample (boardImage.ts) instead of 64 square crops
-// CNN_VIEW=1 cuts the masked, un-straightened board view instead (boardView.ts), with plain empty/white/black labels
+// CNN_VIEW=1 cuts the masked, un-straightened board view instead (boardView.ts), also with piece-type labels
 const VIEW = !!process.env.CNN_VIEW, BOARD = !!process.env.CNN_BOARD && !VIEW, JIT = Number(process.env.CNN_JIT ?? 1), cut = VIEW ? extractView : BOARD ? extractBoard : extractCrops, UNIT = VIEW ? VIEW_SIDE * VIEW_SIDE : BOARD ? BOARD_SIDE * BOARD_SIDE : 64 * CROP * CROP, PRE = VIEW ? "ml/data/view-" : BOARD ? "ml/data/board-" : "ml/data/";
 const label3 = (g: Chess) => g.board().flat().map((p) => (!p ? 0 : p.color === "w" ? 1 : 2));
 // whole-board samples carry the piece type too: 0 empty, 1-6 white p n b r q k, 7-12 black p n b r q k (colour = 1 + (class > 6))
 const label13 = (g: Chess) => g.board().flat().map((p) => (!p ? 0 : (p.color === "w" ? 1 : 7) + "pnbrqk".indexOf(p.type)));
-const label = BOARD ? label13 : label3;
+const label = BOARD || VIEW ? label13 : label3;
 
 function randomGame(rand: () => number): Chess {
   const g = new Chess();
@@ -46,8 +46,8 @@ describe.skipIf(!process.env.CNN_GEN)("square CNN training data", () => {
     const files = readdirSync(dir).filter(n => n.endsWith(".json")).sort();
     if (!files.length) throw new Error(`No labeled renders in ${dir}`);
     const out = process.env.CNN_OUT ?? `${PRE}gltf-train`;
-    const hash = createHash("sha256").update(`gltf-crops-v1:${BOARD}:${UNIT}`);
-    for (const path of ["src/vision/cnnData.gen.test.ts", "src/vision/boardImage.ts", "src/vision/squareCrops.ts", "src/vision/homography.ts"]) hash.update(readFileSync(path));
+    const hash = createHash("sha256").update(`gltf-crops-v2:${BOARD}:${VIEW}:${UNIT}`);
+    for (const path of ["src/vision/cnnData.gen.test.ts", "src/vision/boardImage.ts", "src/vision/boardView.ts", "src/vision/squareCrops.ts", "src/vision/homography.ts"]) hash.update(readFileSync(path));
     for (const file of files) {
       const gray = statSync(`${dir}/${file.replace(/\.json$/, ".gray")}`);
       hash.update(file).update(readFileSync(`${dir}/${file}`)).update(`${gray.size}:${gray.mtimeMs}`);
@@ -76,7 +76,7 @@ describe.skipIf(!process.env.CNN_GEN)("square CNN training data", () => {
     console.info(`Imported ${files.length} textured glTF renders into ${out}.x/.y`);
   });
   it("renders positions and cuts them into square crops", () => {
-    const N = Number(process.env.CNN_N ?? 600), rand = rng(Number(process.env.CNN_SEED ?? 1) * 7919 + 13), out = process.env.CNN_OUT ?? "ml/data/train";
+    const N = Number(process.env.CNN_N ?? 600), rand = rng(Number(process.env.CNN_SEED ?? 1) * 7919 + 13), out = process.env.CNN_OUT ?? `${PRE}train`;
     const xs = new Uint8Array(N * 2 * UNIT), ys = new Uint8Array(N * 2 * 64);
     const table = new VirtualTable();
     const gauss = () => (rand() + rand() + rand() - 1.5) * 2;

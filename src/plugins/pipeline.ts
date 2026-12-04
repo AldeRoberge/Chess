@@ -366,7 +366,7 @@ interface BoardNetState extends NetState<BoardCnn, BoardCache> { loaded: boolean
 let boardSeq = 0;
 const neuralBoard: NodeSpec<BoardNetState> = {
   type: "vision.neuralBoard", title: "Neural Board Reader", category: "Vision",
-  desc: "A small trained network that looks at the whole flattened board at once and says, for every square, whether a piece stands there and which colour. Runs on your device in the background, so it never stalls the picture; a still board costs almost nothing.",
+  desc: "A trained network that reads occupancy, colour, and piece type from the whole flattened board. Runs on your device in the background and reuses its reading when the board is still.",
   inputs: [{ id: "flat", type: "flat" }], outputs: [{ id: "reading", type: "reading" }],
   params: [{ id: "temperature", kind: "number", label: "Caution (higher = less sure)", min: 1, max: 4, step: 0.25, value: 1.25 }, RATE],
   previewSize: BASE,
@@ -489,7 +489,7 @@ const mask: NodeSpec<MaskState> = {
 
 interface ViewNetState { net: ViewCnn | null; loading: boolean; reading: Reading | null; ran: boolean; ms: number; lastRun: number; of: BoardView | null; loaded: boolean }
 const neuralView: NodeSpec<ViewNetState> = {
-  type: "vision.neuralView", title: "Neural View Reader", category: "Vision",
+  type: "vision.neuralView", title: "Neural Occupancy & Colour Reader", category: "Vision",
   desc: "A trained network that reads the masked board as the camera sees it, without straightening it first. It was trained on boards seen from every angle round the table, so it has to know what a whole board looks like from where the camera is. Useful when the corners are a little off, because nothing is warped by them.",
   inputs: [{ id: "view", type: "view" }], outputs: [{ id: "reading", type: "reading" }],
   params: [{ id: "temperature", kind: "number", label: "Caution (higher = less sure)", min: 1, max: 4, step: 0.25, value: 1.25 }, RATE],
@@ -510,7 +510,7 @@ const neuralView: NodeSpec<ViewNetState> = {
     withDetail(ctx, w, h, BASE, (pw, ph) => drawPresence(ctx, pw, ph, s.reading, { note: s.loaded ? "no board yet" : "loading the model…" }), () => [
       ...counts(s.reading), ["model", s.loaded ? "loaded" : "loading"], ["ran last read", s.ran ? "yes" : "no, picture unchanged"], ["last run", `${s.ms.toFixed(1)} ms`]]);
   },
-  hover(p, w, h, s) { return squareHover(p, w, h, s.reading, "Neural View Reader", "Reads the board straight from the masked camera view, so a bad corner cannot bend the picture it sees. Its probabilities are tempered so a camera angle it has never seen cannot shout."); },
+  hover(p, w, h, s) { return squareHover(p, w, h, s.reading, "Neural Occupancy & Colour Reader", "Reads whether each square is empty or holds a white or black piece from the masked camera view."); },
 };
 
 // ---------------------------------------------------------------- Blend Readings

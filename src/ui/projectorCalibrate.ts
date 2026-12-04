@@ -21,6 +21,7 @@ import { TABLE_Y } from "../world/coords";
 import { sqName, type GrayFrame, type Pt } from "../vision/types";
 import type { CalibCmd } from "./channel";
 import { ProjectorCalibrationView, type CameraFixControl } from "./projectorCalibrationView";
+import { quadValid } from "./quadRules";
 
 export interface ProjectorCalibrateOpts {
   index: number;
@@ -89,14 +90,18 @@ export function openProjectorCalibration(opts: ProjectorCalibrateOpts): Projecto
     toggles.outline = false;
     syncToggles();
   };
+  const hasUsableCalibration = () => {
+    const cal = cfg.calibration[p.id];
+    return !!cal && cal.camToProj.length === 9 && Number.isFinite(cal.rms) && cal.rms <= 12;
+  };
   const syncButtonVisibility = () => {
     const cal = cfg.calibration[p.id];
-    const hasCal = !!cal && Number.isFinite(cal.rms) && cal.rms <= 8;
+    const hasCal = hasUsableCalibration();
     const hasBoard = !!cal?.boardToProj;
     view.illuminate.hidden = !hasBoard;
     view.outline.hidden = !hasBoard;
     view.detectBoard.hidden = !hasCal;
-    view.applyBoard.hidden = true;
+    view.applyBoard.hidden = !hasCal || view.getPoseInputs().corners.length !== 4;
     view.start.classList.toggle("hot", !hasCal || !hasBoard);
   };
   syncButtonVisibility();
@@ -132,17 +137,18 @@ export function openProjectorCalibration(opts: ProjectorCalibrateOpts): Projecto
 
   view.applyBoard.onclick = () => {
     const input = view.getPoseInputs(), calibration = cfg.calibration[p.id], frame = readFrame();
-    if (!calibration || !Number.isFinite(calibration.rms) || calibration.rms > 8) {
+    if (!calibration || !hasUsableCalibration()) {
       view.setStatus("Run calibration first.");
       return;
     }
-    if (!frame || input.corners.length !== 4 || input.width !== frame.width || input.height !== frame.height) {
-      view.setStatus("Mark 4 corners (a8, h8, h1, a1) or place ArUco markers 0–3.");
+    if (!frame || input.width !== frame.width || input.height !== frame.height || !quadValid(input.corners)) {
+      view.setStatus("Adjust the four board corners on the current camera preview.");
       return;
     }
     try {
       const h = boardProjection(input.corners, calibration.camToProj);
       const points = input.corners.map((c) => applyH(calibration.camToProj, c.x, c.y));
+      if (!points.every((c) => Number.isFinite(c.x) && Number.isFinite(c.y))) throw new Error("Corners project outside the valid mapping.");
       calibration.boardToProj = h;
       calibration.board = { cameraCorners: input.corners, projectorCorners: points, width: frame.width, height: frame.height, confidence: 1 };
       liveCorners = input.corners.map((c) => ({ ...c }));
@@ -165,7 +171,7 @@ export function openProjectorCalibration(opts: ProjectorCalibrateOpts): Projecto
   };
 
   const previous = cfg.calibration[p.id];
-  if (previous && (!Number.isFinite(previous.rms) || previous.rms > 8)) {
+  if (previous && !hasUsableCalibration()) {
     view.setStatus(`Previous calibration unreliable (RMS ${previous.rms.toFixed(1)} px).`);
   }
 
@@ -223,13 +229,29 @@ export function openProjectorCalibration(opts: ProjectorCalibrateOpts): Projecto
     return undefined;
   };
 
-  view.setInputsChangedHandler(() => { updateWorldPreview(); });
+  view.setInputsChangedHandler(() => { updateWorldPreview(); syncButtonVisibility(); });
+  view.setCellPickHandler((sq) => {
+    const boardToProj = cfg.calibration[p.id]?.boardToProj;
+    if (!boardToProj || view.start.disabled) return;
+    show({ kind: "cell", boardToProj, sq, color: "#00ffaa" });
+    view.setStatus(`Highlighting ${sqName(sq)}.`);
+  });
+  const showEditableBoard = (frame: GrayFrame, corners: Pt[]) => {
+    const { width: w, height: h } = frame;
+    view.showBoard(frame, quadValid(corners) ? corners : [
+      { x: w * 0.25, y: h * 0.25 }, { x: w * 0.75, y: h * 0.25 },
+      { x: w * 0.75, y: h * 0.75 }, { x: w * 0.25, y: h * 0.75 },
+    ]);
+  };
   {
     const initFrame = readFrame();
+    if (initFrame && (liveFrameSize?.w !== initFrame.width || liveFrameSize?.h !== initFrame.height)) liveCorners = [];
     if (initFrame && liveCorners.length !== 4) {
       const seed = boardSeed(initFrame) ?? findBoardCorners(initFrame);
       if (seed && seed.length === 4) { liveCorners = seed; liveFrameSize = { w: initFrame.width, h: initFrame.height }; }
     }
+    if (initFrame && hasUsableCalibration()) showEditableBoard(initFrame, liveCorners);
+    syncButtonVisibility();
     updateWorldPreview(previous?.poses ? "Saved poses" : "Detecting…");
   }
 
@@ -285,25 +307,18 @@ export function openProjectorCalibration(opts: ProjectorCalibrateOpts): Projecto
       const { boardFrame, corners, source, durationMs } = det;
       view.addDetail(`Re-detect board (${source}, ${durationMs.toFixed(1)}ms): ${corners.length === 4 ? corners.map(fmtPt).join(" ") : "not available"}`);
       if (corners.length === 4) {
-        view.showBoard(boardFrame, corners);
         liveCorners = corners.map((c) => ({ ...c }));
         liveFrameSize = { w: boardFrame.width, h: boardFrame.height };
       }
+      showEditableBoard(boardFrame, corners);
       liveCamToProj = cal.camToProj.slice();
       view.setCoverage(projectorCoverageInCamera(cal.camToProj, ps.w, ps.h));
       const projectedCorners = corners.map((c) => applyH(cal.camToProj, c.x, c.y));
       let boardToProj: number[] | undefined;
-      try { if (corners.length === 4) boardToProj = boardProjection(corners, cal.camToProj); } catch { /* invalid quad */ }
+      try { if (quadValid(corners)) boardToProj = boardProjection(corners, cal.camToProj); } catch { /* invalid quad */ }
       const boardMapping = boardToProj && projectedCorners.every((c) => Number.isFinite(c.x) && Number.isFinite(c.y))
         ? { cameraCorners: corners.map((c) => ({ ...c })), projectorCorners: projectedCorners, width: boardFrame.width, height: boardFrame.height, confidence: source.startsWith("auto:") ? 0.9 : 0.7 }
         : undefined;
-      if (boardToProj) {
-        const b2p = boardToProj;
-        view.setCellPickHandler((sq) => {
-          show({ kind: "cell", boardToProj: b2p, sq, color: "#00ffaa" });
-          view.setStatus(`Highlighting ${sqName(sq)}.`);
-        });
-      }
       const input = view.getPoseInputs();
       let poses = cal.poses;
       try {
@@ -321,7 +336,7 @@ export function openProjectorCalibration(opts: ProjectorCalibrateOpts): Projecto
         setStatus(msg); view.setStatus(msg);
       } else {
         show({ kind: "end" });
-        const msg = `Board detection failed (${source}).`;
+        const msg = `Board detection failed (${source}). Drag the corners, then select Apply corners.`;
         setStatus(msg); view.setStatus(msg);
       }
     } finally {
@@ -577,17 +592,17 @@ export function openProjectorCalibration(opts: ProjectorCalibrateOpts): Projecto
       const cornerSource = det.source;
       view.addDetail(`Board corners (${cornerSource}, ${det.durationMs.toFixed(1)}ms): ${boardCorners.length === 4 ? boardCorners.map(fmtPt).join(" ") : "not available"}`);
       if (boardCorners.length === 4) {
-        view.showBoard(boardFrame, boardCorners);
         liveCorners = boardCorners.map((c) => ({ ...c }));
         liveFrameSize = { w: boardFrame.width, h: boardFrame.height };
       }
+      showEditableBoard(boardFrame, boardCorners);
       liveCamToProj = camToProj.slice();
 
       view.setCoverage(projectorCoverageInCamera(camToProj, projSize.w, projSize.h));
       const corners = boardCorners;
       const projectedCorners = corners.map((c) => applyH(camToProj, c.x, c.y));
       let boardToProj: number[] | undefined;
-      try { if (corners.length === 4) boardToProj = boardProjection(corners, camToProj); } catch { /* invalid quad */ }
+      try { if (quadValid(corners)) boardToProj = boardProjection(corners, camToProj); } catch { /* invalid quad */ }
 
       const boardMapping = boardToProj && projectedCorners.every((c) => Number.isFinite(c.x) && Number.isFinite(c.y))
         ? { cameraCorners: corners.map((c) => ({ ...c })), projectorCorners: projectedCorners, width: boardFrame.width, height: boardFrame.height, confidence: cornerSource.startsWith("auto:") ? 0.9 : 0.7 }
@@ -598,13 +613,6 @@ export function openProjectorCalibration(opts: ProjectorCalibrateOpts): Projecto
           const spatial = createSpatialTransform(corners, camToProj);
           validateAlignmentMm(spatial, inlierPairs, 2.0);
         } catch { /* ignore */ }
-      }
-      if (boardToProj) {
-        const b2p = boardToProj;
-        view.setCellPickHandler((sq) => {
-          show({ kind: "cell", boardToProj: b2p, sq, color: "#00ffaa" });
-          view.setStatus(`Highlighting ${sqName(sq)}.`);
-        });
       }
 
       let poses: ReturnType<typeof estimateCalibrationPoses> | undefined;
@@ -618,7 +626,7 @@ export function openProjectorCalibration(opts: ProjectorCalibrateOpts): Projecto
       onSave(poses);
       syncButtonVisibility();
 
-      const boardNote = boardMapping ? "Board mapped" : "Click 4 board corners to map board";
+      const boardNote = boardMapping ? "Board mapped" : "Drag the corners, then select Apply corners";
       const msg = `Calibrated (${calibMethod}): ${usedCount}/${totalCount} · ${rmsError.toFixed(2)} px RMS · ${boardNote}.`;
       setStatus(msg); view.setStatus(msg);
     } catch (error) {
@@ -634,7 +642,7 @@ export function openProjectorCalibration(opts: ProjectorCalibrateOpts): Projecto
     }
   };
   queueMicrotask(() => {
-    if (!closed && !view.start.disabled) view.start.click();
+    if (!closed && !view.start.disabled && !hasUsableCalibration()) view.start.click();
   });
   return view;
 }

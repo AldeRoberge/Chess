@@ -60,4 +60,37 @@ describe("WorldPreview", () => {
 
     view.dispose();
   });
+
+  it("drags a board corner in a letterboxed preview without picking a square", () => {
+    const frame = { width: 640, height: 360, data: new Uint8ClampedArray(640 * 360), t: 1 };
+    const view = new ProjectorCalibrationView("table", () => frame);
+    try {
+      view.showBoard(frame, [{ x: 80, y: 80 }, { x: 560, y: 80 }, { x: 560, y: 280 }, { x: 80, y: 280 }]);
+      const canvas = view.root.querySelector<HTMLCanvasElement>('canvas[aria-label="Calibration result and board grid"]')!;
+      Object.defineProperties(canvas, { clientWidth: { value: 320 }, clientHeight: { value: 240 } });
+      canvas.setPointerCapture = vi.fn();
+      const pick = vi.fn();
+      view.setCellPickHandler(pick);
+      const pointer = (type: string, x: number, y: number) => {
+        const event = new MouseEvent(type, { clientX: x, clientY: y });
+        Object.assign(event, { pointerId: 1, isPrimary: true });
+        canvas.dispatchEvent(event);
+      };
+
+      pointer("pointerdown", 40, 70);
+      pointer("pointermove", 50, 75);
+      expect(view.getPoseInputs().corners[0]).toEqual({ x: 100, y: 90 });
+      pointer("pointermove", 295, 165);
+      expect(view.getPoseInputs().corners[0]).toEqual({ x: 100, y: 90 });
+      pointer("lostpointercapture", 50, 75);
+      pointer("click", 50, 75);
+      expect(pick).not.toHaveBeenCalled();
+
+      pointer("pointerdown", 160, 120);
+      pointer("click", 160, 120);
+      expect(pick).toHaveBeenCalledTimes(1);
+    } finally {
+      view.dispose();
+    }
+  });
 });

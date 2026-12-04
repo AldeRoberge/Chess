@@ -1,6 +1,7 @@
 import type { GrayFrame, Pt } from "../vision/types";
 import type { CalibCmd } from "./channel";
 import { squareToQuad } from "./quadMap";
+import { quadValid } from "./quadRules";
 import { drawProjectedBoardGrid, drawProjectedBoardOverlay } from "../mapping/drawBoardGrid";
 import { checkCameraSignal } from "../vision/chessboardDetector";
 import { detectArucoMarkers } from "../vision/aruco";
@@ -40,6 +41,9 @@ export class ProjectorCalibrationView {
   readonly cameraFov = document.createElement("input");
   readonly projectorFov = document.createElement("input");
   private boardCorners: Pt[] = [];
+  private boardImage: ImageData | null = null;
+  private cornerDrag: { pointerId: number; index: number; offset: Pt } | null = null;
+  private suppressCellPick = false;
   private coverageQuad: Pt[] | null = null;
   private onCellPick: ((sq: number) => void) | null = null;
   private keyed = document.createElement("canvas");
@@ -89,16 +93,63 @@ export class ProjectorCalibrationView {
       ["3D World Space (Table / Projector / Camera)", this.worldCanvas],
     ] as const) {
       const pane = document.createElement("div"), caption = document.createElement("strong"); caption.textContent = label; pane.append(caption, canvas); previews.append(pane);
+      if (canvas === this.geometry) {
+        const hint = document.createElement("small");
+        hint.textContent = "Drag the board corners, then select Apply corners.";
+        pane.append(hint);
+      }
     }
 
     this.camera.style.cursor = "default";
     this.geometry.style.cursor = "pointer";
+    this.geometry.style.touchAction = "none";
+    this.geometry.addEventListener("pointerdown", (event) => {
+      if (event.button !== 0 || !event.isPrimary) return;
+      this.suppressCellPick = false;
+      if (this.applyBoard.disabled) return;
+      const position = this.geometryPointer(event);
+      if (!position) return;
+      const { point, scale } = position;
+      const index = this.boardCorners.findIndex((p) => Math.hypot(p.x - point.x, p.y - point.y) * scale <= 14);
+      if (index < 0) return;
+      const corner = this.boardCorners[index];
+      this.cornerDrag = { pointerId: event.pointerId, index, offset: { x: corner.x - point.x, y: corner.y - point.y } };
+      this.suppressCellPick = true;
+      this.geometry.setPointerCapture(event.pointerId);
+      this.geometry.style.cursor = "grabbing";
+    });
+    this.geometry.addEventListener("pointermove", (event) => {
+      const position = this.geometryPointer(event);
+      if (!position) return;
+      const { point, scale } = position;
+      const drag = this.cornerDrag;
+      if (!drag) {
+        const overCorner = this.boardCorners.some((p) => Math.hypot(p.x - point.x, p.y - point.y) * scale <= 14);
+        this.geometry.style.cursor = overCorner && !this.applyBoard.disabled ? "grab" : "pointer";
+        return;
+      }
+      if (drag.pointerId !== event.pointerId || this.applyBoard.disabled) return;
+      const corner = {
+        x: Math.max(0, Math.min(this.geometry.width - 1, point.x + drag.offset.x)),
+        y: Math.max(0, Math.min(this.geometry.height - 1, point.y + drag.offset.y)),
+      };
+      const corners = this.boardCorners.slice();
+      corners[drag.index] = corner;
+      if (!quadValid(corners)) return;
+      this.boardCorners = corners;
+      this.drawBoard();
+      this.onInputsChanged?.();
+      this.setStatus("Corners adjusted. Select Apply corners to save.");
+    });
+    this.geometry.addEventListener("lostpointercapture", (event) => {
+      if (event.pointerId === this.cornerDrag?.pointerId) this.cornerDrag = null;
+      this.geometry.style.cursor = "pointer";
+    });
     this.geometry.addEventListener("click", (event) => {
-      if (!this.onCellPick || this.boardCorners.length !== 4) return;
-      const rect = this.geometry.getBoundingClientRect(); if (!rect.width || !rect.height) return;
-      const scale = Math.min(rect.width / this.geometry.width, rect.height / this.geometry.height);
-      const x = (event.clientX - rect.left - (rect.width - this.geometry.width * scale) / 2) / scale;
-      const y = (event.clientY - rect.top - (rect.height - this.geometry.height * scale) / 2) / scale;
+      if (this.suppressCellPick || !this.onCellPick || this.boardCorners.length !== 4) return;
+      const position = this.geometryPointer(event);
+      if (!position) return;
+      const { x, y } = position.point;
       const at = squareToQuad(this.boardCorners);
       let bestSq = -1, bestD = Infinity;
       for (let sq = 0; sq < 64; sq++) {
@@ -137,6 +188,20 @@ export class ProjectorCalibrationView {
     this.root.append(head, this.camBar, previews, this.status, actions, this.logBox);
     this.showPattern({ kind: "black" }); this.refreshCamera(); this.refreshCamBar();
     this.timer = setInterval(() => { this.refreshCamera(); this.refreshCamBar(); }, 250);
+  }
+
+  private geometryPointer(event: MouseEvent) {
+    const rect = this.geometry.getBoundingClientRect();
+    const { clientLeft, clientTop, clientWidth, clientHeight, width, height } = this.geometry;
+    const scale = Math.min(clientWidth / width, clientHeight / height);
+    if (!scale) return null;
+    return {
+      scale,
+      point: {
+        x: (event.clientX - rect.left - clientLeft - (clientWidth - width * scale) / 2) / scale,
+        y: (event.clientY - rect.top - clientTop - (clientHeight - height * scale) / 2) / scale,
+      },
+    };
   }
 
   private buildCameraBar() {
@@ -263,8 +328,13 @@ export class ProjectorCalibrationView {
     }
   }
 
-  getPoseInputs() { return { corners: this.boardCorners.slice(), width: this.camera.width, height: this.camera.height, cameraFov: Number(this.cameraFov.value), projectorFov: Number(this.projectorFov.value) }; }
-  clearBoardCorners() { this.boardCorners = []; }
+  getPoseInputs() { return { corners: this.boardCorners.slice(), width: this.boardImage?.width ?? this.camera.width, height: this.boardImage?.height ?? this.camera.height, cameraFov: Number(this.cameraFov.value), projectorFov: Number(this.projectorFov.value) }; }
+  clearBoardCorners() {
+    this.boardCorners = [];
+    this.cornerDrag = null;
+    if (this.boardImage) this.drawBoard();
+    this.boardImage = null;
+  }
   setStatus(text: string) { this.status.textContent = text; }
   clearDetails() {
     this.details.replaceChildren();
@@ -353,12 +423,37 @@ export class ProjectorCalibrationView {
     const image = ctx.createImageData(frame.width, frame.height);
     if (frame.rgba && frame.rgba.length === frame.width * frame.height * 4) image.data.set(frame.rgba);
     else for (let i = 0; i < frame.data.length; i++) { image.data[4*i] = image.data[4*i+1] = image.data[4*i+2] = frame.data[i]; image.data[4*i+3] = 255; }
-    ctx.putImageData(image, 0, 0); ctx.strokeStyle = "#00eaff"; ctx.lineWidth = Math.max(2, frame.width / 500);
-    const at = squareToQuad(corners);
+    this.boardImage = image;
+    this.drawBoard();
+  }
+  private drawBoard() {
+    const ctx = this.geometry.getContext("2d");
+    if (!ctx || !this.boardImage) return;
+    ctx.putImageData(this.boardImage, 0, 0);
+    if (this.boardCorners.length !== 4) return;
+    ctx.strokeStyle = "#00eaff";
+    ctx.lineWidth = Math.max(2, this.geometry.width / 500);
+    const at = squareToQuad(this.boardCorners);
     for (let n = 0; n <= 8; n++) for (let axis = 0; axis < 2; axis++) {
       const v = n / 8, a = at(axis ? 0 : v, axis ? v : 0), b = at(axis ? 1 : v, axis ? v : 1);
       if ([a.x, a.y, b.x, b.y].every(Number.isFinite)) { ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke(); }
     }
+    const radius = Math.max(6, this.geometry.width / 85);
+    ctx.font = `bold ${radius * 2}px sans-serif`;
+    ctx.textBaseline = "middle";
+    this.boardCorners.forEach((p, i) => {
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, radius, 0, 2 * Math.PI);
+      ctx.fillStyle = "#00eaff";
+      ctx.fill();
+      ctx.strokeStyle = "#081018";
+      ctx.stroke();
+      const label = ["a8", "h8", "h1", "a1"][i];
+      ctx.textAlign = p.x < this.geometry.width / 2 ? "left" : "right";
+      const x = p.x + (ctx.textAlign === "left" ? 2 : -2) * radius;
+      ctx.strokeText(label, x, p.y);
+      ctx.fillText(label, x, p.y);
+    });
   }
   private drawNoCameraPlaceholder() {
     const ctx = this.camera.getContext("2d"); if (!ctx) return;
@@ -377,7 +472,10 @@ export class ProjectorCalibrationView {
       return;
     }
     if (frame === this.lastFrame) return;
-    if (this.lastFrame && (frame.width !== this.lastFrame.width || frame.height !== this.lastFrame.height)) this.boardCorners = [];
+    if (this.boardImage && (frame.width !== this.boardImage.width || frame.height !== this.boardImage.height)) {
+      this.clearBoardCorners();
+      this.onInputsChanged?.();
+    }
     this.lastFrame = frame; this.camera.width = frame.width; this.camera.height = frame.height;
     const ctx = this.camera.getContext("2d"); if (!ctx) return;
     const img = ctx.createImageData(frame.width, frame.height);
