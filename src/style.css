@@ -671,17 +671,27 @@ body.simple .simple-input{display:block;flex:none;border:1px solid var(--border,
 .projector-display-row video{display:block;max-width:320px;width:100%;height:auto;border:1px solid var(--line)}
 .projector-display-row video[hidden]{display:none}
 
-.projector-calibration{position:fixed;z-index:1000;inset:4vh auto auto 50%;transform:translateX(-50%);box-sizing:border-box;width:min(1160px,94vw);max-height:92vh;overflow:auto;padding:18px 20px;background:var(--ink-1,#132129);color:var(--text,#e7f0f5);border:1px solid var(--line-hi,var(--line));box-shadow:0 16px 60px var(--shadow,#000c);border-radius:10px}
-.projector-calibration h2{margin:0 0 6px;color:var(--text)}.projector-calibration p{margin:6px 0;line-height:1.4;color:var(--text)}
-.projector-calibration p.muted{color:var(--text-dim)}
-.projector-calibration-lenses{display:flex;gap:16px;flex-wrap:wrap;align-items:center;margin:8px 0;color:var(--text)}
-.projector-calibration-lenses input{width:76px;background:var(--ink-0);color:var(--text);border:1px solid var(--line);border-radius:var(--radius);padding:4px 8px}
-.projector-calibration-previews{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin:10px 0}
+.projector-calibration{position:fixed;z-index:1000;inset:3vh auto auto 50%;transform:translateX(-50%);box-sizing:border-box;width:min(1080px,94vw);max-height:94vh;overflow:auto;padding:12px 14px;background:var(--ink-1,#132129);color:var(--text,#e7f0f5);border:1px solid var(--line-hi,var(--line));box-shadow:0 16px 60px var(--shadow,#000c);border-radius:10px}
+.projector-calibration-head{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:4px}
+.projector-calibration h2{margin:0;font-size:var(--t-md,16px);color:var(--text)}.projector-calibration p{margin:4px 0;line-height:1.35;color:var(--text)}
+.projector-calibration p.muted{color:var(--text-dim);font-size:var(--t-xs,12px)}
+.projector-calibration-tip{margin:2px 0 6px}
+.projector-calibration-lenses{display:flex;gap:12px;flex-wrap:wrap;align-items:center;margin:0;color:var(--text);font-size:var(--t-xs,12px)}
+.projector-calibration-lenses input{width:62px;background:var(--ink-0);color:var(--text);border:1px solid var(--line);border-radius:var(--radius);padding:2px 6px}
+.projector-calibration-cam{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:6px 0;padding:6px 8px;border:1px solid var(--line);border-radius:var(--radius);background:var(--ink-0,#0b141a);font-size:var(--t-xs,12px)}
+.projector-calibration-cam[data-tone="warn"]{border-color:#e0a040}
+.projector-calibration-cam[data-tone="ok"]{border-color:#2a7a52}
+.projector-calibration-cam[hidden]{display:none}
+.projector-calibration-cam-status{margin-right:auto;color:var(--text)}
+.projector-calibration-cam[data-tone="warn"] .projector-calibration-cam-status{color:#ffd080}
+.projector-calibration-cam select,.projector-calibration-cam button{font-size:var(--t-xs,12px);padding:3px 8px}
+.projector-calibration-previews{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin:6px 0}
 .projector-calibration-previews>div{min-width:0}
-.projector-calibration-previews strong{display:block;font-size:var(--t-xs);color:var(--text-dim);margin-bottom:4px}
+.projector-calibration-previews strong{display:block;font-size:var(--t-xs);color:var(--text-dim);margin-bottom:2px}
 .projector-calibration-previews canvas{display:block;width:100%;height:auto;aspect-ratio:4/3;object-fit:contain;background:#05080b;border:1px solid var(--line);border-radius:var(--radius)}
-.projector-calibration-actions{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0}
-@media(max-width:1199px){.projector-calibration{width:min(960px,94vw)}.projector-calibration-previews{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}}
+.projector-calibration-status{font-size:var(--t-sm,13px);margin:4px 0}
+.projector-calibration-actions{display:flex;gap:6px;flex-wrap:wrap;margin:6px 0 2px}
+@media(max-width:1199px){.projector-calibration{width:min(960px,94vw)}.projector-calibration-previews{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}}
 @media(max-width:650px){.projector-calibration-previews{grid-template-columns:1fr}}
 
-.projector-calibration-details{padding-left:22px;margin:6px 0 0;font-size:0.9em;line-height:1.45;max-height:150px;overflow:auto;color:var(--text-dim)}.projector-calibration-details li{margin:3px 0}
+.projector-calibration-details{padding-left:20px;margin:4px 0 0;font-size:0.85em;line-height:1.35;max-height:105px;overflow:auto;color:var(--text-dim)}.projector-calibration-details:empty{display:none}.projector-calibration-details li{margin:2px 0}

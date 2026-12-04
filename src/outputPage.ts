@@ -7,40 +7,87 @@ import { ProjectorOutput } from "./world/output";
 import { drawProjectedBoardGrid, drawProjectedBoardHighlight } from "./mapping/drawBoardGrid";
 import { applyH } from "./vision/homography";
 
+const PERSISTENT_CALIB = new Set(["black", "white", "grid", "lines", "pairs", "boardgrid", "boardhighlight"]);
+const readSession = <T>(key: string): T | null => {
+  try { const raw = sessionStorage.getItem(key); return raw ? JSON.parse(raw) as T : null; } catch { return null; }
+};
+const writeSession = (key: string, val: unknown) => {
+  try { if (val == null) sessionStorage.removeItem(key); else sessionStorage.setItem(key, JSON.stringify(val)); } catch { /* storage unavailable */ }
+};
+
 /** Runs in the projector window: ?output=<projector index>. Fullscreen on dblclick. */
 export function startOutputPage(index: number) {
   document.body.className = "output";
   document.title = `Projector ${index + 1} Output`;
-  document.body.innerHTML = `<canvas id="o"></canvas><canvas id="c"></canvas><div class="hint">Projector ${index + 1} Output <button type="button" id="fullscreen-output">Enter fullscreen</button></div>`;
-  const canvas = document.getElementById("o") as HTMLCanvasElement, calib = document.getElementById("c") as HTMLCanvasElement;
+  document.body.innerHTML = `<canvas id="o"></canvas><canvas id="u"></canvas><canvas id="c"></canvas><div class="hint">Projector ${index + 1} Output <button type="button" id="fullscreen-output">Enter fullscreen</button></div>`;
+  const canvas = document.getElementById("o") as HTMLCanvasElement, uncal = document.getElementById("u") as HTMLCanvasElement, calib = document.getElementById("c") as HTMLCanvasElement;
+  const stateKey = `cx.output.state.v1.${index}`, calibKey = `cx.output.calib.v1.${index}`;
+  const savedState = readSession<{ scene?: ReturnType<typeof initialSceneState>; overlay?: any }>(stateKey);
   let cfg = loadMapping();
   let out = new ProjectorOutput(canvas, cfg, Math.min(index, cfg.projectors.length - 1), 1);
-  let scene = initialSceneState();
+  let scene = savedState?.scene ?? initialSceneState();
   const fx = new FxEngine(); // this window paints its own copy of the table effects
-  let overlay: any = { game: null, director: null, hint: null };
+  let overlay: any = savedState?.overlay ?? { game: null, director: null, hint: null };
   let renderOverlay: any = { ...overlay, fx }; // rebuilt when the overlay changes, not every frame
-  let calibCmd: any = null;
+  let calibCmd: any = readSession(calibKey);
   let calibShown: boolean | null = null;
+  let uncalShown: boolean | null = null;
+  let uncalDirty = true;
+  const isCalibrated = () => {
+    const id = cfg.projectors[Math.min(index, cfg.projectors.length - 1)]?.id;
+    const cal = id ? cfg.calibration[id] : undefined;
+    return Boolean(cal && Array.isArray(cal.camToProj) && cal.camToProj.length === 9 && Number.isFinite(cal.rms));
+  };
+  const drawUncalibrated = () => {
+    const uctx = uncal.getContext("2d");
+    if (!uctx) return;
+    const w = uncal.width, h = uncal.height;
+    uctx.fillStyle = "#0b2e6f";
+    uctx.fillRect(0, 0, w, h);
+    const step = Math.max(40, Math.round(Math.min(w, h) / 12));
+    uctx.strokeStyle = "rgba(120, 195, 255, 0.35)";
+    uctx.lineWidth = Math.max(1, Math.round(w / 960));
+    for (let x = 0; x <= w; x += step) { uctx.beginPath(); uctx.moveTo(x, 0); uctx.lineTo(x, h); uctx.stroke(); }
+    for (let y = 0; y <= h; y += step) { uctx.beginPath(); uctx.moveTo(0, y); uctx.lineTo(w, y); uctx.stroke(); }
+    uctx.strokeStyle = "#4da3ff";
+    uctx.lineWidth = Math.max(3, Math.round(w / 320));
+    uctx.strokeRect(2, 2, w - 4, h - 4);
+    const fontSize = Math.max(24, Math.round(Math.min(w, h) / 11));
+    uctx.font = `bold ${fontSize}px sans-serif`;
+    uctx.textAlign = "center";
+    uctx.textBaseline = "middle";
+    uctx.fillStyle = "#ff2b2b";
+    uctx.fillText("REQUIRE CALIBRATION", w / 2, h / 2);
+    uncalDirty = false;
+  };
+  let lastSavedStateAt = 0;
+  const saveStateNow = () => { lastSavedStateAt = performance.now(); writeSession(stateKey, { scene, overlay }); };
   const ch = openChannel();
   ch.onmessage = (e: MessageEvent<OutMsg>) => {
     const m = e.data;
-    if (m.type === "state") { scene = m.scene; overlay = m.overlay; renderOverlay = { ...overlay, fx }; for (const c of m.fx ?? []) fx.spawn(c, performance.now()); }
+    if (m.type === "state") {
+      scene = m.scene; overlay = m.overlay; renderOverlay = { ...overlay, fx };
+      for (const c of m.fx ?? []) fx.spawn(c, performance.now());
+      if (performance.now() - lastSavedStateAt > 1000) saveStateNow();
+    }
     else if (m.type === "calib") {
       if (m.cmd.head != null && m.cmd.head !== index) return;
       calibCmd = m.cmd.kind === "end" ? null : m.cmd;
+      writeSession(calibKey, calibCmd && PERSISTENT_CALIB.has(calibCmd.kind) ? calibCmd : null);
     }
-    else if (m.type === "mapping") { cfg = loadMapping(); out.rebuild(cfg, Math.min(index, cfg.projectors.length - 1)); }
+    else if (m.type === "mapping") { cfg = loadMapping(); out.rebuild(cfg, Math.min(index, cfg.projectors.length - 1)); uncalDirty = true; }
     else if (m.type === "ping" && (m.head == null || m.head === index)) {
       ch.postMessage({ type: "size", index, w: window.innerWidth, h: window.innerHeight } satisfies InMsg);
     }
   };
   const size = () => {
     const w = window.innerWidth, h = window.innerHeight;
-    out.resize(w, h); calib.width = w; calib.height = h;
+    out.resize(w, h); uncal.width = w; uncal.height = h; calib.width = w; calib.height = h;
+    uncalDirty = true;
     ch.postMessage({ type: "size", index, w, h } satisfies InMsg);
   };
   window.addEventListener("resize", size); size();
-  window.addEventListener("pagehide", () => ch.postMessage({ type: "closed", index } satisfies InMsg));
+  window.addEventListener("pagehide", () => { saveStateNow(); ch.postMessage({ type: "closed", index } satisfies InMsg); });
   const fullscreen = () => {
     const request = document.documentElement.requestFullscreen?.();
     if (request && typeof request.catch === "function") void request.catch(() => { const hint = document.querySelector(".hint"); if (hint) hint.append(" Fullscreen was blocked; try again from this window."); });
@@ -49,6 +96,7 @@ export function startOutputPage(index: number) {
   document.addEventListener("dblclick", fullscreen);
   const loop = (t: number) => {
     if (calibCmd) {
+      if (uncalShown !== false) { uncal.style.display = "none"; uncalShown = false; }
       if (calibShown !== true) { calib.style.display = "block"; calibShown = true; }
       const c = calib.getContext("2d")!, w = calib.width, h = calib.height;
       const savedSize = cfg.calibration[cfg.projectors[Math.min(index, cfg.projectors.length - 1)]?.id]?.projSize;
@@ -92,9 +140,20 @@ export function startOutputPage(index: number) {
           for (let k = 0; k < 3; k++) { const a = a0 + k * 2 * Math.PI / 3; const px = cx + rx * Math.cos(a), py = cy + ry * Math.sin(a); k ? c.lineTo(px, py) : c.moveTo(px, py); }
           c.closePath(); c.fill();
         }
-        if (calibCmd.kind === "dot") { c.fillStyle = "#fff"; c.beginPath(); c.arc(calibCmd.x * (w / pw), calibCmd.y * (h / ph), Math.max(6, w / 120), 0, 7); c.fill(); }
+        if (calibCmd.kind === "dot") {
+          c.fillStyle = "#fff"; c.beginPath();
+          if (calibCmd.r != null) c.ellipse(calibCmd.x * (w / pw), calibCmd.y * (h / ph), calibCmd.r * (w / pw), calibCmd.r * (h / ph), 0, 0, 2 * Math.PI);
+          else c.arc(calibCmd.x * (w / pw), calibCmd.y * (h / ph), Math.max(6, w / 120), 0, 7);
+          c.fill();
+        }
       }
-    } else { if (calibShown !== false) { calib.style.display = "none"; calibShown = false; } out.render(scene, renderOverlay, t); }
+    } else {
+      if (calibShown !== false) { calib.style.display = "none"; calibShown = false; }
+      const showUncal = !isCalibrated();
+      if (uncalShown !== showUncal) { uncal.style.display = showUncal ? "block" : "none"; uncalShown = showUncal; if (showUncal) uncalDirty = true; }
+      if (showUncal && uncalDirty) drawUncalibrated();
+      out.render(scene, renderOverlay, t);
+    }
     requestAnimationFrame(loop);
   };
   requestAnimationFrame(loop);

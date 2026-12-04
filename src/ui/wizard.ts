@@ -2,7 +2,7 @@ import { SceneRenderer } from "../scene/renderer";
 import { applySensor, renderLuminance } from "../sim/render3d";
 import { FRAME_H, FRAME_W, RIGS } from "../sim/rigs";
 import { virtualTable } from "../sim/virtualTable";
-import { camHealth, setAutoField, type AutoField, type CameraSetup, type SetupConfig } from "../setup/config";
+import { camHealth, nextCameraId, setAutoField, webcamSetup, type AutoField, type CameraSetup, type SetupConfig } from "../setup/config";
 import { CHANNEL_NAME, boardSeparation, detectChannel, estimateFov, trustFor } from "../setup/autodetect";
 import { detectBoardCorners } from "../setup/corners";
 import { effectiveKey } from "../net/vendorFetch";
@@ -19,6 +19,12 @@ import { icon } from "./icons";
 import { KNIGHT_SVG } from "./brandIcon";
 import { resizableColumns } from "./colResize";
 import { STEPS, sceneStateFor, type StepCtx, type WizardState } from "./wizardSteps";
+import { loadMapping, saveMapping, type MappingConfig } from "../mapping/store";
+import { openChannel, type CalibCmd, type InMsg } from "./channel";
+import { ProjectorDisplays } from "./projectorDisplays";
+import { openProjectorCalibration } from "./projectorCalibrate";
+import type { ProjectorCalibrationView } from "./projectorCalibrationView";
+import type { GrayFrame, Pt } from "../vision/types";
 
 export interface WizardDeps {
   listCameras(): Promise<CameraDevice[]>;
@@ -35,6 +41,8 @@ export interface WizardDeps {
   onStep?(id: string): void;
   /** Called after every change so an unfinished setup can be resumed after a reload. */
   onProgress?(cfg: SetupConfig, step: number): void;
+  /** Live camera source for projector calibration inside settings. */
+  getCameraSource?(): { readFrame: () => GrayFrame | null; boardSeed: (frame: GrayFrame) => Pt[] | null } | null;
 }
 
 const el = <K extends keyof HTMLElementTagNameMap>(tag: K, cls = "", text = "") => { const e = document.createElement(tag); if (cls) e.className = cls; if (text) e.textContent = text; return e; };
@@ -78,10 +86,23 @@ export class SetupWizard {
   private openCams = new Set<string>();
   /** When the board picture was last read (ms, from the frame clock): readings are taken a few times a second, not every frame. */
   private measuredAt = -Infinity;
+  private ch: BroadcastChannel | null = typeof BroadcastChannel !== "undefined" ? openChannel() : null;
+  private boardLightOn = false;
+  private mapping: MappingConfig = loadMapping();
+  private displays = new ProjectorDisplays(() => this.mapping.projectors.map((p) => p.id));
+  private projWins = new Map<number, Window | null>();
+  private projSize = new Map<number, { w: number; h: number }>();
+  private liveOutputs = new Set<number>();
+  private projStatus = "";
+  private activeCalibView: ProjectorCalibrationView | null = null;
+  private calibStream: MediaStream | null = null;
+  private calibVideo: HTMLVideoElement | null = null;
+  private calibCanvas: HTMLCanvasElement | null = null;
+  private calibStreamFor = "";
 
   constructor(public cfg: SetupConfig, private deps: WizardDeps, startStep = 0) {
     this.step = Math.max(0, Math.min(STEPS.length - 1, Math.floor(startStep) || 0));
-    this.state = { checks: null, detected: [], scanning: false, boardCam: 0, scenePreview: sceneStateFor(cfg), tests: {}, groups: {}, frame: null, board: {}, autoMsg: "" };
+    this.state = { checks: null, detected: [], scanning: false, boardCam: 0, scenePreview: sceneStateFor(cfg), tests: {}, groups: {}, frame: null, board: {}, autoMsg: "", projCam: 0, projStatus: "" };
     this.canvas.width = FRAME_W; this.canvas.height = FRAME_H;
     const brand = el("div", "halo-brand"); brand.innerHTML = `<span class="halo-brand-ic">${KNIGHT_SVG}</span>`; brand.append(el("span", "halo-logo", "Chess XP"));
     this.buildRow = el("div", "halo-build"); this.buildRow.style.cssText = "display:flex;gap:6px;flex-wrap:wrap;justify-content:center";
@@ -97,6 +118,19 @@ export class SetupWizard {
     this.canvas.addEventListener("pointerdown", (e) => this.pointer("down", e));
     this.canvas.addEventListener("pointermove", (e) => this.pointer("move", e));
     this.canvas.addEventListener("pointerup", () => this.pointer("up"));
+    if (this.ch) {
+      this.ch.onmessage = (e: MessageEvent<InMsg>) => {
+        if (e.data.type === "size") {
+          this.projSize.set(e.data.index, { w: e.data.w, h: e.data.h });
+          this.liveOutputs.add(e.data.index);
+          if (this.stepId === "projectors") this.renderProjectors();
+        } else if (e.data.type === "closed") {
+          this.liveOutputs.delete(e.data.index);
+          if (this.stepId === "projectors") this.renderProjectors();
+        }
+      };
+      this.ch.postMessage({ type: "ping" });
+    }
     this.enterStep();
     this.render();
   }
@@ -138,7 +172,15 @@ export class SetupWizard {
     row?.scrollIntoView?.({ block: "center", behavior: "smooth" });
     return row ?? null;
   }
-  destroy() { document.getElementById("app")?.removeAttribute("inert"); window.removeEventListener("keydown", this.onKey); this.stopStream(); this.stopCamPreviews(); this.root.remove(); }
+  destroy() {
+    if (this.boardLightOn) { this.sendCalib({ kind: "end" }); this.boardLightOn = false; }
+    this.activeCalibView?.dispose(); this.activeCalibView = null;
+    this.stopCalibStream();
+    this.ch?.close(); this.ch = null;
+    document.getElementById("app")?.removeAttribute("inert"); window.removeEventListener("keydown", this.onKey); this.stopStream(); this.stopCamPreviews(); this.root.remove();
+  }
+
+  private sendCalib(cmd: CalibCmd) { this.ch?.postMessage({ type: "calib", cmd }); }
 
   // ---- context handed to the step definitions
   private ctx(): StepCtx {
@@ -159,6 +201,12 @@ export class SetupWizard {
       go: (n) => { this.step = n; this.focus = 0; this.zone = "pane"; this.enterStep(); this.render(); },
       syncScenePreview: () => { this.state.scenePreview = sceneStateFor(this.cfg); },
       detect: (f) => this.detect(f),
+      identifyDisplays: () => void this.displays.discover(),
+      calib: (cmd) => {
+        this.sendCalib(cmd);
+        this.projStatus = cmd.kind === "end" ? "Returned all projectors to live scene." : `Showing ${cmd.kind} on all projectors.`;
+        if (this.stepId === "projectors") this.renderProjectors();
+      },
     };
   }
 
@@ -196,6 +244,7 @@ export class SetupWizard {
 
   // ---- input
   private key(e: KeyboardEvent) {
+    if (document.querySelector(".projector-calibration")) return;
     if ((e.target as HTMLElement | null)?.tagName === "INPUT") { if (e.key === "Escape" || e.key === "Enter") (e.target as HTMLElement).blur(); return; }
     if (e.key === "Delete" && this.zone === "pane") { const it = this.focusables()[this.focus]?.it; if (it?.kind === "toggle" && it.remove) { e.preventDefault(); this.removeItem(it.remove.run); return; } }
     // the camera tabs and the auto-detect buttons are real buttons: arrows pick a tab, Enter / Space press the focused button
@@ -258,11 +307,22 @@ export class SetupWizard {
     const id = STEPS[this.step].id;
     if (id !== "cameras") this.stopCamPreviews(); // webcams are only held open while the table is on screen
     else if (!keepStream) this.stopCamPreviews();
+    if (id !== "projectors") this.stopCalibStream();
     if (id === "briefing" && !this.state.checks) void this.runChecks();
-    if (id === "board" && this.cfg.cameras.length) {
-      this.state.boardCam = Math.min(this.state.boardCam, this.cfg.cameras.length - 1);
-      this.measuredAt = -Infinity;
-      this.ensureVideo();
+    if (id === "board") {
+      if (!this.boardLightOn) { this.sendCalib({ kind: "white" }); this.boardLightOn = true; }
+      if (this.cfg.cameras.length) {
+        this.state.boardCam = Math.min(this.state.boardCam, this.cfg.cameras.length - 1);
+        this.measuredAt = -Infinity;
+        this.ensureVideo();
+      }
+    } else if (this.boardLightOn) {
+      this.sendCalib({ kind: "end" });
+      this.boardLightOn = false;
+    }
+    if (id === "projectors") {
+      this.mapping = loadMapping();
+      this.ch?.postMessage({ type: "ping" });
     }
     if (id === "scenes") { this.canvas.width = 640; this.canvas.height = 360; this.extra.append(this.canvas); }
     else { this.canvas.width = FRAME_W; this.canvas.height = FRAME_H; }
@@ -368,6 +428,8 @@ export class SetupWizard {
     if (this.stepId === "briefing") this.renderSystem();
     if (this.stepId === "cameras") this.renderCameras();
     if (this.stepId === "board") this.renderBoard();
+    if (this.stepId === "projectors") this.renderProjectors();
+    if (this.stepId === "projectors") this.renderProjectors();
     if (this.reported !== this.stepId) { this.reported = this.stepId; this.deps.onStep?.(this.reported); }
     this.deps.onProgress?.(this.cfg, this.step);
   }
@@ -417,6 +479,182 @@ export class SetupWizard {
     f.setAttribute("aria-label", `${label}: ${on ? "yes" : "no"}`);
     f.dataset.tip = label; f.dataset.tipBody = body;
     return f;
+  }
+
+  private renderProjectors() {
+    const t = el("table", "sys-table");
+    const head = el("thead"), hr = el("tr");
+    for (const h of ["", "Projector", "Output", "Calibration", ""]) hr.append(el("th", "", h));
+    head.append(hr); t.append(head);
+    const body = el("tbody");
+    this.mapping.projectors.forEach((p, i) => {
+      const cal = this.mapping.calibration[p.id];
+      const calOk = !!cal && Number.isFinite(cal.rms) && cal.rms <= 5;
+      const win = this.projWins.get(i);
+      const isOpen = (!!win && !win.closed) || this.liveOutputs.has(i);
+      const size = this.projSize.get(i);
+      const tone = calOk ? "ok" : "warn";
+      const tr = el("tr", `sys-row ${tone}`);
+      const bd = el("td", "sys-badge"); bd.innerHTML = `<span class="sys-dot">${icon(calOk ? "check" : "warn", 14)}</span>`;
+      const nm = el("td", "sys-name"); nm.innerHTML = `<span class="sys-ico">${icon("projector", 16)}</span>`; nm.append(p.id);
+      const outCell = el("td", "sys-val", isOpen ? (size ? `Open (${size.w} × ${size.h})` : "Open") : "Closed");
+      const calText = cal
+        ? `Calibrated (${cal.rms.toFixed(1)}px RMS)${cal.boardToProj ? " · board mapped" : ""}`
+        : "Not calibrated";
+      const calCell = el("td", "sys-val", calText);
+      const tog = el("td", "sys-tog"), wrap = el("div", "sys-acts");
+      const openBtn = el("button", "sys-act"); openBtn.type = "button";
+      openBtn.innerHTML = `${icon("popout", 14)}<span>Open output</span>`;
+      openBtn.onclick = () => {
+        this.projWins.set(i, window.open(`?output=${i}`, `cx-out-${i}`, this.displays.features(p.id)));
+        this.deps.sfx.play("tick"); this.renderProjectors();
+      };
+      const calBtn = el("button", "sys-act hot"); calBtn.type = "button";
+      calBtn.innerHTML = `${icon("target", 14)}<span>${cal ? "Re-calibrate" : "Calibrate"}</span>`;
+      calBtn.onclick = () => this.calibrateProjector(i);
+      const pat = (cmd: CalibCmd, label: string, ic: string) => {
+        const b = el("button", "sys-act"); b.type = "button";
+        b.innerHTML = `${icon(ic, 14)}<span>${label}</span>`;
+        b.onclick = () => { this.sendCalib(cmd); this.projStatus = cmd.kind === "end" ? `${p.id}: live scene.` : `${p.id}: showing ${cmd.kind}.`; this.renderProjectors(); };
+        return b;
+      };
+      wrap.append(openBtn, calBtn, pat({ kind: "white", head: i }, "White", "sun"), pat({ kind: "grid", head: i }, "Grid", "grid"), pat({ kind: "black", head: i }, "Black", "pause"), pat({ kind: "end", head: i }, "Live", "live"));
+      tog.append(wrap);
+      tr.append(bd, nm, outCell, calCell, tog);
+      body.append(tr);
+    });
+    t.append(body);
+    const nodes: HTMLElement[] = [this.displays.root, t];
+    if (this.projStatus) {
+      const status = el("p", "halo-blurb", this.projStatus);
+      status.setAttribute("role", "status");
+      nodes.push(status);
+    }
+    this.extra.replaceChildren(...nodes);
+  }
+
+  private ensureCalibStream(deviceId: string) {
+    if (this.calibStreamFor === deviceId) return;
+    this.stopCalibStream();
+    this.calibStreamFor = deviceId;
+    void this.deps.openCamera(deviceId).then((s) => {
+      if (this.calibStreamFor !== deviceId) { s.getTracks().forEach((t) => t.stop()); return; }
+      this.calibStream = s;
+      this.calibVideo = document.createElement("video");
+      this.calibVideo.muted = true;
+      this.calibVideo.playsInline = true;
+      this.calibVideo.srcObject = s;
+      void this.calibVideo.play().catch(() => {});
+    }).catch(() => {
+      if (this.calibStreamFor === deviceId) { this.calibStream = null; this.calibStreamFor = ""; }
+    });
+  }
+
+  private stopCalibStream() {
+    this.calibStream?.getTracks().forEach((t) => t.stop());
+    this.calibStream = null;
+    this.calibVideo = null;
+    this.calibStreamFor = "";
+  }
+
+  private cameraSourceFromSetup(): { readFrame: () => GrayFrame | null; boardSeed: (frame: GrayFrame) => Pt[] | null } | null {
+    const online = this.cfg.cameras.filter((c) => c.online);
+    const cam = online[Math.min(this.state.projCam, online.length - 1)] ?? online[0];
+    if (!cam) return null;
+    if (cam.kind === "webcam") this.ensureCalibStream(cam.deviceId);
+    const boardSeed = (frame: GrayFrame): Pt[] | null => {
+      const pts = parseCorners(cam.corners);
+      if (!pts) return null;
+      return pts.map((pt) => ({ x: pt.x * frame.width / FRAME_W, y: pt.y * frame.height / FRAME_H }));
+    };
+    const readFrame = (): GrayFrame | null => {
+      if (cam.kind === "virtual") {
+        const lum = renderLuminance(virtualTable.scene3d(), { width: FRAME_W, height: FRAME_H, rig: RIGS[cam.rig] });
+        const f = applySensor(lum, { width: FRAME_W, height: FRAME_H, rig: RIGS[cam.rig], noise: 3 });
+        return { width: FRAME_W, height: FRAME_H, data: f.data, t: performance.now(), source: cam.id };
+      }
+      if (!this.calibVideo || this.calibVideo.readyState < 2) return null;
+      if (!this.calibCanvas) {
+        this.calibCanvas = document.createElement("canvas");
+        this.calibCanvas.width = FRAME_W;
+        this.calibCanvas.height = FRAME_H;
+      }
+      const ctx = this.calibCanvas.getContext("2d", { willReadFrequently: true });
+      if (!ctx) return null;
+      ctx.drawImage(this.calibVideo, 0, 0, FRAME_W, FRAME_H);
+      const img = ctx.getImageData(0, 0, FRAME_W, FRAME_H);
+      const data = new Uint8ClampedArray(FRAME_W * FRAME_H);
+      for (let k = 0; k < data.length; k++) {
+        data[k] = Math.round(0.299 * img.data[k * 4] + 0.587 * img.data[k * 4 + 1] + 0.114 * img.data[k * 4 + 2]);
+      }
+      return { width: FRAME_W, height: FRAME_H, data, rgba: img.data, t: performance.now(), source: cam.id };
+    };
+    return { readFrame, boardSeed };
+  }
+
+  private calibrateProjector(i: number) {
+    const p = this.mapping.projectors[i];
+    if (!p) return;
+    const win = this.projWins.get(i);
+    if (win?.closed) this.liveOutputs.delete(i);
+    if ((!win || win.closed) && !this.liveOutputs.has(i)) {
+      this.ch?.postMessage({ type: "ping", head: i });
+      this.projStatus = `Open the output window for ${p.id} first, drag it to the projector and double-click for fullscreen.`;
+      this.renderProjectors();
+      return;
+    }
+    let preferSetupStream = false;
+    const activeSource = () => (preferSetupStream ? this.cameraSourceFromSetup() : (this.deps.getCameraSource?.() ?? this.cameraSourceFromSetup()));
+    const setProjCam = (cam: CameraSetup) => {
+      cam.online = true;
+      const online = this.cfg.cameras.filter((c) => c.online);
+      const idx = online.indexOf(cam);
+      if (idx >= 0) this.state.projCam = idx;
+      preferSetupStream = true;
+      this.stopCalibStream();
+      if (cam.kind === "webcam" && cam.deviceId) this.ensureCalibStream(cam.deviceId);
+      this.render();
+    };
+    const host = this.root.parentElement ?? this.root;
+    this.activeCalibView = openProjectorCalibration({
+      index: i,
+      cfg: this.mapping,
+      projSize: this.projSize.get(i) ?? { w: 1280, h: 720 },
+      host,
+      readFrame: () => activeSource()?.readFrame() ?? null,
+      boardSeed: (frame) => activeSource()?.boardSeed(frame) ?? null,
+      sendCalib: (cmd) => this.sendCalib(cmd),
+      setStatus: (text) => { this.projStatus = text; if (this.stepId === "projectors") this.renderProjectors(); },
+      onSave: () => { saveMapping(this.mapping); this.ch?.postMessage({ type: "mapping" }); if (this.stepId === "projectors") this.renderProjectors(); },
+      cameraFix: {
+        getCameras: () => this.cfg.cameras.map((c) => ({ id: c.id, label: c.label, online: c.online, kind: c.kind, deviceId: c.deviceId })),
+        getSelectedId: () => {
+          const online = this.cfg.cameras.filter((c) => c.online);
+          const cur = online[Math.min(this.state.projCam, online.length - 1)] ?? online[0] ?? this.cfg.cameras[0];
+          return cur?.id ?? "";
+        },
+        selectCamera: (id) => { const cam = this.cfg.cameras.find((c) => c.id === id); if (cam) setProjCam(cam); },
+        bringOnline: (id) => { const cam = this.cfg.cameras.find((c) => c.id === id); if (cam) setProjCam(cam); },
+        scanDevices: async () => {
+          const devs = await this.deps.listCameras();
+          this.state.detected = devs;
+          return devs;
+        },
+        assignDevice: (deviceId, label) => {
+          const online = this.cfg.cameras.filter((c) => c.online);
+          const cur = online[Math.min(this.state.projCam, online.length - 1)] ?? online[0];
+          let cam = (cur?.kind === "webcam" ? cur : null) ?? this.cfg.cameras.find((c) => c.kind === "webcam");
+          if (cam) {
+            cam.deviceId = deviceId;
+            if (label && (!cam.label || /^Camera\s+\w+$/i.test(cam.label) || cam.label === "Webcam")) cam.label = label;
+          } else {
+            cam = webcamSetup(deviceId, label || "Webcam", nextCameraId(this.cfg));
+            this.cfg.cameras.push(cam);
+          }
+          setProjCam(cam);
+        },
+      },
+    });
   }
 
   /** Fills one field of the board camera. Corners come from the picture (shape, printed coordinates, AI); the rest are measured as before. */
@@ -796,7 +1034,7 @@ const LABEL_ICON: Record<string, string> = {
 };
 /** Icon for each setup step in the left list. */
 const STEP_ICON: Record<string, string> = {
-  briefing: "briefing", cameras: "camera", board: "board", scenes: "scene", narration: "chat",
+  briefing: "briefing", cameras: "camera", board: "board", projectors: "projector", scenes: "scene", narration: "chat",
   ai: "brain", voice: "voice", opponent: "opponent", room: "room", theme: "palette", launch: "launch",
 };
 const KIND_FALLBACK: Record<string, string> = { toggle: "toggle", choice: "list", slider: "sliders", text: "text" };

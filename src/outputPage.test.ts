@@ -8,7 +8,7 @@ import { startOutputPage } from "./outputPage";
 
 class Chan { static all: Chan[] = []; sent: any[] = []; onmessage: ((e: { data: any }) => void) | null = null; constructor() { Chan.all.push(this); } postMessage(m: any) { this.sent.push(m); } }
 let frames: ((t: number) => void)[];
-beforeEach(() => { document.body.innerHTML = ""; out.made.length = 0; Chan.all = []; frames = []; localStorage.clear(); vi.stubGlobal("BroadcastChannel", Chan); vi.stubGlobal("requestAnimationFrame", (cb: (t: number) => void) => { frames.push(cb); return 1; }); });
+beforeEach(() => { document.body.innerHTML = ""; out.made.length = 0; Chan.all = []; frames = []; localStorage.clear(); sessionStorage.clear(); vi.stubGlobal("BroadcastChannel", Chan); vi.stubGlobal("requestAnimationFrame", (cb: (t: number) => void) => { frames.push(cb); return 1; }); });
 afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks(); });
 const boot = (i = 0) => { startOutputPage(i); return { o: out.made[0], ch: Chan.all[0], frame: (t = 0) => frames.shift()!(t), cal: document.getElementById("c") as HTMLCanvasElement }; };
 
@@ -64,6 +64,43 @@ describe("projector output page", () => {
     document.getElementById("fullscreen-output")!.click(); expect(req).toHaveBeenCalled();
     document.dispatchEvent(new MouseEvent("dblclick")); expect(req.mock.calls.length).toBeGreaterThanOrEqual(2);
     delete (document.documentElement as any).requestFullscreen; expect(() => document.dispatchEvent(new MouseEvent("dblclick"))).not.toThrow();
+  });
+  it("survives a reload: restores scene, overlay, and persistent calibration mode from sessionStorage", () => {
+    const first = boot(0); const scene = initialSceneState("cavern"), overlay = { game: null, director: null, hint: { from: "e2", to: "e4" } };
+    first.ch.onmessage!({ data: { type: "state", scene, overlay, fx: [{ kind: "capture" }] } });
+    first.ch.onmessage!({ data: { type: "calib", cmd: { kind: "grid", head: 0 } } });
+    window.dispatchEvent(new Event("pagehide"));
+    expect(first.ch.sent.at(-1)).toEqual({ type: "closed", index: 0 });
+    // simulate reload in the same tab
+    out.made.length = 0; Chan.all = []; frames = []; document.body.innerHTML = "";
+    const second = boot(0); second.frame(10);
+    expect(second.cal.style.display).toBe("block");
+    expect(second.o.renders).toHaveLength(0);
+    second.ch.onmessage!({ data: { type: "calib", cmd: { kind: "end", head: 0 } } });
+    second.frame(20);
+    expect(second.cal.style.display).toBe("none");
+    expect(second.o.renders[0][0]).toEqual(scene);
+    expect(second.o.renders[0][1]).toMatchObject(overlay);
+  });
+  it("shows blue background, grid, and red REQUIRE CALIBRATION when uncalibrated, and hides once calibrated", () => {
+    const { ch, frame } = boot(0);
+    const uncal = document.getElementById("u") as HTMLCanvasElement;
+    const uctx = uncal.getContext("2d")!;
+    const fillRect = vi.spyOn(uctx, "fillRect");
+    const fillText = vi.spyOn(uctx, "fillText");
+    const stroke = vi.spyOn(uctx, "stroke");
+    frame();
+    expect(uncal.style.display).toBe("block");
+    expect(fillRect).toHaveBeenCalledWith(0, 0, uncal.width, uncal.height);
+    expect(stroke).toHaveBeenCalled();
+    expect(fillText).toHaveBeenCalledWith("REQUIRE CALIBRATION", uncal.width / 2, uncal.height / 2);
+
+    const m = defaultMapping();
+    m.calibration[m.projectors[0].id] = { camToProj: [1, 0, 0, 0, 1, 0, 0, 0, 1], rms: 0.5 };
+    saveMapping(m);
+    ch.onmessage!({ data: { type: "mapping" } });
+    frame();
+    expect(uncal.style.display).toBe("none");
   });
 });
 

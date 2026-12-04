@@ -65,6 +65,7 @@ import { settingSearchEntries } from "./ui/wizardSteps";
 import "./ui/perf.css";
 import type { GraphJSON } from "./core/types";
 import { STEPS } from "./ui/wizardSteps";
+import { boardSeedForCamera } from "./mapping/boardSeed";
 import { icon, withIcon, setPressed } from "./ui/icons";
 import { BUILD, buildBadge, ciBadge, latestCi, type CiRun } from "./setup/buildInfo";
 import { appMode, appTheme, onAppTheme, setAppMode, setAppTheme, type ModePref } from "./ui/appTheme";
@@ -756,6 +757,14 @@ export function boot(root: HTMLElement): Boot {
       onStep: (id) => { if (!wiz || (route.page === "settings" && route.step === id)) return; go({ page: "settings", step: id }); },
       canCancel: () => !!loadSetup()?.completed,
       onCancel: () => { if (loadSetup()?.completed) { patchPrefs({ draft: null }); closeWizard(); go({ page: "table" }); } },
+      getCameraSource: () => {
+        const camId = [...graph.nodes.values()].find((n) => n.type === "source.webcam" && n.params.online)?.id;
+        if (!camId) return null;
+        return {
+          readFrame: () => graph.outputs.get(camId)?.frame ?? null,
+          boardSeed: (frame) => boardSeedForCamera(graph, camId, frame),
+        };
+      },
     }, draft?.step ?? 0);
     wiz.mount(document.body);
   };

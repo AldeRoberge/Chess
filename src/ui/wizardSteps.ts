@@ -12,6 +12,7 @@ import { fmtCorners, parseCorners } from "../plugins/shared";
 import { RIGS, rigCorners } from "../sim/rigs";
 import { SCENARIOS } from "../sim/scenarios";
 import type { Item } from "./menu";
+import type { CalibCmd } from "./channel";
 import { eloVisual } from "./eloGraph";
 import { APP_THEMES, MODES, appMode, appTheme, detectRestyler, setAppMode, setAppTheme, type ModePref } from "./appTheme";
 
@@ -30,6 +31,10 @@ export interface WizardState {
   board: Record<string, BoardReading>;
   /** Result line of the last auto detect. */
   autoMsg: string;
+  /** Online camera index used for projector calibration. */
+  projCam: number;
+  /** Status message shown on the Projectors step. */
+  projStatus: string;
 }
 
 export interface StepCtx {
@@ -53,6 +58,8 @@ export interface StepCtx {
   syncScenePreview(): void;
   /** Fills a camera field from its board picture (or, for the field of view, from the corners) and says what it did. */
   detect(field: AutoField): void;
+  identifyDisplays?(): void;
+  calib?(cmd: CalibCmd): void;
 }
 
 export interface Step { id: string; title: string; blurb: string; items(c: StepCtx): Item[] }
@@ -309,6 +316,28 @@ export const STEPS: Step[] = [
         ...cornerItems(c),
       ];
     } },
+  { id: "projectors", title: "Projectors", blurb: "See all projectors, open their output windows, identify displays, and calibrate each projector.",
+    items: (c) => {
+      const online = c.cfg.cameras.filter((cam) => cam.online);
+      const out: Item[] = [];
+      if (online.length) {
+        const cur = online[Math.min(c.state.projCam, online.length - 1)] ?? online[0];
+        out.push({
+          kind: "choice", label: "Calibration camera", icon: "camera",
+          options: online.map((cam) => ({ value: cam.id, label: `${cam.id} · ${cam.label}` })),
+          get: () => cur.id,
+          set: (id) => { const idx = online.findIndex((cam) => cam.id === id); if (idx >= 0) c.state.projCam = idx; },
+          hint: "The online camera that sees the projected area during calibration.",
+        });
+      }
+      out.push(
+        { kind: "action", icon: "projector", label: "Identify projector displays", run: () => c.identifyDisplays?.(), hint: "Assign physical monitors or projectors to each projector head." },
+        { kind: "action", icon: "sun", label: "White all", run: () => c.calib?.({ kind: "white" }) },
+        { kind: "action", icon: "pause", label: "Blackout all", run: () => c.calib?.({ kind: "black" }) },
+        { kind: "action", icon: "live", label: "All live", run: () => c.calib?.({ kind: "end" }) },
+      );
+      return out;
+    } },
   { id: "scenes", title: "Scenes", blurb: "Pick the atmosphere. Rain, snow and thunder react to the game; tune the baseline here.",
     items: (c) => [
       { kind: "choice", label: "Scene", options: [{ value: "auto", label: "Auto (by phase)" }, ...(Object.keys(SCENES) as SceneId[]).map((id) => ({ value: id, label: SCENES[id].name }))], get: () => c.cfg.scene, set: (v) => { c.cfg.scene = v as SceneId | "auto"; c.syncScenePreview(); } },
@@ -332,7 +361,7 @@ export const STEPS: Step[] = [
         visual: c.searchOnly ? undefined : eloVisual(c.cfg.opponent.elo),
         hint: c.cfg.opponent.mode === "human" ? "Not used while every game is two people." : "Elo is the chess rating the computer plays at: higher is harder to beat." },
     ] },
-  { id: "room", title: "Room", blurb: "Projectors and lights. Scan your room and aim each projector later from the World tab.",
+  { id: "room", title: "Room", blurb: "Projectors and lights. Configure and calibrate each projector in the Projectors step or from the World tab.",
     items: (c) => [
       { kind: "slider", label: "Projectors", min: 0, max: 3, step: 1, get: () => c.cfg.projectors.count, set: (v) => { c.cfg.projectors.count = v; } },
       { kind: "toggle", label: "People tracking", get: () => c.cfg.tracking.pose, set: (v) => { c.cfg.tracking.pose = v; }, hint: "Tracks players in 3D with the cameras (MediaPipe pose, GPU). Replaces the virtual player." },
@@ -370,10 +399,10 @@ export function settingSearchEntries(cfg: SetupConfig, state?: WizardState): Set
   const noop = () => {};
   const ctx: StepCtx = {
     cfg, searchOnly: true,
-    state: state ?? { checks: null, detected: [], scanning: false, boardCam: 0, scenePreview: sceneStateFor(cfg), tests: {}, groups: {}, frame: null, board: {}, autoMsg: "" },
+    state: state ?? { checks: null, detected: [], scanning: false, boardCam: 0, scenePreview: sceneStateFor(cfg), tests: {}, groups: {}, frame: null, board: {}, autoMsg: "", projCam: 0, projStatus: "" },
     refresh: noop, scan: noop, runChecks: noop, speak: noop, thunder: noop, open: noop, test: noop,
     voiceSettings: () => ({ provider: "elevenlabs", lang: "fr", volume: 0, browserA: "", browserB: "", apiKey: "", voiceIdA: "", voiceIdB: "", model: "" }),
-    finish: noop, go: noop, syncScenePreview: noop, detect: noop,
+    finish: noop, go: noop, syncScenePreview: noop, detect: noop, identifyDisplays: noop, calib: noop,
   };
   const entries: SettingSearchEntry[] = [];
   for (const step of STEPS) {

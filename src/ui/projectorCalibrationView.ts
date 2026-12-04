@@ -3,6 +3,23 @@ import type { CalibCmd } from "./channel";
 import { squareToQuad } from "./quadMap";
 import { drawProjectedBoardGrid } from "../mapping/drawBoardGrid";
 
+export interface CameraOption {
+  id: string;
+  label: string;
+  online: boolean;
+  kind?: "webcam" | "virtual";
+  deviceId?: string;
+}
+
+export interface CameraFixControl {
+  getCameras: () => CameraOption[];
+  getSelectedId: () => string;
+  selectCamera: (id: string) => void;
+  bringOnline?: (id: string) => void;
+  scanDevices?: () => Promise<Array<{ deviceId: string; label: string }>>;
+  assignDevice?: (deviceId: string, label?: string) => void;
+}
+
 /** Monitoring panel for a single projector calibration; it never acquires a camera itself. */
 export class ProjectorCalibrationView {
   readonly root = document.createElement("section");
@@ -23,25 +40,40 @@ export class ProjectorCalibrationView {
   private keyed = document.createElement("canvas");
   private geometry = document.createElement("canvas");
   private details = document.createElement("ol");
+  private camBar = document.createElement("div");
+  private camStatus = document.createElement("span");
+  private camSelect = document.createElement("select");
+  private camOnlineBtn = document.createElement("button");
+  private camScanBtn = document.createElement("button");
+  private deviceSelect = document.createElement("select");
+  private scannedDevices: Array<{ deviceId: string; label: string }> = [];
   private lastFrame: GrayFrame | null = null;
   private timer: ReturnType<typeof setInterval>;
-  constructor(projector: string, private readFrame: () => GrayFrame | null) {
+
+  constructor(projector: string, private readFrame: () => GrayFrame | null, private cameraFix?: CameraFixControl) {
     this.root.className = "projector-calibration"; this.root.setAttribute("role", "dialog"); this.root.setAttribute("aria-label", `Calibrate ${projector}`);
+    const head = document.createElement("div"); head.className = "projector-calibration-head";
     const title = document.createElement("h2"); title.textContent = `Calibrate projector: ${projector}`;
-    const help = document.createElement("p"); help.textContent = "Aim the camera at the projected area. Show the focus grid and adjust the projector lens until the squares are sharp; then start calibration. The scan focuses on the middle of the projection; each pattern waits for the projector to settle and a fresh camera frame. Keep the camera and projector still.";
+    const lenses = document.createElement("div"); lenses.className = "projector-calibration-lenses";
+    for (const [label, input, value] of [["Cam FOV°", this.cameraFov, "60"], ["Proj FOV°", this.projectorFov, "40"]] as const) {
+      const l = document.createElement("label"); l.textContent = label + " "; input.type = "number"; input.min = "10"; input.max = "170"; input.value = value; l.append(input); lenses.append(l);
+    }
+    head.append(title, lenses);
+
+    const help = document.createElement("p"); help.className = "projector-calibration-tip muted";
+    help.textContent = "Focus the grid, click board corners a8→h8→h1→a1 in Camera, then Start calibration.";
+
+    this.buildCameraBar();
+
     const previews = document.createElement("div"); previews.className = "projector-calibration-previews";
     this.pattern.width = 640; this.pattern.height = 360; this.pattern.setAttribute("aria-label", "Projector pattern preview");
     this.camera.width = 640; this.camera.height = 480; this.camera.setAttribute("aria-label", "Live camera preview");
     this.keyed.width = 640; this.keyed.height = 480; this.keyed.setAttribute("aria-label", "Keyed camera difference");
     this.geometry.width = 640; this.geometry.height = 480; this.geometry.setAttribute("aria-label", "Fitted projection grid in camera coordinates");
-    for (const [label, canvas] of [["Projector pattern (commanded)", this.pattern], ["Camera input (live)", this.camera], ["Detected light (difference from black)", this.keyed], ["Detected chessboard grid in camera view", this.geometry]] as const) {
+    for (const [label, canvas] of [["Pattern", this.pattern], ["Camera (click a8→h8→h1→a1)", this.camera], ["Detected light", this.keyed], ["Fitted grid", this.geometry]] as const) {
       const pane = document.createElement("div"), caption = document.createElement("strong"); caption.textContent = label; pane.append(caption, canvas); previews.append(pane);
     }
-    const poseHelp = document.createElement("p"); poseHelp.textContent = "For estimated 3D positions, click the board corners in the live camera image in order: a8, h8, h1, a1. Enter the vertical fields of view in degrees. The projected squares must fall on the board plane. Click again after four corners to start over.";
-    const lenses = document.createElement("div"); lenses.className = "projector-calibration-lenses";
-    for (const [label, input, value] of [["Camera vertical FOV (degrees)", this.cameraFov, "60"], ["Projector vertical FOV (degrees)", this.projectorFov, "40"]] as const) {
-      const l = document.createElement("label"); l.textContent = label + " "; input.type = "number"; input.min = "10"; input.max = "170"; input.value = value; l.append(input); lenses.append(l);
-    }
+
     this.camera.style.cursor = "crosshair";
     this.camera.addEventListener("click", (event) => {
       const rect = this.camera.getBoundingClientRect(); if (!this.lastFrame || !rect.width || !rect.height) return;
@@ -61,7 +93,6 @@ export class ProjectorCalibrationView {
       const x = (event.clientX - rect.left - (rect.width - this.geometry.width * scale) / 2) / scale;
       const y = (event.clientY - rect.top - (rect.height - this.geometry.height * scale) / 2) / scale;
       const at = squareToQuad(this.boardCorners);
-      // Find closest square center in [0..63]
       let bestSq = -1, bestD = Infinity;
       for (let sq = 0; sq < 64; sq++) {
         const p = at(((sq % 8) + 0.5) / 8, (Math.floor(sq / 8) + 0.5) / 8);
@@ -70,15 +101,134 @@ export class ProjectorCalibrationView {
       }
       if (bestSq >= 0) this.onCellPick(bestSq);
     });
+
+    this.status.className = "projector-calibration-status";
     this.status.setAttribute("role", "status"); this.status.textContent = "Ready. Check the camera view and focus the grid before starting.";
-    this.start.textContent = "Start calibration"; this.grid.textContent = "Show focus grid"; this.lines.textContent = "Show mapping lines"; this.illuminate.textContent = "Illuminate board"; this.applyBoard.textContent = "Apply marked board corners"; this.close.textContent = "Close";
+    this.start.textContent = "Start calibration"; this.grid.textContent = "Focus grid"; this.lines.textContent = "Mapping lines"; this.illuminate.textContent = "Illuminate"; this.applyBoard.textContent = "Apply corners"; this.close.textContent = "Close";
     const actions = document.createElement("div"); actions.className = "projector-calibration-actions"; actions.append(this.grid, this.lines, this.illuminate, this.applyBoard, this.start, this.close);
-    const note = document.createElement("p"); note.className = "muted"; note.textContent = "The fitted grid shows the detected chessboard in camera pixels. Check its alignment and board orientation before use.";
     this.details.className = "projector-calibration-details"; this.details.setAttribute("aria-label", "Calibration measurements");
-    this.root.append(title, help, poseHelp, lenses, previews, this.status, actions, note, this.details);
-    this.showPattern({ kind: "black" }); this.refreshCamera();
-    this.timer = setInterval(() => this.refreshCamera(), 250);
+    this.root.append(head, help, this.camBar, previews, this.status, actions, this.details);
+    this.showPattern({ kind: "black" }); this.refreshCamera(); this.refreshCamBar();
+    this.timer = setInterval(() => { this.refreshCamera(); this.refreshCamBar(); }, 250);
   }
+
+  private buildCameraBar() {
+    this.camBar.className = "projector-calibration-cam";
+    this.camStatus.className = "projector-calibration-cam-status";
+    this.camSelect.setAttribute("aria-label", "Calibration camera");
+    this.camSelect.onchange = () => {
+      if (!this.cameraFix || !this.camSelect.value) return;
+      this.cameraFix.selectCamera(this.camSelect.value);
+      this.lastFrame = null;
+      this.refreshCamBar();
+    };
+    this.camOnlineBtn.type = "button";
+    this.camOnlineBtn.textContent = "Reconnect";
+    this.camOnlineBtn.onclick = () => {
+      if (!this.cameraFix) return;
+      const id = this.camSelect.value || this.cameraFix.getSelectedId();
+      if (id) (this.cameraFix.bringOnline ?? this.cameraFix.selectCamera)(id);
+      this.lastFrame = null;
+      this.refreshCamBar();
+    };
+    this.camScanBtn.type = "button";
+    this.camScanBtn.textContent = "Scan webcams";
+    this.camScanBtn.onclick = async () => {
+      if (!this.cameraFix?.scanDevices) return;
+      this.camScanBtn.disabled = true;
+      this.camScanBtn.textContent = "Scanning…";
+      try {
+        this.scannedDevices = await this.cameraFix.scanDevices();
+        this.populateDeviceSelect();
+        if (!this.scannedDevices.length) {
+          this.camStatus.textContent = "No webcam found by browser — close other apps or replug USB, then Scan again.";
+        } else if (!this.lastFrame && this.scannedDevices.length === 1 && this.cameraFix.assignDevice) {
+          const d = this.scannedDevices[0];
+          this.cameraFix.assignDevice(d.deviceId, d.label);
+          this.deviceSelect.value = d.deviceId;
+          this.lastFrame = null;
+        }
+      } catch {
+        this.camStatus.textContent = "Could not scan webcams — check browser camera permission.";
+      } finally {
+        this.camScanBtn.disabled = false;
+        this.camScanBtn.textContent = "Scan webcams";
+        this.refreshCamBar();
+      }
+    };
+    this.deviceSelect.setAttribute("aria-label", "Webcam device");
+    this.deviceSelect.hidden = true;
+    this.deviceSelect.onchange = () => {
+      if (!this.cameraFix?.assignDevice || !this.deviceSelect.value) return;
+      const label = this.scannedDevices.find((d) => d.deviceId === this.deviceSelect.value)?.label;
+      this.cameraFix.assignDevice(this.deviceSelect.value, label);
+      this.lastFrame = null;
+      this.refreshCamBar();
+    };
+    this.camBar.append(this.camStatus, this.camSelect, this.camOnlineBtn, this.camScanBtn, this.deviceSelect);
+  }
+
+  private populateDeviceSelect() {
+    this.deviceSelect.replaceChildren();
+    if (!this.scannedDevices.length) { this.deviceSelect.hidden = true; return; }
+    const placeholder = document.createElement("option");
+    placeholder.value = ""; placeholder.textContent = "Pick webcam device…";
+    this.deviceSelect.append(placeholder);
+    for (const d of this.scannedDevices) {
+      const opt = document.createElement("option");
+      opt.value = d.deviceId; opt.textContent = d.label || d.deviceId;
+      this.deviceSelect.append(opt);
+    }
+    this.deviceSelect.hidden = false;
+  }
+
+  private refreshCamBar() {
+    if (!this.cameraFix) {
+      this.camBar.hidden = !!this.lastFrame;
+      this.camSelect.hidden = true;
+      this.camOnlineBtn.hidden = true;
+      this.camScanBtn.hidden = true;
+      this.deviceSelect.hidden = true;
+      if (!this.lastFrame) {
+        this.camBar.dataset.tone = "warn";
+        this.camStatus.textContent = "No camera signal. Check that a camera is online.";
+      }
+      return;
+    }
+    this.camBar.hidden = false;
+    const cams = this.cameraFix.getCameras();
+    const selId = this.cameraFix.getSelectedId();
+    const sel = cams.find((c) => c.id === selId) ?? cams[0];
+    this.camSelect.hidden = cams.length === 0;
+    if (cams.length) {
+      const sig = cams.map((c) => `${c.id}:${c.label}:${c.online ? 1 : 0}`).join("|");
+      if (this.camSelect.dataset.sig !== sig) {
+        this.camSelect.dataset.sig = sig;
+        this.camSelect.replaceChildren();
+        for (const c of cams) {
+          const opt = document.createElement("option");
+          opt.value = c.id;
+          opt.textContent = `${c.id} · ${c.label}${c.online ? "" : " (offline)"}`;
+          this.camSelect.append(opt);
+        }
+      }
+      if (sel) this.camSelect.value = sel.id;
+    }
+    this.camScanBtn.hidden = !this.cameraFix.scanDevices;
+    const missing = !this.lastFrame;
+    this.camOnlineBtn.hidden = !sel || (sel.online && !missing);
+    this.camOnlineBtn.textContent = sel && !sel.online ? "Turn online" : "Reconnect";
+    if (!missing) {
+      this.camBar.dataset.tone = "ok";
+      this.camStatus.textContent = sel ? `Webcam: ${sel.id} · live` : "Webcam: live";
+    } else {
+      this.camBar.dataset.tone = "warn";
+      if (!cams.length) this.camStatus.textContent = "Webcam missing — click Scan webcams to add one.";
+      else if (sel && !sel.online) this.camStatus.textContent = `${sel.id} is offline — turn online or scan webcams.`;
+      else this.camStatus.textContent = `No signal from ${sel?.id ?? "webcam"} — reconnect or scan webcams.`;
+    }
+  }
+
   getPoseInputs() { return { corners: this.boardCorners.slice(), width: this.camera.width, height: this.camera.height, cameraFov: Number(this.cameraFov.value), projectorFov: Number(this.projectorFov.value) }; }
   setStatus(text: string) { this.status.textContent = text; }
   clearDetails() { this.details.replaceChildren(); }
@@ -154,8 +304,23 @@ export class ProjectorCalibrationView {
       if ([a.x, a.y, b.x, b.y].every(Number.isFinite)) { ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke(); }
     }
   }
+  private drawNoCameraPlaceholder() {
+    const ctx = this.camera.getContext("2d"); if (!ctx) return;
+    ctx.fillStyle = "#0b1116";
+    ctx.fillRect(0, 0, this.camera.width, this.camera.height);
+    ctx.fillStyle = "#8aa0ad";
+    ctx.font = "bold 20px sans-serif";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText("No webcam signal", this.camera.width / 2, this.camera.height / 2);
+  }
   private refreshCamera() {
-    const frame = this.readFrame(); if (!frame || frame === this.lastFrame) return;
+    const frame = this.readFrame();
+    if (!frame) {
+      if (!this.lastFrame) this.drawNoCameraPlaceholder();
+      return;
+    }
+    if (frame === this.lastFrame) return;
     if (this.lastFrame && (frame.width !== this.lastFrame.width || frame.height !== this.lastFrame.height)) this.boardCorners = [];
     this.lastFrame = frame; this.camera.width = frame.width; this.camera.height = frame.height;
     const ctx = this.camera.getContext("2d"); if (!ctx) return;

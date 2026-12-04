@@ -31,7 +31,7 @@ afterEach(() => { vi.restoreAllMocks(); });
 describe("wizard shell", () => {
   it("builds the Halo-style layout: logo, eight steps, pane, key hints; mounts and unmounts cleanly", () => {
     const { w } = make(); w.mount(document.body);
-    expect(document.querySelector(".halo-progress")!.textContent).toBe("Step 1 of 11"); expect(w.root.querySelectorAll(".halo-step")).toHaveLength(11); expect(w.root.querySelector(".halo-keys")!.textContent).toContain("Esc / B");
+    expect(document.querySelector(".halo-progress")!.textContent).toBe("Step 1 of 12"); expect(w.root.querySelectorAll(".halo-step")).toHaveLength(12); expect(w.root.querySelector(".halo-keys")!.textContent).toContain("Esc / B");
     expect(w.root.querySelector(".halo-step.cur")!.textContent).toContain("System check"); expect(w.root.querySelector("h2")!.textContent).toBe("System check");
     w.destroy(); expect(document.querySelector(".halo")).toBeNull();
   });
@@ -45,19 +45,19 @@ describe("wizard shell", () => {
     w.destroy(); key("ArrowDown"); expect(w.step).toBe(1);
   });
   it("lets text inputs keep their keystrokes, blurring on Enter/Escape", () => {
-    const { w } = make(); w.mount(document.body); go(w, 8);
+    const { w } = make(); w.mount(document.body); go(w, STEPS.findIndex((s) => s.id === "room"));
     const input = w.root.querySelector("input")!, blur = vi.spyOn(input, "blur"), step = w.step;
     input.dispatchEvent(new KeyboardEvent("keydown", { key: "a", bubbles: true })); expect(w.step).toBe(step); expect(blur).not.toHaveBeenCalled();
     input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })); input.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })); expect(blur).toHaveBeenCalledTimes(2);
   });
   it("clicking a step jumps to it", () => {
-    const { w, d } = make(); (w.root.querySelectorAll(".halo-step")[3] as HTMLElement).click();
-    expect(w.step).toBe(3); expect(w.root.querySelector(".halo-progress")!.textContent).toBe("Step 4 of 11"); expect(w.zone).toBe("steps"); expect(d.sfx.play).toHaveBeenCalledWith("tick");
+    const { w, d } = make(); (w.root.querySelectorAll(".halo-step")[4] as HTMLElement).click();
+    expect(w.step).toBe(4); expect(w.root.querySelector(".halo-progress")!.textContent).toBe("Step 5 of 12"); expect(w.zone).toBe("steps"); expect(d.sfx.play).toHaveBeenCalledWith("tick");
   });
   it("steps list: up/down/next/prev move and clamp (with a 'deny' blip at the ends)", () => {
     const { w, d } = make(); press(w, "up"); expect(w.step).toBe(0); expect(d.sfx.play).toHaveBeenLastCalledWith("deny");
     press(w, "down", "down", "next"); expect(w.step).toBe(3); press(w, "prev"); expect(w.step).toBe(2);
-    for (let i = 0; i < 11; i++) press(w, "next"); expect(w.step).toBe(STEPS.length - 1);
+    for (let i = 0; i < 12; i++) press(w, "next"); expect(w.step).toBe(STEPS.length - 1);
   });
   it("left and other keys do nothing in the steps list", () => { const { w } = make(); press(w, "left"); expect(w.step).toBe(0); expect(w.zone).toBe("steps"); });
   it("select/right enters the pane when it has focusable items, otherwise denies", () => {
@@ -66,15 +66,15 @@ describe("wizard shell", () => {
   });
   it("a cancel without a handler is harmless", () => { const w = new SetupWizard(defaultSetup(), { ...deps(), onCancel: undefined }); expect(() => press(w, "back")).not.toThrow(); });
   it("pane: up/down wrap, left on an action leaves the pane, left/right on values adjust them, and a blocked adjust denies", () => {
-    const { w, d } = make(); go(w, 4); // narration
+    const { w, d } = make(); go(w, STEPS.findIndex((s) => s.id === "narration")); // narration
     expect(focused(w)).toBe("Slot 1 · Calls the action"); press(w, "up"); expect(focused(w)).toBe("Volume"); press(w, "down"); expect(focused(w)).toBe("Slot 1 · Calls the action");
     press(w, "right"); expect(w.cfg.narrator.nameA).toBe("Margot"); expect(d.sfx.play).toHaveBeenLastCalledWith("tick");
     select(w, "Test slot 1"); press(w, "left"); expect(w.zone).toBe("steps"); // action: left leaves
-    go(w, 7); select(w, "Opponent for each game"); (w as any).renderList(); press(w, "select"); expect(w.cfg.opponent.mode).toBe("engine");
-    go(w, 3); select(w, "Rain"); w.cfg.rain = 1; press(w, "right"); expect(d.sfx.play).toHaveBeenLastCalledWith("deny"); // slider at max
+    go(w, STEPS.findIndex((s) => s.id === "opponent")); select(w, "Opponent for each game"); (w as any).renderList(); press(w, "select"); expect(w.cfg.opponent.mode).toBe("engine");
+    go(w, STEPS.findIndex((s) => s.id === "scenes")); select(w, "Rain"); w.cfg.rain = 1; press(w, "right"); expect(d.sfx.play).toHaveBeenLastCalledWith("deny"); // slider at max
   });
   it("mouse: hovering selects an item (with a blip), clicking activates it", () => {
-    const { w, d } = make(); go(w, 4); w.zone = "steps";
+    const { w, d } = make(); go(w, STEPS.findIndex((s) => s.id === "narration")); w.zone = "steps";
     const rows = w.root.querySelectorAll<HTMLElement>(".halo-item"); rows[8].dispatchEvent(new MouseEvent("mouseenter")); expect(w.zone).toBe("pane"); expect(w.focus).toBe(8); expect(d.sfx.play).toHaveBeenLastCalledWith("tick");
     const before = d.sfx.play.mock.calls.length; w.root.querySelectorAll<HTMLElement>(".halo-item")[8].dispatchEvent(new MouseEvent("mouseenter")); expect(d.sfx.play.mock.calls.length).toBe(before); // already focused
     w.root.querySelectorAll<HTMLElement>(".halo-item")[8].click(); expect(w.cfg.narrator.speak).toBe(false);
@@ -325,7 +325,7 @@ describe("board preview and corner dragging", () => {
 
 describe("scenes step", () => {
   it("lists the scenes and applies rain / snow / hour, keeping the live preview in sync, and tests thunder", () => {
-    const { w, d } = make(); go(w, 3);
+    const { w, d } = make(); go(w, STEPS.findIndex((s) => s.id === "scenes"));
     expect(labels(w)).toEqual(["Scene", "Rain", "Snow", "Time of day", "Test thunder"]); expect(values(w)[0]).toContain("Auto");
     press(w, "right"); expect(w.cfg.scene).toBe("cavern"); expect(w.state.scenePreview.scene).toBe("cavern");
     select(w, "Rain"); press(w, "right"); expect(w.cfg.rain).toBe(-0.9); expect(values(w)[1]).toBe(V("Scene default")); w.cfg.rain = 0; (w as any).renderList(); press(w, "right"); expect(values(w)[1]).toBe(V("10%"));
@@ -342,7 +342,7 @@ describe("scenes step", () => {
 
 describe("narration, opponent, room, launch steps", () => {
   it("narration: commentator slots (name, swap, remove, add), volume, and the test line", () => {
-    const { w, d } = make(); go(w, 4);
+    const { w, d } = make(); go(w, STEPS.findIndex((s) => s.id === "narration"));
     select(w, "Slot 1 · Calls the action"); press(w, "right"); expect(w.cfg.narrator.nameA).toBe("Margot"); w.cfg.narrator.nameA = "Jean"; (w as any).renderList();
     select(w, "Move slot 1 down"); press(w, "select"); expect([w.cfg.narrator.nameA, w.cfg.narrator.nameB]).toEqual(["Margot", "Jean"]);
     select(w, "Remove slot 1"); press(w, "select"); expect(w.cfg.narrator.voices).toBe(1); expect(w.cfg.narrator.nameA).toBe("Jean");
@@ -360,14 +360,14 @@ describe("narration, opponent, room, launch steps", () => {
     document.documentElement.removeAttribute("data-darkreader-mode");
   });
   it("opponent: who decides and which Elo", () => {
-    const { w } = make(); go(w, 7);
+    const { w } = make(); go(w, STEPS.findIndex((s) => s.id === "opponent"));
     press(w, "right"); expect(w.cfg.opponent.mode).toBe("engine"); press(w, "right"); expect(w.cfg.opponent.mode).toBe("human");
     select(w, "Computer strength"); press(w, "right"); expect(w.cfg.opponent.elo).toBe(1050); press(w, "left", "left"); expect(w.cfg.opponent.elo).toBe(950);
     expect(w.root.querySelector(".elo-visual .elo-read")!.textContent).toContain("950 Elo"); // the chart follows the slider's value
     expect(w.root.querySelector(".halo-hint")!.textContent).not.toBe("");
   });
   it("room: projector count, DMX toggle, and a text field for the bridge URL (Enter focuses it)", () => {
-    const { w, d } = make(); go(w, 8);
+    const { w, d } = make(); go(w, STEPS.findIndex((s) => s.id === "room"));
     press(w, "right"); expect(w.cfg.projectors.count).toBe(1);
     select(w, "People tracking"); press(w, "select"); expect(w.cfg.tracking.pose).toBe(true); expect(w.root.querySelector(".halo-hint")!.textContent).toContain("Replaces the virtual player");
     select(w, "DMX lighting"); press(w, "select"); expect(w.cfg.projectors.dmx).toBe(true);
@@ -431,4 +431,143 @@ it("search reveals the correct repeated nested setting and opens only its ancest
   expect(w.state.groups["corner.h1"]).toBe(true); expect(row?.dataset.searchPath).toBe(match.path.join("."));
   expect(row?.querySelector(".halo-label")?.textContent).toBe("Across (x)");
   expect(JSON.stringify(w.cfg)).toBe(before); w.destroy();
+});
+
+describe("board white light and projectors step", () => {
+  class FakeChan {
+    static all: FakeChan[] = [];
+    sent: any[] = [];
+    onmessage: ((e: MessageEvent) => void) | null = null;
+    constructor(public name: string) { FakeChan.all.push(this); }
+    postMessage(m: any) { this.sent.push(m); }
+    close() {}
+  }
+
+  it("turns on projectors with white light on the board step and turns them off when leaving or destroying", () => {
+    FakeChan.all = [];
+    vi.stubGlobal("BroadcastChannel", FakeChan);
+    const { w } = make();
+    const ch = FakeChan.all[0];
+    go(w, STEPS.findIndex((s) => s.id === "board"));
+    expect(ch.sent.at(-1)).toEqual({ type: "calib", cmd: { kind: "white" } });
+    go(w, STEPS.findIndex((s) => s.id === "scenes"));
+    expect(ch.sent.at(-1)).toEqual({ type: "calib", cmd: { kind: "end" } });
+    go(w, STEPS.findIndex((s) => s.id === "board"));
+    expect(ch.sent.at(-1)).toEqual({ type: "calib", cmd: { kind: "white" } });
+    w.destroy();
+    expect(ch.sent.at(-1)).toEqual({ type: "calib", cmd: { kind: "end" } });
+    vi.unstubAllGlobals();
+  });
+
+  it("projectors step lists all projectors, opens output windows, sends patterns, and opens calibration", () => {
+    FakeChan.all = [];
+    vi.stubGlobal("BroadcastChannel", FakeChan);
+    const open = vi.spyOn(window, "open").mockReturnValue({ closed: false } as any);
+    const { w } = make(defaultSetup(), {
+      getCameraSource: () => ({ readFrame: () => null, boardSeed: () => null }),
+    });
+    const ch = FakeChan.all[0];
+    go(w, STEPS.findIndex((s) => s.id === "projectors"));
+    const rows = [...w.root.querySelectorAll(".halo-extra .sys-row")];
+    expect(rows).toHaveLength(3);
+    expect(rows.map((r) => r.querySelector(".sys-name")?.textContent)).toEqual(["wall-L", "wall-R", "table"]);
+
+    // Calibrate before opening output prompts user
+    const calBtn = [...rows[0].querySelectorAll("button")].find((b) => b.textContent?.includes("Calibrate"))!;
+    calBtn.click();
+    expect(w.root.querySelector(".halo-extra [role=status]")?.textContent).toContain("Open the output window for wall-L first");
+
+    // Open output and send per-head pattern
+    const openBtn = [...rows[0].querySelectorAll("button")].find((b) => b.textContent?.includes("Open output"))!;
+    openBtn.click();
+    expect(open).toHaveBeenCalledWith("?output=0", "cx-out-0", expect.stringContaining("popup"));
+    const whiteBtn = [...w.root.querySelectorAll(".halo-extra .sys-row")[0].querySelectorAll("button")].find((b) => b.textContent?.includes("White"))!;
+    whiteBtn.click();
+    expect(ch.sent.at(-1)).toEqual({ type: "calib", cmd: { kind: "white", head: 0 } });
+
+    // Calibrate now opens the calibration modal
+    const calBtn2 = [...w.root.querySelectorAll(".halo-extra .sys-row")[0].querySelectorAll("button")].find((b) => b.textContent?.includes("Calibrate"))!;
+    calBtn2.click();
+    expect(w.root.querySelector(".projector-calibration")).toBeTruthy();
+    w.root.querySelector<HTMLButtonElement>(".projector-calibration .projector-calibration-actions button:last-child")!.click();
+    expect(w.root.querySelector(".projector-calibration")).toBeNull();
+    w.destroy();
+    vi.unstubAllGlobals();
+  });
+
+  it("projectors step falls back to online setup cameras when getCameraSource is omitted", () => {
+    FakeChan.all = [];
+    vi.stubGlobal("BroadcastChannel", FakeChan);
+    vi.spyOn(window, "open").mockReturnValue({ closed: false } as any);
+    const { w } = make(defaultSetup());
+    go(w, STEPS.findIndex((s) => s.id === "projectors"));
+    expect(labels(w)).toContain("Calibration camera");
+    const openBtn = [...w.root.querySelectorAll(".halo-extra .sys-row")[0].querySelectorAll("button")].find((b) => b.textContent?.includes("Open output"))!;
+    openBtn.click();
+    const calBtn = [...w.root.querySelectorAll(".halo-extra .sys-row")[0].querySelectorAll("button")].find((b) => b.textContent?.includes("Calibrate"))!;
+    calBtn.click();
+    expect(w.root.querySelector(".projector-calibration")).toBeTruthy();
+    w.destroy();
+    expect(w.root.querySelector(".projector-calibration")).toBeNull();
+    vi.unstubAllGlobals();
+  });
+
+  it("opens calibration even with no online camera and lets the user scan and assign a webcam inline", async () => {
+    FakeChan.all = [];
+    vi.stubGlobal("BroadcastChannel", FakeChan);
+    vi.spyOn(window, "open").mockReturnValue({ closed: false } as any);
+    const cfg = defaultSetup();
+    cfg.cameras = [];
+    const { w, d } = make(cfg, { getCameraSource: () => null });
+    go(w, STEPS.findIndex((s) => s.id === "projectors"));
+    const openBtn = [...w.root.querySelectorAll(".halo-extra .sys-row")[0].querySelectorAll("button")].find((b) => b.textContent?.includes("Open output"))!;
+    openBtn.click();
+    const calBtn = [...w.root.querySelectorAll(".halo-extra .sys-row")[0].querySelectorAll("button")].find((b) => b.textContent?.includes("Calibrate"))!;
+    calBtn.click();
+
+    const modal = w.root.querySelector(".projector-calibration")!;
+    expect(modal).toBeTruthy();
+    expect(modal.querySelector(".projector-calibration-cam-status")?.textContent).toContain("Webcam missing");
+
+    const scanBtn = [...modal.querySelectorAll("button")].find((b) => b.textContent === "Scan webcams")!;
+    scanBtn.click();
+    await tick();
+    expect(d.listCameras).toHaveBeenCalled();
+
+    const devSelect = modal.querySelector<HTMLSelectElement>('select[aria-label="Webcam device"]')!;
+    expect(devSelect.hidden).toBe(false);
+    devSelect.value = "d2";
+    devSelect.dispatchEvent(new Event("change"));
+    await tick();
+
+    expect(w.cfg.cameras.some((c) => c.kind === "webcam" && c.deviceId === "d2" && c.online)).toBe(true);
+    expect(d.openCamera).toHaveBeenCalledWith("d2");
+    w.destroy();
+    vi.unstubAllGlobals();
+  });
+
+  it("lets the user turn an offline camera online right inside Calibrate projector", () => {
+    FakeChan.all = [];
+    vi.stubGlobal("BroadcastChannel", FakeChan);
+    vi.spyOn(window, "open").mockReturnValue({ closed: false } as any);
+    const cfg = defaultSetup();
+    cfg.cameras = [webcamSetup("d1", "Cam One", "A")];
+    cfg.cameras[0].online = false;
+    const { w, d } = make(cfg, { getCameraSource: () => null });
+    go(w, STEPS.findIndex((s) => s.id === "projectors"));
+    const openBtn = [...w.root.querySelectorAll(".halo-extra .sys-row")[0].querySelectorAll("button")].find((b) => b.textContent?.includes("Open output"))!;
+    openBtn.click();
+    const calBtn = [...w.root.querySelectorAll(".halo-extra .sys-row")[0].querySelectorAll("button")].find((b) => b.textContent?.includes("Calibrate"))!;
+    calBtn.click();
+
+    const modal = w.root.querySelector(".projector-calibration")!;
+    const turnOnBtn = [...modal.querySelectorAll("button")].find((b) => b.textContent === "Turn online")!;
+    expect(turnOnBtn.hidden).toBe(false);
+    turnOnBtn.click();
+
+    expect(w.cfg.cameras[0].online).toBe(true);
+    expect(d.openCamera).toHaveBeenCalledWith("d1");
+    w.destroy();
+    vi.unstubAllGlobals();
+  });
 });

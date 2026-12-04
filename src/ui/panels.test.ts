@@ -298,6 +298,17 @@ describe("WorldPanel", () => {
     btn(p, "Auto-calibrate").click(); await tick();
     expect((p as any).status.textContent).toContain("Open the output window");
   });
+  it("re-sends the latest scene state and active pattern when an output window reloads and announces size", () => {
+    const { p, ch } = make();
+    p.post({ type: "state", scene: { id: "cavern" }, overlay: { hint: null }, fx: [{ kind: "move" }] });
+    btn(p, "Blackout").click();
+    ch.sent.length = 0;
+    ch.onmessage!({ data: { type: "size", index: 0, w: 1920, h: 1080 } });
+    expect(ch.sent).toEqual([
+      { type: "state", scene: { id: "cavern" }, overlay: { hint: null }, fx: undefined },
+      { type: "calib", cmd: { kind: "black" } },
+    ]);
+  });
   it("runs the circle-and-triangle calibration sequence and stores an independently verified fit", async () => {
     vi.useFakeTimers(); vi.spyOn(window, "open").mockReturnValue({ closed: false } as any);
     const { p, g, cam, ch, status } = make(); btn(p, "Open output").click();
