@@ -58,8 +58,6 @@ import { speakAssistant } from "./assistant/voiceOut";
 import { AssistantPanel } from "./ui/assistantPanel";
 import { createAppHost } from "./assistant/appHost";
 import { profiler } from "./core/profiler";
-import { PerfAdvisor, type PerfSample, type TipAction } from "./core/perfAdvisor";
-import { showPerfToast } from "./ui/perfToast";
 import { onViewSettings, setQuality, setRender, viewSettings } from "./ui/viewSettings";
 import { CalibrationOverlay } from "./ui/calibrationOverlay";
 import { AppSearch, domSearchEntries, type SearchHit } from "./ui/search";
@@ -490,28 +488,6 @@ export function boot(root: HTMLElement): Boot {
   };
   let lastTick = 0, lastHud = 0, lastPost = 0, lastLine = "", lastFrame = 0, frameMs = 16.7, worstMs = 0;
   let lastBackup = 0, lastBeat = 0;
-  // ---- performance advisor: times the main parts of a frame and, when the page struggles, suggests the biggest win
-  const advisor = new PerfAdvisor();
-  let tickMs = 0, editorMs = 0, viewMs = 0;
-  const ema = (cur: number, v: number) => cur + (v - cur) * 0.1;
-  const perfActions: Record<TipAction, () => void> = {
-    "lite": () => { editor.lite = true; }, "hide-nodes": () => setSimple(true), "table-tab": () => go({ page: PAGES[0] }),
-    "quality-low": () => setQuality("low"), "quality-medium": () => setQuality("medium"),
-    "heat-off": () => setHeat(false), "open-perf": () => go({ page: PAGES[3] }), "close-perf": () => go({ page: PAGES[0] }),
-  };
-  const perfCheck = (now: number) => {
-    const vs = viewSettings(), sample: PerfSample = { frameMs, tickMs, editorMs, viewMs, tab: active, simple: document.body.classList.contains("simple"), heat: editor.heatOn, lite: editor.lite, quality: vs.render.quality, scale: vs.render.scale, fps: vs.render.fps };
-    if (PerfAdvisor.struggling(sample)) {
-      let best: PerfSample["hot"];
-      for (const id of profiler.nodes.keys()) { const sm = profiler.summarize(id), n = graph.nodes.get(id); if (sm && n && (!best || sm.avg > best.avg)) best = { title: graph.registry.get(n.type)?.title ?? n.type, avg: sm.avg }; }
-      sample.hot = best;
-    }
-    const tip = advisor.feed(now, sample);
-    if (!tip) return;
-    const host = document.body, onMute = (id: string) => advisor.mute(id);
-    if (tip.auto) { perfActions[tip.actions[0].act](); showPerfToast(host, tip, (a) => perfActions[a](), { onMute, undo: () => { editor.lite = false; advisor.mute(tip.id); } }); }
-    else showPerfToast(host, tip, (a) => perfActions[a](), { onMute });
-  };
   let hudBarHtml = "", hudMenuHtml = "";
   let calShown: { el: Element | null; on: boolean } = { el: null, on: false };
   // ---- phone remote: publishes the game to the relay in the dev server and plays the moves a phone sends
@@ -649,9 +625,9 @@ export function boot(root: HTMLElement): Boot {
     profiler.beginFrame(now);
     if (now - lastBeat > 5000) { lastBeat = now; beatSession(); }
     if (now - lastBackup > 300000) { lastBackup = now; if (dirty) { dirty = false; addBackup("Autosave", graph.toJSON(), loadSetup(), true); } }
-    if (now - lastTick >= 1000 / 15) { lastTick = now; const t0 = performance.now(); profiler.span("graph.tick", () => graph.tick(now)); tickMs = ema(tickMs, performance.now() - t0); }
+    if (now - lastTick >= 1000 / 15) { lastTick = now; profiler.span("graph.tick", () => graph.tick(now)); }
     calWin.render(bus.calibration);
-    if (!document.body.classList.contains("simple")) { const t0 = performance.now(); profiler.span("editor", () => editor.frame(now)); editorMs = ema(editorMs, performance.now() - t0); } else editorMs = 0; // a hidden editor paints nothing
+    if (!document.body.classList.contains("simple")) { profiler.span("editor", () => editor.frame(now)); }
     if (calibrationDialog.open) drawCalibration();
     { // the toggle's pressed state is written only when it changes (or its element was replaced), not every frame
       const calEl = document.getElementById("calibrate")!, calOn = !!calibrate.view;
@@ -659,7 +635,6 @@ export function boot(root: HTMLElement): Boot {
     }
     wiz?.frame(now);
     assistant.frame(now); // keeps watching for things worth mentioning, whichever tab is open
-    const viewT0 = performance.now();
     profiler.span(["table", "world", "log", "perf", "assistant"][active], () => {
       if (active === 0) {
         table.frame(now);
@@ -674,7 +649,6 @@ export function boot(root: HTMLElement): Boot {
       else if (active === 2) log.frame();
       else if (active === 3) perf.frame(now);
     });
-    viewMs = ema(viewMs, performance.now() - viewT0);
     if (now - lastPost > 15 && bus.scene) { // one display frame at 60 Hz; a 33 ms gate here halved the 3D scene's update rate to 30 fps
       lastPost = now;
       const g = bus.game;
@@ -706,7 +680,7 @@ export function boot(root: HTMLElement): Boot {
       if (menuHtml !== hudMenuHtml) { hudMenuHtml = menuHtml; hudMenu.innerHTML = menuHtml; hudMenu.append(buildChips); }
       hudMore.disabled = quiet.length === 0; // stays in place, just grayed out, so nothing shifts
       if (!quiet.length) setHudMenu(false);
-      syncHistChips(); syncScenarioPause(); perfCheck(now);
+      syncHistChips(); syncScenarioPause();
       const l = bus.lines[bus.lines.length - 1];
       const text = l ? `${l.name}: ${l.text}` : "";
       if (text !== lastLine) { lastLine = text; sub.textContent = text; sub.className = l ? `A${l.speaker}` : ""; }

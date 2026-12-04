@@ -618,7 +618,7 @@ export class WorldPanel {
       const t = e.target as HTMLElement | null;
       if (t?.closest?.("input,select,textarea,[contenteditable]")) return;
       if (document.querySelector(".projector-calibration, dialog[open], .halo-backdrop, .bk")) return;
-      if (!this.root.contains(t) && (!this.root.isConnected || this.root.hidden || this.root.closest("[hidden],[inert]"))) return;
+      if (!((t instanceof Node && this.root.contains(t))) && (!this.root.isConnected || this.root.hidden || this.root.closest("[hidden],[inert]"))) return;
       const k = e.key.toLowerCase();
       if (k === "o") { e.preventDefault(); setOutline(!bus.outline); }
       else if (k === "h") { e.preventDefault(); highlightBoard.click(); }
