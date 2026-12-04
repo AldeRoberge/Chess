@@ -29,6 +29,7 @@ import { buildGraphFromConfig, clearSetup, defaultSetup, loadSetup, saveSetup, w
 import { listCameras, openCamera, openStream, type CameraDevice } from "./setup/devices";
 import { detectEnv } from "./setup/system";
 import { Sfx } from "./ui/sfx";
+import { openChannel } from "./ui/channel";
 import { SetupWizard } from "./ui/wizard";
 import { NodeEditor } from "./ui/editor";
 import { alignAllBoards } from "./ui/alignAll";
@@ -602,7 +603,11 @@ export function boot(root: HTMLElement): Boot {
       build: (c) => [...(c.dataset.tipBody ?? "Build").split(/(?<=\.)\s+/).map((t): CtxItem => ({ kind: "info", label: t, icon: "list" })), { kind: "separator" },
         { kind: "action", label: "Copy build info", run: () => void navigator.clipboard?.writeText(`${c.textContent ?? ""} ${c.dataset.tipBody ?? ""}`.trim()).catch(() => {}) },
         { kind: "action", icon: "refresh", label: "Check CI now", run: askCi },
-        { kind: "action", icon: "refresh", label: "Reload page", run: () => location.reload() }],
+        { kind: "action", icon: "refresh", label: "Reload page", run: () => {
+          try { if (typeof BroadcastChannel !== "undefined") { const ch = openChannel(); ch.postMessage({ type: "reload" }); ch.close(); } } catch { /* ignore */ }
+          if (typeof fetch === "function") void fetch(location.href, { cache: "reload" }).catch(() => {}).finally(() => location.reload());
+          else location.reload();
+        } }],
     });
   }
   let boardReadySince: number | null = null;
@@ -653,7 +658,7 @@ export function boot(root: HTMLElement): Boot {
     if (now - lastPost > 15 && bus.scene) { // one display frame at 60 Hz; a 33 ms gate here halved the 3D scene's update rate to 30 fps
       lastPost = now;
       const g = bus.game;
-      profiler.span("scene.post", () => world.post({ type: "state", scene: bus.scene, overlay: { game: g ? { last: g.last, lifted: g.lifted, diff: g.diff, status: g.status } : null, director: bus.director, hint: bus.engineHint, insight: bus.insight, clock: bus.clockView, pieces: bus.pieceView, outline: bus.outline, reconcile: bus.reconcile }, fx: bus.fxSpawns.splice(0) }));
+      profiler.span("scene.post", () => world.post({ type: "state", scene: bus.scene, overlay: { game: g ? { last: g.last, lifted: g.lifted, diff: g.diff, status: g.status } : null, director: bus.director, hint: bus.engineHint, insight: bus.insight, clock: bus.clockView, pieces: bus.pieceView, players: bus.playersView, outline: bus.outline, reconcile: bus.reconcile }, fx: bus.fxSpawns.splice(0) }));
     }
     if (now - lastHud > 250) {
       profiler.begin("hud");

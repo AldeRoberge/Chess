@@ -4,6 +4,7 @@ import { sqIndex } from "../vision/types";
 import { drawChevrons } from "./chevrons";
 import { drawClockOverlay, type ClockOverlay } from "./clockOverlay";
 import { drawPieceOverlay, type PieceOverlay } from "./pieceOverlay";
+import { drawPlayerOverlay, type PlayerOverlay } from "./playerOverlay";
 
 export interface OverlayInput {
   game: TrackResult | null;
@@ -16,6 +17,8 @@ export interface OverlayInput {
   outline?: boolean; reconcile?: { from: string; to: string; wrong: string } | null;
   /** Pieces projected onto the table (the piece-less game); null when the pieces are physical. */
   pieces?: PieceOverlay | null;
+  /** Player names projected onto the board. */
+  players?: PlayerOverlay | null;
   /** Board effects to paint in light on top (the output page keeps its own engine). */
   fx?: { draw(ctx: CanvasRenderingContext2D, px: number, now: number): void } | null;
   /** Squares the commentary is explaining ("this is known as a fork …"), and the name to write beside them. */
@@ -103,6 +106,7 @@ export function drawTableOverlay(ctx: CanvasRenderingContext2D, px: number, marg
     }
   }
   if (over && o.pieces) drawPieceOverlay(ctx, px, o.pieces, t, o.director?.seat?.angle ?? 0);
+  if (over && o.players) drawPlayerOverlay(ctx, px, o.players, t, o.flip);
   if (over && o.clock) drawClockOverlay(ctx, px, o.clock, t);
   ctx.restore();
 }

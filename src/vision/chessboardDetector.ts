@@ -218,27 +218,29 @@ export async function openWebcam(opts: {
     throw new Error("Could not acquire 2D canvas context for webcam capture.");
   }
 
+  const grabFrame = (): GrayFrame => {
+    const w = video.videoWidth || opts.width || 640;
+    const h = video.videoHeight || opts.height || 480;
+    if (canvas.width !== w || canvas.height !== h) {
+      canvas.width = w;
+      canvas.height = h;
+    }
+    ctx.drawImage(video, 0, 0, w, h);
+    const img = ctx.getImageData(0, 0, w, h);
+    const rgba = new Uint8ClampedArray(img.data);
+    const data = new Uint8ClampedArray(w * h);
+    for (let i = 0, j = 0; i < data.length; i++, j += 4) {
+      data[i] = Math.round(0.299 * rgba[j] + 0.587 * rgba[j + 1] + 0.114 * rgba[j + 2]);
+    }
+    return { width: w, height: h, data, rgba, t: performance.now(), source: opts.deviceId ?? "webcam" };
+  };
+
   return {
     stream,
     video,
-    grabFrame(): GrayFrame {
-      const w = video.videoWidth || opts.width || 640;
-      const h = video.videoHeight || opts.height || 480;
-      if (canvas.width !== w || canvas.height !== h) {
-        canvas.width = w;
-        canvas.height = h;
-      }
-      ctx.drawImage(video, 0, 0, w, h);
-      const img = ctx.getImageData(0, 0, w, h);
-      const rgba = new Uint8ClampedArray(img.data);
-      const data = new Uint8ClampedArray(w * h);
-      for (let i = 0, j = 0; i < data.length; i++, j += 4) {
-        data[i] = Math.round(0.299 * rgba[j] + 0.587 * rgba[j + 1] + 0.114 * rgba[j + 2]);
-      }
-      return { width: w, height: h, data, rgba, t: performance.now(), source: opts.deviceId ?? "webcam" };
-    },
+    grabFrame,
     grabCheckedFrame(): GrayFrame {
-      const frame = this.grabFrame();
+      const frame = grabFrame();
       const sig = checkCameraSignal(frame);
       if (!sig.ok) throw new Error(sig.error ?? "Camera video feed has no signal.");
       return frame;

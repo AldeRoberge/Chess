@@ -1,7 +1,9 @@
 import type { GrayFrame, Pt } from "../vision/types";
 import type { CalibCmd } from "./channel";
 import { squareToQuad } from "./quadMap";
-import { drawProjectedBoardGrid } from "../mapping/drawBoardGrid";
+import { drawProjectedBoardGrid, drawProjectedBoardOverlay } from "../mapping/drawBoardGrid";
+import { checkCameraSignal } from "../vision/chessboardDetector";
+import { detectArucoMarkers } from "../vision/aruco";
 
 export interface CameraOption {
   id: string;
@@ -28,6 +30,7 @@ export class ProjectorCalibrationView {
   readonly grid = document.createElement("button");
   readonly lines = document.createElement("button");
   readonly illuminate = document.createElement("button");
+  readonly outline = document.createElement("button");
   readonly applyBoard = document.createElement("button");
   private status = document.createElement("p");
   private pattern = document.createElement("canvas");
@@ -40,6 +43,10 @@ export class ProjectorCalibrationView {
   private keyed = document.createElement("canvas");
   private geometry = document.createElement("canvas");
   private details = document.createElement("ol");
+  private logBox = document.createElement("details");
+  private logPre = document.createElement("pre");
+  private logCopyBtn = document.createElement("button");
+  private logT0 = 0;
   private camBar = document.createElement("div");
   private camStatus = document.createElement("span");
   private camSelect = document.createElement("select");
@@ -53,24 +60,21 @@ export class ProjectorCalibrationView {
   constructor(projector: string, private readFrame: () => GrayFrame | null, private cameraFix?: CameraFixControl) {
     this.root.className = "projector-calibration"; this.root.setAttribute("role", "dialog"); this.root.setAttribute("aria-label", `Calibrate ${projector}`);
     const head = document.createElement("div"); head.className = "projector-calibration-head";
-    const title = document.createElement("h2"); title.textContent = `Calibrate projector: ${projector}`;
+    const title = document.createElement("h2"); title.textContent = `Calibrate ${projector}`;
     const lenses = document.createElement("div"); lenses.className = "projector-calibration-lenses";
     for (const [label, input, value] of [["Cam FOV°", this.cameraFov, "60"], ["Proj FOV°", this.projectorFov, "40"]] as const) {
       const l = document.createElement("label"); l.textContent = label + " "; input.type = "number"; input.min = "10"; input.max = "170"; input.value = value; l.append(input); lenses.append(l);
     }
     head.append(title, lenses);
 
-    const help = document.createElement("p"); help.className = "projector-calibration-tip muted";
-    help.textContent = "Focus the grid, click board corners a8→h8→h1→a1 in Camera, then Start calibration.";
-
     this.buildCameraBar();
 
     const previews = document.createElement("div"); previews.className = "projector-calibration-previews";
-    this.pattern.width = 640; this.pattern.height = 360; this.pattern.setAttribute("aria-label", "Projector pattern preview");
+    this.pattern.width = 640; this.pattern.height = 360;
     this.camera.width = 640; this.camera.height = 480; this.camera.setAttribute("aria-label", "Live camera preview");
-    this.keyed.width = 640; this.keyed.height = 480; this.keyed.setAttribute("aria-label", "Keyed camera difference");
-    this.geometry.width = 640; this.geometry.height = 480; this.geometry.setAttribute("aria-label", "Fitted projection grid in camera coordinates");
-    for (const [label, canvas] of [["Pattern", this.pattern], ["Camera (click a8→h8→h1→a1)", this.camera], ["Detected light", this.keyed], ["Fitted grid", this.geometry]] as const) {
+    this.keyed.width = 640; this.keyed.height = 480;
+    this.geometry.width = 640; this.geometry.height = 480; this.geometry.setAttribute("aria-label", "Calibration result and board grid");
+    for (const [label, canvas] of [["Camera (click a8 → h8 → h1 → a1)", this.camera], ["Calibration / Board Grid", this.geometry]] as const) {
       const pane = document.createElement("div"), caption = document.createElement("strong"); caption.textContent = label; pane.append(caption, canvas); previews.append(pane);
     }
 
@@ -103,11 +107,31 @@ export class ProjectorCalibrationView {
     });
 
     this.status.className = "projector-calibration-status";
-    this.status.setAttribute("role", "status"); this.status.textContent = "Ready. Check the camera view and focus the grid before starting.";
-    this.start.textContent = "Start calibration"; this.grid.textContent = "Focus grid"; this.lines.textContent = "Mapping lines"; this.illuminate.textContent = "Illuminate"; this.applyBoard.textContent = "Apply corners"; this.close.textContent = "Close";
-    const actions = document.createElement("div"); actions.className = "projector-calibration-actions"; actions.append(this.grid, this.lines, this.illuminate, this.applyBoard, this.start, this.close);
-    this.details.className = "projector-calibration-details"; this.details.setAttribute("aria-label", "Calibration measurements");
-    this.root.append(head, help, this.camBar, previews, this.status, actions, this.details);
+    this.status.setAttribute("role", "status"); this.status.textContent = "Ready.";
+    this.start.textContent = "Start calibration"; this.grid.textContent = "Show grid"; this.lines.textContent = "Lines"; this.illuminate.textContent = "Illuminate board"; this.outline.textContent = "Outline board"; this.applyBoard.textContent = "Apply corners"; this.close.textContent = "Close";
+    for (const toggle of [this.grid, this.illuminate, this.outline]) toggle.setAttribute("aria-pressed", "false");
+    const actions = document.createElement("div"); actions.className = "projector-calibration-actions"; actions.append(this.grid, this.illuminate, this.outline, this.applyBoard, this.start, this.close);
+
+    this.logBox.open = true;
+    this.logBox.style.cssText = "margin-top:8px;border:1px solid #2b3a4f;border-radius:6px;padding:6px 8px;background:#0a111d;color:#cde0f5;";
+    const logSummary = document.createElement("summary");
+    logSummary.style.cssText = "cursor:pointer;font:600 12px/1.4 sans-serif;display:flex;align-items:center;gap:8px;";
+    logSummary.textContent = "Calibration debug log";
+    this.logCopyBtn.type = "button";
+    this.logCopyBtn.textContent = "Copy log";
+    this.logCopyBtn.style.cssText = "margin-left:auto;font-size:11px;padding:2px 8px;";
+    this.logCopyBtn.onclick = (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      void navigator.clipboard?.writeText(this.logPre.textContent ?? "");
+      this.logCopyBtn.textContent = "Copied";
+      setTimeout(() => { this.logCopyBtn.textContent = "Copy log"; }, 1200);
+    };
+    logSummary.append(this.logCopyBtn);
+    this.logPre.style.cssText = "margin:6px 0 0;max-height:190px;overflow:auto;font:11px/1.45 ui-monospace,SFMono-Regular,Consolas,monospace;white-space:pre-wrap;word-break:break-word;";
+    this.logBox.append(logSummary, this.logPre);
+
+    this.root.append(head, this.camBar, previews, this.status, actions, this.logBox);
     this.showPattern({ kind: "black" }); this.refreshCamera(); this.refreshCamBar();
     this.timer = setInterval(() => { this.refreshCamera(); this.refreshCamBar(); }, 250);
   }
@@ -208,7 +232,7 @@ export class ProjectorCalibrationView {
         for (const c of cams) {
           const opt = document.createElement("option");
           opt.value = c.id;
-          opt.textContent = `${c.id} · ${c.label}${c.online ? "" : " (offline)"}`;
+          opt.textContent = `${c.label || c.id}${c.online ? "" : " (offline)"}`;
           this.camSelect.append(opt);
         }
       }
@@ -218,26 +242,43 @@ export class ProjectorCalibrationView {
     const missing = !this.lastFrame;
     this.camOnlineBtn.hidden = !sel || (sel.online && !missing);
     this.camOnlineBtn.textContent = sel && !sel.online ? "Turn online" : "Reconnect";
+    const selName = sel?.label || sel?.id || "webcam";
     if (!missing) {
-      this.camBar.dataset.tone = "ok";
-      this.camStatus.textContent = sel ? `Webcam: ${sel.id} · live` : "Webcam: live";
+      const sig = this.lastFrame ? checkCameraSignal(this.lastFrame) : null;
+      if (sig && !sig.ok) {
+        this.camBar.dataset.tone = "warn";
+        this.camStatus.textContent = sig.error ?? "Camera feed has no signal.";
+      } else {
+        this.camBar.dataset.tone = "ok";
+        this.camStatus.textContent = sel ? `${selName} · live` : "Camera live";
+      }
     } else {
       this.camBar.dataset.tone = "warn";
       if (!cams.length) this.camStatus.textContent = "Webcam missing — click Scan webcams to add one.";
-      else if (sel && !sel.online) this.camStatus.textContent = `${sel.id} is offline — turn online or scan webcams.`;
-      else this.camStatus.textContent = `No signal from ${sel?.id ?? "webcam"} — reconnect or scan webcams.`;
+      else if (sel && !sel.online) this.camStatus.textContent = `${selName} is offline — turn online or scan webcams.`;
+      else this.camStatus.textContent = `No signal from ${selName} — reconnect or scan webcams.`;
     }
   }
 
   getPoseInputs() { return { corners: this.boardCorners.slice(), width: this.camera.width, height: this.camera.height, cameraFov: Number(this.cameraFov.value), projectorFov: Number(this.projectorFov.value) }; }
   setStatus(text: string) { this.status.textContent = text; }
-  clearDetails() { this.details.replaceChildren(); }
-  addDetail(text: string) { const item = document.createElement("li"); item.textContent = text; this.details.append(item); }
+  clearDetails() {
+    this.details.replaceChildren();
+    this.logPre.textContent = "";
+    this.logT0 = performance.now();
+  }
+  addDetail(text: string) {
+    const item = document.createElement("li"); item.textContent = text; this.details.append(item);
+    const dt = ((performance.now() - (this.logT0 || performance.now())) / 1000).toFixed(2).padStart(6, " ");
+    this.logPre.textContent += `[+${dt}s] ${text}\n`;
+    this.logPre.scrollTop = this.logPre.scrollHeight;
+  }
   showPattern(cmd: CalibCmd) {
     const ctx = this.pattern.getContext("2d"); if (!ctx) return;
     const w = this.pattern.width, h = this.pattern.height;
     ctx.fillStyle = cmd.kind === "white" ? "#fff" : "#000"; ctx.fillRect(0, 0, w, h);
     if (cmd.kind === "boardgrid") drawProjectedBoardGrid(ctx, w, h, cmd.boardToProj);
+    if (cmd.kind === "boardoverlay") drawProjectedBoardOverlay(ctx, w, h, { boardToProj: cmd.boardToProj, illuminate: cmd.illuminate, grid: cmd.grid, outline: cmd.outline, projSize: { w: cmd.projW ?? 1280, h: cmd.projH ?? 720 } });
     if (cmd.kind === "cell") {
       const pw = cmd.projW ?? 1280, ph = cmd.projH ?? 720, col = cmd.sq % 8, row = Math.floor(cmd.sq / 8);
       const pts = [[col, row], [col + 1, row], [col + 1, row + 1], [col, row + 1]].map(([u, v]) => {
@@ -274,8 +315,8 @@ export class ProjectorCalibrationView {
   }
   showDifference(dark: GrayFrame, lit: GrayFrame, detected: Pt | null) {
     if (dark.width !== lit.width || dark.height !== lit.height) return;
-    this.keyed.width = lit.width; this.keyed.height = lit.height;
-    const ctx = this.keyed.getContext("2d"); if (!ctx) return;
+    this.geometry.width = lit.width; this.geometry.height = lit.height;
+    const ctx = this.geometry.getContext("2d"); if (!ctx) return;
     const image = ctx.createImageData(lit.width, lit.height);
     for (let i = 0; i < lit.data.length; i++) {
       const delta = Math.max(0, lit.data[i] - dark.data[i]);
@@ -336,6 +377,17 @@ export class ProjectorCalibrationView {
     }
     ctx.fillStyle = "#00ffff"; ctx.font = "bold 18px sans-serif";
     this.boardCorners.forEach((p, i) => { ctx.beginPath(); ctx.arc(p.x, p.y, 5, 0, 2 * Math.PI); ctx.fill(); ctx.fillText(["a8", "h8", "h1", "a1"][i], p.x + 7, p.y - 7); });
+    const aruco = detectArucoMarkers(frame);
+    if (aruco.length) {
+      ctx.strokeStyle = "#39ff14"; ctx.fillStyle = "#39ff14"; ctx.lineWidth = 2; ctx.font = "bold 14px sans-serif";
+      const names = ["a8", "h8", "h1", "a1"];
+      for (const m of aruco) {
+        ctx.beginPath();
+        m.corners.forEach((pt, idx) => idx ? ctx.lineTo(pt.x, pt.y) : ctx.moveTo(pt.x, pt.y));
+        ctx.closePath(); ctx.stroke();
+        ctx.fillText(`ID ${m.id}${names[m.id] ? ` (${names[m.id]})` : ""}`, m.center.x + 6, m.center.y - 6);
+      }
+    }
   }
   dispose() { clearInterval(this.timer); this.root.remove(); }
 }

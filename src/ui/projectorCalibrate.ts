@@ -1,13 +1,13 @@
 import { boardProjection } from "../mapping/boardProjection";
-import { runCircleCalibration, type CircleCalibPattern } from "../mapping/circleCalibration";
+import { fitHomographyRansac, runDotCalibration, type DotCalibPair, type DotCalibPattern } from "../mapping/dotCalibration";
 import { estimateCalibrationPoses } from "../mapping/poseEstimate";
 import { grabSettledFrame } from "../mapping/settledCapture";
 import { createSpatialTransform, projectorCoverageInCamera, validateAlignmentMm } from "../mapping/spatialMapping";
 import type { MappingConfig } from "../mapping/store";
-import { FRAME_H, FRAME_W } from "../sim/rigs";
+import { correspondencesFromProjectedAruco, detectArucoMarkers, projectedArucoGrid } from "../vision/aruco";
+import { checkCameraSignal } from "../vision/chessboardDetector";
 import { applyH } from "../vision/homography";
 import { sqName, type GrayFrame, type Pt } from "../vision/types";
-import { AutoAligner } from "./autoAlign";
 import type { CalibCmd } from "./channel";
 import { ProjectorCalibrationView, type CameraFixControl } from "./projectorCalibrationView";
 
@@ -34,132 +34,295 @@ export function openProjectorCalibration(opts: ProjectorCalibrateOpts): Projecto
   host.append(view.root);
   let closed = false;
   const show = (cmd: CalibCmd) => {
-    const full = cmd.kind === "square" || cmd.kind === "circle" || cmd.kind === "triangle" || cmd.kind === "boardgrid" || cmd.kind === "cell"
+    const full = cmd.kind === "square" || cmd.kind === "circle" || cmd.kind === "triangle" || cmd.kind === "boardgrid" || cmd.kind === "boardoverlay" || cmd.kind === "cell" || cmd.kind === "dot" || cmd.kind === "aruco"
       ? { ...cmd, projW: cmd.projW ?? projSize.w, projH: cmd.projH ?? projSize.h, head: i }
       : { ...cmd, head: i };
     view.showPattern(full);
     sendCalib(full);
   };
-  view.lines.onclick = () => { show({ kind: "lines" }); view.setStatus("Showing the sampled projector region. These lines are not yet aligned to a measured table or board."); };
-  view.illuminate.onclick = () => { show({ kind: "white" }); view.setStatus("White light is on. Mark the four board corners in the camera view in order a8, h8, h1, a1."); };
+
+  const toggles = { grid: false, illuminate: false, outline: false };
+  const syncToggles = () => {
+    view.grid.setAttribute("aria-pressed", String(toggles.grid));
+    view.illuminate.setAttribute("aria-pressed", String(toggles.illuminate));
+    view.outline.setAttribute("aria-pressed", String(toggles.outline));
+  };
+  const applyOverlay = () => {
+    syncToggles();
+    if (!toggles.grid && !toggles.illuminate && !toggles.outline) {
+      show({ kind: "end" });
+      view.setStatus("Projector overlay off.");
+      return;
+    }
+    const cal = cfg.calibration[p.id];
+    const ps = cal?.projSize ?? projSize;
+    show({
+      kind: "boardoverlay",
+      boardToProj: cal?.boardToProj,
+      illuminate: toggles.illuminate,
+      grid: toggles.grid,
+      outline: toggles.outline,
+      projW: ps.w,
+      projH: ps.h,
+    });
+    const active = [
+      toggles.illuminate && "illuminate board",
+      toggles.grid && "grid",
+      toggles.outline && "cyan outline",
+    ].filter(Boolean);
+    view.setStatus(`Showing: ${active.join(" + ")}.`);
+  };
+  const resetToggles = () => {
+    toggles.grid = false;
+    toggles.illuminate = false;
+    toggles.outline = false;
+    syncToggles();
+  };
+  const syncButtonVisibility = () => {
+    const cal = cfg.calibration[p.id];
+    const hasCal = !!cal && Number.isFinite(cal.rms) && cal.rms <= 8;
+    const hasBoard = !!cal?.boardToProj;
+    view.illuminate.hidden = !hasBoard;
+    view.outline.hidden = !hasBoard;
+    view.applyBoard.hidden = !hasCal;
+    view.start.classList.toggle("hot", !hasCal || !hasBoard);
+  };
+  syncButtonVisibility();
+
+  view.lines.onclick = () => { resetToggles(); show({ kind: "lines" }); view.setStatus("Showing mapping lines."); };
+  view.illuminate.onclick = () => {
+    if (!toggles.illuminate && !cfg.calibration[p.id]?.boardToProj) {
+      view.setStatus("Board not mapped yet — run calibration or Apply corners first to illuminate only the board.");
+      return;
+    }
+    toggles.illuminate = !toggles.illuminate;
+    applyOverlay();
+  };
+  view.outline.onclick = () => {
+    if (!toggles.outline && !cfg.calibration[p.id]?.boardToProj) {
+      view.setStatus("Board not mapped yet — run calibration or Apply corners first to outline the board.");
+      return;
+    }
+    toggles.outline = !toggles.outline;
+    applyOverlay();
+  };
+  view.grid.onclick = () => {
+    toggles.grid = !toggles.grid;
+    applyOverlay();
+  };
+  view.close.onclick = () => { closed = true; show({ kind: "end" }); view.dispose(); };
+
   view.applyBoard.onclick = () => {
     const input = view.getPoseInputs(), calibration = cfg.calibration[p.id], frame = readFrame();
-    if (!calibration || !Number.isFinite(calibration.rms) || calibration.rms > 5) { view.setStatus("Run a successful camera-to-projector calibration first."); return; }
-    if (!frame || input.corners.length !== 4 || input.width !== frame.width || input.height !== frame.height) { view.setStatus("Mark all four board corners in the live camera view first, in order a8, h8, h1, a1."); return; }
+    if (!calibration || !Number.isFinite(calibration.rms) || calibration.rms > 8) {
+      view.setStatus("Run calibration first.");
+      return;
+    }
+    if (!frame || input.corners.length !== 4 || input.width !== frame.width || input.height !== frame.height) {
+      view.setStatus("Mark 4 corners (a8, h8, h1, a1) or place ArUco markers 0–3.");
+      return;
+    }
     try {
-      const ps = calibration.projSize ?? projSize;
-      const h = boardProjection(input.corners, calibration.camToProj), points = input.corners.map(c => applyH(calibration.camToProj, c.x, c.y));
-      calibration.boardToProj = h; calibration.board = { cameraCorners: input.corners, projectorCorners: points, width: frame.width, height: frame.height, confidence: 1 };
-      onSave(); view.showBoard(frame, input.corners); show({ kind: "boardgrid", boardToProj: h, projW: ps.w, projH: ps.h });
-      view.setStatus("Board corners applied. Check that the cyan projected grid matches the physical board; select Live to return to content.");
-    } catch (error) { view.setStatus(`Could not use those board corners: ${error instanceof Error ? error.message : String(error)}`); }
-  };
-  view.grid.onclick = () => { show({ kind: "grid" }); view.setStatus("Focus grid displayed. Adjust the projector lens while watching the camera preview."); };
-  view.close.onclick = () => { closed = true; show({ kind: "end" }); view.dispose(); };
-  const previous = cfg.calibration[p.id];
-  if (previous && (!Number.isFinite(previous.rms) || previous.rms > 5)) view.setStatus(`Previous result is unreliable (RMS ${previous.rms.toFixed(1)} px). Focus the grid and run calibration again.`);
-  view.start.onclick = async () => {
-    view.start.disabled = true; view.grid.disabled = true; view.lines.disabled = true; view.illuminate.disabled = true; view.applyBoard.disabled = true; view.clearDetails();
-    const io = {
-      show: (cmd: CircleCalibPattern) => show(cmd),
-      grab: () => grabSettledFrame(readFrame, () => closed, 700, 6000, 2),
-    };
-    setStatus(`Calibrating ${p.id}…`);
-    view.setStatus("Capturing reference frames; allowing the projector and camera to settle after each pattern…");
-    try {
-      show({ kind: "white" });
-      view.setStatus("Illuminating the board and waiting for camera exposure to settle…");
-      const boardFrame = await io.grab();
-      const seed = boardSeed(boardFrame);
-      let alignFrame = boardFrame, alignSeed = seed;
-      if (boardFrame.width > FRAME_W || boardFrame.height > FRAME_H) {
-        const s = Math.min(FRAME_W / boardFrame.width, FRAME_H / boardFrame.height);
-        const aw = Math.max(1, Math.round(boardFrame.width * s)), ah = Math.max(1, Math.round(boardFrame.height * s));
-        const data = new Uint8ClampedArray(aw * ah);
-        for (let y = 0; y < ah; y++) {
-          const sy = Math.min(boardFrame.height - 1, Math.floor((y + 0.5) * boardFrame.height / ah));
-          for (let x = 0; x < aw; x++) {
-            const sx = Math.min(boardFrame.width - 1, Math.floor((x + 0.5) * boardFrame.width / aw));
-            data[y * aw + x] = boardFrame.data[sy * boardFrame.width + sx];
-          }
-        }
-        alignFrame = { width: aw, height: ah, data, t: boardFrame.t, source: boardFrame.source };
-        alignSeed = seed ? seed.map(pt => ({ x: pt.x * aw / boardFrame.width, y: pt.y * ah / boardFrame.height })) : null;
-      }
-      const board = new AutoAligner(alignFrame, alignSeed, 0, undefined, [], true);
-      // Board finding is helpful, but must not hold the projector scan hostage.
-      const searchDeadline = performance.now() + 2500;
-      while (!board.done && !closed && performance.now() < searchDeadline) {
-        board.step(20); view.setStatus(`Finding chessboard: ${board.label}`);
-        await new Promise<void>(resolve => setTimeout(resolve, 0));
-      }
-      if (closed) return;
-      const boardFound = board.phase === "done" && board.corners.length === 4 && board.confidence >= 0.45;
-      const boardCorners = boardFound
-        ? board.corners.map(pt => ({ x: pt.x * boardFrame.width / alignFrame.width, y: pt.y * boardFrame.height / alignFrame.height }))
-        : (seed ?? []);
-      if (boardCorners.length === 4) {
-        view.showBoard(boardFrame, boardCorners);
-        view.addDetail(boardFound ? `Chessboard fit: ${Math.round(board.confidence * 100)}% confidence. Verify the grid and orientation.` : "Using the connected board reader's corners. Verify the grid and orientation.");
-      } else view.addDetail("Board not found quickly. Mark its corners in the camera preview to map the board.");
-      view.addDetail("Measuring center circle, 4 smaller circles, and 3 verification triangles…");
-      const out = await runCircleCalibration(io, projSize, (step) => {
-        view.showDifference(step.dark, step.lit, step.detection?.center ?? null);
-        const kind = step.stage === "center" ? "Center circle" : step.stage === "circle" ? "Small circle" : "Triangle";
-        const info = step.detection
-          ? `found at (${Math.round(step.detection.center.x)}, ${Math.round(step.detection.center.y)}), r≈${step.detection.radius.toFixed(1)}px`
-          : "not detected";
-        const message = `${kind} (${step.index}/${step.total}): ${info}`;
-        view.addDetail(message); view.setStatus(message); setStatus(message);
-      });
-      if (closed) return;
-      if (!out || !Number.isFinite(out.rms) || !Number.isFinite(out.validationRms) || out.rms > 15 || out.validationRms > 20) {
-        const msg = out
-          ? `Calibration rejected: circle fit ${out.rms.toFixed(2)}px, triangle check ${out.validationRms.toFixed(2)}px. Existing calibration retained.`
-          : "Calibration could not locate enough projected circles/triangles. Check camera coverage and exposure; existing calibration retained.";
-        setStatus(msg); view.setStatus(msg);
-      } else {
-        view.addDetail(`Circle fit ${out.rms.toFixed(2)}px RMS (${out.circles} circles); triangle check ${out.validationRms.toFixed(2)}px RMS (${out.triangles} triangles).`);
-        view.addDetail(`Accepted ${out.accepted}/${out.accepted + out.rejected} correspondences in ${(out.durationMs / 1000).toFixed(2)}s · confidence ${Math.round(out.confidence * 100)}%.`);
-        view.setCoverage(projectorCoverageInCamera(out.camToProj, projSize.w, projSize.h));
-        const input = view.getPoseInputs();
-        const manual = input.corners.length === 4 && input.width === boardFrame.width && input.height === boardFrame.height;
-        const corners = manual ? input.corners : boardCorners;
-        const projectedCorners = corners.map(c => applyH(out.camToProj, c.x, c.y));
-        let boardToProj: number[] | undefined;
-        try { if (corners.length === 4) boardToProj = boardProjection(corners, out.camToProj); } catch { /* invalid board quadrilateral */ }
-        const boardMapping = boardToProj && projectedCorners.every(c => Number.isFinite(c.x) && Number.isFinite(c.y))
-          ? { cameraCorners: corners.map(c => ({ ...c })), projectorCorners: projectedCorners, width: boardFrame.width, height: boardFrame.height, confidence: manual ? 1 : board.confidence } : undefined;
-        if (manual && boardMapping) { view.showBoard(boardFrame, corners); view.addDetail("Using the four manually marked board corners for projected placement."); }
-        if (corners.length === 4) {
-          try {
-            const spatial = createSpatialTransform(corners, out.camToProj);
-            const err = validateAlignmentMm(spatial, out.validationPairs, 2.0);
-            if (err.count > 0) view.addDetail(`Board alignment error: mean ${err.meanMm.toFixed(2)}mm, RMS ${err.rmsMm.toFixed(2)}mm, max ${err.maxMm.toFixed(2)}mm.`);
-          } catch { /* degenerate board transform */ }
-        }
-        if (boardToProj) {
-          const b2p = boardToProj;
-          view.setCellPickHandler(sq => {
-            show({ kind: "cell", boardToProj: b2p, sq, color: "#00ffaa" });
-            view.setStatus(`Highlighting square ${sqName(sq)} on the physical board.`);
-          });
-        }
-        let poses: ReturnType<typeof estimateCalibrationPoses> | undefined;
-        let poseStatus: string;
-        try { poses = estimateCalibrationPoses(corners, boardFrame.width, boardFrame.height, out.camToProj, input.cameraFov, input.projectorFov, projSize); poseStatus = "Estimated camera and projector positions are shown in 3D."; }
-        catch (error) { poseStatus = `3D positions unavailable: ${error instanceof Error ? error.message : String(error)}`; }
-        cfg.calibration[p.id] = { camToProj: out.camToProj, rms: out.rms, projSize, board: boardMapping, boardToProj, poses };
-        if (poses) cfg.projectors[i] = { ...cfg.projectors[i], pos: poses.projector.pos, target: poses.projector.target, fovY: poses.projectorFov, aspect: projSize.w / projSize.h };
-        onSave(poses);
-        const msg = `${p.id} calibrated: circle fit ${out.rms.toFixed(2)}px RMS; triangle check ${out.validationRms.toFixed(2)}px. ${boardMapping ? "Chessboard mapped; verify its orientation." : "Chessboard not found; projector mapping saved without board placement."} ${poseStatus}`;
-        setStatus(msg); view.setStatus(msg);
-      }
+      const h = boardProjection(input.corners, calibration.camToProj);
+      const points = input.corners.map((c) => applyH(calibration.camToProj, c.x, c.y));
+      calibration.boardToProj = h;
+      calibration.board = { cameraCorners: input.corners, projectorCorners: points, width: frame.width, height: frame.height, confidence: 1 };
+      onSave();
+      view.showBoard(frame, input.corners);
+      syncButtonVisibility();
+      toggles.grid = true;
+      applyOverlay();
+      view.setStatus("Board corners applied.");
     } catch (error) {
-      if (!closed) { const msg = `Calibration failed: ${error instanceof Error ? error.message : String(error)}`; setStatus(msg); view.setStatus(msg); }
-    } finally {
-      if (!closed) { show({ kind: "end" }); view.start.disabled = false; view.grid.disabled = false; view.lines.disabled = false; view.illuminate.disabled = false; view.applyBoard.disabled = false; }
+      view.setStatus(`Invalid board corners: ${error instanceof Error ? error.message : String(error)}`);
     }
   };
+
+  const previous = cfg.calibration[p.id];
+  if (previous && (!Number.isFinite(previous.rms) || previous.rms > 8)) {
+    view.setStatus(`Previous calibration unreliable (RMS ${previous.rms.toFixed(1)} px).`);
+  }
+
+  view.start.onclick = async () => {
+    resetToggles();
+    view.clearDetails();
+    view.start.disabled = true; view.grid.disabled = true; view.lines.disabled = true; view.illuminate.disabled = true; view.outline.disabled = true; view.applyBoard.disabled = true;
+    const fmtPt = (pt: Pt) => `(${pt.x.toFixed(1)}, ${pt.y.toFixed(1)})`;
+    const io = {
+      show: (cmd: DotCalibPattern) => show(cmd),
+      grab: () => grabSettledFrame(readFrame, () => closed, 400, 3500, 2),
+    };
+    setStatus(`Calibrating ${p.id}…`);
+    view.setStatus("Checking camera signal…");
+    view.addDetail(`Start calibration for projector "${p.id}" (projSize=${projSize.w}x${projSize.h})`);
+    try {
+      const initial = readFrame();
+      if (!initial) throw new Error("No live camera frame. Check camera connection.");
+      const sig = checkCameraSignal(initial);
+      view.addDetail(`Camera frame: ${initial.width}x${initial.height} src="${initial.source ?? "unknown"}" luma=[${sig.min}..${sig.max}] mean=${sig.mean.toFixed(1)} ok=${sig.ok}`);
+      if (!sig.ok) throw new Error(sig.error ?? "Camera video feed has no signal.");
+
+      // 1. Multi-scale / multi-position projected ArUco calibration
+      const arucoAttempts = [
+        { label: "compact center", scale: 0.12, inset: 0.36, offsetX: 0, offsetY: 0 },
+        { label: "medium spread", scale: 0.16, inset: 0.28, offsetX: 0, offsetY: 0 },
+        { label: "small shifted", scale: 0.09, inset: 0.38, offsetX: 0.05, offsetY: -0.04 },
+      ];
+      let arucoFrame = initial;
+      const allArucoPairs: { proj: Pt; cam: Pt }[] = [];
+      const seenMarkerIds = new Set<number>();
+
+      for (const attempt of arucoAttempts) {
+        const specs = projectedArucoGrid(projSize.w, projSize.h, attempt);
+        view.addDetail(`ArUco "${attempt.label}": ${specs.map((s) => `id=${s.id}@(${Math.round(s.x)},${Math.round(s.y)}) s=${s.size}`).join(", ")}`);
+        show({ kind: "aruco", markers: specs, projW: projSize.w, projH: projSize.h });
+        view.setStatus(`Projecting ArUco (${attempt.label})…`);
+        arucoFrame = await grabSettledFrame(readFrame, () => closed, 400, 3000, 2);
+        if (closed) return;
+        const aSig = checkCameraSignal(arucoFrame);
+        const detected = detectArucoMarkers(arucoFrame);
+        view.addDetail(`  frame luma=[${aSig.min}..${aSig.max}] mean=${aSig.mean.toFixed(1)} -> detected ${detected.length} marker(s)`);
+        for (const m of detected) {
+          view.addDetail(`    id=${m.id} hamming=${m.hamming} center=${fmtPt(m.center)} corners=[${m.corners.map(fmtPt).join(" ")}]`);
+          seenMarkerIds.add(m.id);
+        }
+        const pairs = correspondencesFromProjectedAruco(detected, specs);
+        allArucoPairs.push(...pairs);
+        if (seenMarkerIds.size >= 3 && allArucoPairs.length >= 12) break;
+      }
+
+      let camToProj: number[] = [];
+      let rmsError = Infinity;
+      let usedCount = 0;
+      let totalCount = allArucoPairs.length;
+      let calibMethod = "ArUco";
+      let inlierPairs: { proj: Pt; cam: Pt }[] = [];
+
+      if (seenMarkerIds.size >= 2 && allArucoPairs.length >= 8) {
+        const dotLike: DotCalibPair[] = allArucoPairs.map((pair) => ({
+          proj: pair.proj,
+          cam: pair.cam,
+          detection: { center: pair.cam, area: 100, peak: 200, meanStrength: 200, clipped: false, compactness: 1 },
+        }));
+        const fit = fitHomographyRansac(dotLike, { inlierThresholdPx: 8.0, minInliers: 6 });
+        camToProj = fit.camToProj;
+        rmsError = fit.rmsError;
+        usedCount = fit.inliers.length;
+        inlierPairs = fit.inliers.map((x) => ({ proj: x.proj, cam: x.cam }));
+        view.addDetail(`ArUco RANSAC: ${fit.inliers.length}/${allArucoPairs.length} inliers, ${fit.outliers.length} outliers, RMS=${Number.isFinite(rmsError) ? rmsError.toFixed(2) : "Infinity"}px`);
+        for (const o of fit.outliers) {
+          view.addDetail(`  ArUco outlier: cam=${fmtPt(o.cam)} -> proj=${fmtPt(o.proj)}`);
+        }
+      } else {
+        view.addDetail(`ArUco insufficient (${seenMarkerIds.size} unique markers, ${allArucoPairs.length} corners); falling back to 12-dot scan.`);
+      }
+
+      // 2. If fewer than 2 unique projected ArUco markers were detected, fall back to 12-dot scan
+      if (!camToProj.length || !Number.isFinite(rmsError) || rmsError > 12) {
+        calibMethod = "Dots";
+        view.setStatus(`Detected ${seenMarkerIds.size} ArUco marker(s); running 12-dot calibration…`);
+        const out = await runDotCalibration(io, projSize, {
+          cols: 4,
+          rows: 3,
+          inlierThresholdPx: 6.0,
+          minInliers: 6,
+          onStep: (step) => {
+            view.showDifference(step.dark, step.lit, step.detection?.center ?? null);
+            if (step.detection) {
+              const d = step.detection;
+              view.addDetail(`Dot ${step.index}/${step.total} proj=${fmtPt(step.proj)} -> cam=${fmtPt(d.center)} area=${d.area} peak=${d.peak.toFixed(1)} mean=${d.meanStrength.toFixed(1)} compact=${d.compactness.toFixed(2)} clipped=${d.clipped}`);
+            } else {
+              view.addDetail(`Dot ${step.index}/${step.total} proj=${fmtPt(step.proj)} -> REJECTED (${step.rejectReason ?? "missed"})`);
+            }
+            const msg = step.detection
+              ? `Dot ${step.index}/${step.total}: (${Math.round(step.detection.center.x)}, ${Math.round(step.detection.center.y)})`
+              : `Dot ${step.index}/${step.total}: ${step.rejectReason ?? "missed"}`;
+            view.setStatus(msg);
+            setStatus(msg);
+          },
+        });
+        if (closed) return;
+        camToProj = out.camToProj;
+        rmsError = out.rmsError;
+        usedCount = out.inliers.length;
+        totalCount = out.totalDots;
+        inlierPairs = out.inliers.map((x) => ({ proj: x.proj, cam: x.cam }));
+        view.addDetail(`Dot RANSAC: inliers=${out.inliers.length}/${out.totalDots}, outliers=${out.outliers.length}, rejected=${out.rejectedDetections.length}, RMS=${Number.isFinite(out.rmsError) ? out.rmsError.toFixed(2) : "Infinity"}px (${(out.durationMs / 1000).toFixed(2)}s)`);
+        for (const o of out.outliers) {
+          const mapped = camToProj.length === 9 ? applyH(camToProj, o.cam.x, o.cam.y) : null;
+          const errPx = mapped ? Math.hypot(mapped.x - o.proj.x, mapped.y - o.proj.y).toFixed(1) : "?";
+          view.addDetail(`  Dot outlier: proj=${fmtPt(o.proj)} cam=${fmtPt(o.cam)} err=${errPx}px`);
+        }
+      }
+
+      if (!camToProj.length || !Number.isFinite(rmsError) || rmsError > 12) {
+        const msg = `Calibration failed (${calibMethod}: ${usedCount}/${totalCount}, RMS ${Number.isFinite(rmsError) ? rmsError.toFixed(1) : "∞"} px).`;
+        view.addDetail(`FAILED: ${msg}`);
+        setStatus(msg); view.setStatus(msg);
+        return;
+      }
+
+      view.addDetail(`camToProj = [${camToProj.map((v) => v.toFixed(5)).join(", ")}]`);
+
+      // 3. Board corners: use manually clicked corners or boardSeed
+      const input = view.getPoseInputs();
+      const manual = input.corners.length === 4 && input.width === arucoFrame.width && input.height === arucoFrame.height;
+      const seed = boardSeed(arucoFrame);
+      const boardCorners = manual ? input.corners : (seed ?? []);
+      view.addDetail(`Board corners (${manual ? "manual" : seed ? "boardSeed" : "none"}): ${boardCorners.length === 4 ? boardCorners.map(fmtPt).join(" ") : "not available"}`);
+      if (boardCorners.length === 4) view.showBoard(arucoFrame, boardCorners);
+
+      view.setCoverage(projectorCoverageInCamera(camToProj, projSize.w, projSize.h));
+      const corners = boardCorners;
+      const projectedCorners = corners.map((c) => applyH(camToProj, c.x, c.y));
+      let boardToProj: number[] | undefined;
+      try { if (corners.length === 4) boardToProj = boardProjection(corners, camToProj); } catch { /* invalid quad */ }
+
+      const boardMapping = boardToProj && projectedCorners.every((c) => Number.isFinite(c.x) && Number.isFinite(c.y))
+        ? { cameraCorners: corners.map((c) => ({ ...c })), projectorCorners: projectedCorners, width: arucoFrame.width, height: arucoFrame.height, confidence: manual ? 1 : 0.7 }
+        : undefined;
+
+      if (corners.length === 4) {
+        try {
+          const spatial = createSpatialTransform(corners, camToProj);
+          validateAlignmentMm(spatial, inlierPairs, 2.0);
+        } catch { /* ignore */ }
+      }
+      if (boardToProj) {
+        const b2p = boardToProj;
+        view.setCellPickHandler((sq) => {
+          show({ kind: "cell", boardToProj: b2p, sq, color: "#00ffaa" });
+          view.setStatus(`Highlighting ${sqName(sq)}.`);
+        });
+      }
+
+      let poses: ReturnType<typeof estimateCalibrationPoses> | undefined;
+      try {
+        poses = estimateCalibrationPoses(corners, arucoFrame.width, arucoFrame.height, camToProj, input.cameraFov, input.projectorFov, projSize);
+      } catch { /* 3D pose optional */ }
+
+      cfg.calibration[p.id] = { camToProj, rms: rmsError, projSize, board: boardMapping, boardToProj, poses };
+      if (poses) cfg.projectors[i] = { ...cfg.projectors[i], pos: poses.projector.pos, target: poses.projector.target, fovY: poses.projectorFov, aspect: projSize.w / projSize.h };
+      onSave(poses);
+      syncButtonVisibility();
+
+      const boardNote = boardMapping ? "Board mapped" : "Click 4 board corners to map board";
+      const msg = `Calibrated (${calibMethod}): ${usedCount}/${totalCount} · ${rmsError.toFixed(2)} px RMS · ${boardNote}.`;
+      setStatus(msg); view.setStatus(msg);
+    } catch (error) {
+      if (!closed) {
+        const msg = error instanceof Error ? error.message : String(error);
+        setStatus(msg); view.setStatus(msg);
+      }
+    } finally {
+      if (!closed) {
+        show({ kind: "end" });
+        view.start.disabled = false; view.grid.disabled = false; view.lines.disabled = false; view.illuminate.disabled = false; view.outline.disabled = false; view.applyBoard.disabled = false;
+      }
+    }
+  };
+  queueMicrotask(() => {
+    if (!closed && !view.start.disabled) view.start.click();
+  });
   return view;
 }

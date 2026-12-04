@@ -528,6 +528,10 @@ describe("board white light and projectors step", () => {
     const modal = w.root.querySelector(".projector-calibration")!;
     expect(modal).toBeTruthy();
     expect(modal.querySelector(".projector-calibration-cam-status")?.textContent).toContain("Webcam missing");
+    expect([...modal.querySelectorAll("button")].find((b) => b.textContent === "Illuminate board")!.hidden).toBe(true);
+    expect([...modal.querySelectorAll("button")].find((b) => b.textContent === "Outline board")!.hidden).toBe(true);
+    expect([...modal.querySelectorAll("button")].find((b) => b.textContent === "Apply corners")!.hidden).toBe(true);
+    expect([...modal.querySelectorAll("button")].find((b) => b.textContent === "Start calibration")!.classList.contains("hot")).toBe(true);
 
     const scanBtn = [...modal.querySelectorAll("button")].find((b) => b.textContent === "Scan webcams")!;
     scanBtn.click();
@@ -567,6 +571,50 @@ describe("board white light and projectors step", () => {
 
     expect(w.cfg.cameras[0].online).toBe(true);
     expect(d.openCamera).toHaveBeenCalledWith("d1");
+    w.destroy();
+    vi.unstubAllGlobals();
+  });
+
+  it("supports independent Show grid, Illuminate board, and Outline board toggles", () => {
+    FakeChan.all = [];
+    vi.stubGlobal("BroadcastChannel", FakeChan);
+    vi.spyOn(window, "open").mockReturnValue({ closed: false } as any);
+    const { w } = make(defaultSetup());
+    const ch = FakeChan.all[0];
+    go(w, STEPS.findIndex((s) => s.id === "projectors"));
+    (w as any).mapping.calibration["wall-L"] = {
+      camToProj: [1, 0, 0, 0, 1, 0, 0, 0, 1],
+      boardToProj: [100, 0, 100, 0, 100, 100, 0, 0, 1],
+      rms: 1.2,
+    };
+    const openBtn = [...w.root.querySelectorAll(".halo-extra .sys-row")[0].querySelectorAll("button")].find((b) => b.textContent?.includes("Open output"))!;
+    openBtn.click();
+    const calBtn = [...w.root.querySelectorAll(".halo-extra .sys-row")[0].querySelectorAll("button")].find((b) => b.textContent?.toLowerCase().includes("calibrate"))!;
+    calBtn.click();
+
+    const modal = w.root.querySelector(".projector-calibration")!;
+    const gridBtn = [...modal.querySelectorAll("button")].find((b) => b.textContent === "Show grid")!;
+    const illumBtn = [...modal.querySelectorAll("button")].find((b) => b.textContent === "Illuminate board")!;
+    const outlineBtn = [...modal.querySelectorAll("button")].find((b) => b.textContent === "Outline board")!;
+
+    gridBtn.click();
+    illumBtn.click();
+    outlineBtn.click();
+
+    expect(gridBtn.getAttribute("aria-pressed")).toBe("true");
+    expect(illumBtn.getAttribute("aria-pressed")).toBe("true");
+    expect(outlineBtn.getAttribute("aria-pressed")).toBe("true");
+    expect(ch.sent.at(-1)).toMatchObject({
+      type: "calib",
+      cmd: { kind: "boardoverlay", illuminate: true, grid: true, outline: true, head: 0 },
+    });
+
+    // Turning all three off returns to live/end
+    gridBtn.click();
+    illumBtn.click();
+    outlineBtn.click();
+    expect(ch.sent.at(-1)).toEqual({ type: "calib", cmd: { kind: "end", head: 0 } });
+
     w.destroy();
     vi.unstubAllGlobals();
   });

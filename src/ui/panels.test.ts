@@ -380,4 +380,29 @@ describe("WorldPanel", () => {
     fire("g"); expect(ch.sent.at(-1)).toEqual({ type: "calib", cmd: { kind: "boardgrid", boardToProj: [10, 0, 100, 0, 10, 100, 0, 0, 1], projW: 1920, projH: 1080, head: 2 } });
     fire("g"); expect(ch.sent.at(-1)).toEqual({ type: "calib", cmd: { kind: "end" } });
   });
+  it("shows Highlight board and Outline board in the table projector row", () => {
+    const { p, ch } = make();
+    const tableRow = [...p.root.querySelectorAll(".rig-row")].find((r) => r.querySelector("b")?.textContent === "table")!;
+    expect(tableRow).toBeTruthy();
+    const rowBtn = (label: string) => [...tableRow.querySelectorAll("button")].find((b) => b.textContent === label)!;
+    const hb = rowBtn("Highlight board");
+    const ob = rowBtn("Outline board");
+    expect(hb).toBeTruthy();
+    expect(ob).toBeTruthy();
+
+    hb.click();
+    expect(ch.sent.at(-1)).toEqual({ type: "calib", cmd: { kind: "white", head: 2 } });
+    expect(hb.classList.contains("on")).toBe(true);
+    hb.click();
+    expect(ch.sent.at(-1)).toEqual({ type: "calib", cmd: { kind: "end", head: 2 } });
+    expect(hb.classList.contains("on")).toBe(false);
+
+    expect(bus.outline).toBe(false);
+    ob.click();
+    expect(bus.outline).toBe(true);
+    expect(ob.classList.contains("on")).toBe(true);
+    ob.click();
+    expect(bus.outline).toBe(false);
+    expect(ob.classList.contains("on")).toBe(false);
+  });
 });

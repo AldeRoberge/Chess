@@ -691,6 +691,9 @@ body.simple .simple-input{display:block;flex:none;border:1px solid var(--border,
 .projector-calibration-previews canvas{display:block;width:100%;height:auto;aspect-ratio:4/3;object-fit:contain;background:#05080b;border:1px solid var(--line);border-radius:var(--radius)}
 .projector-calibration-status{font-size:var(--t-sm,13px);margin:4px 0}
 .projector-calibration-actions{display:flex;gap:6px;flex-wrap:wrap;margin:6px 0 2px}
+.projector-calibration-actions button[hidden]{display:none}
+.projector-calibration-actions button.hot{background:#2b7fff;color:#fff;border-color:#66b8ff;font-weight:600}
+.projector-calibration-actions button[aria-pressed="true"]{background:#0d4f73;color:#e6f9ff;border-color:#00e5ff;box-shadow:0 0 0 1px rgba(0,229,255,.45)}
 @media(max-width:1199px){.projector-calibration{width:min(960px,94vw)}.projector-calibration-previews{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}}
 @media(max-width:650px){.projector-calibration-previews{grid-template-columns:1fr}}
 

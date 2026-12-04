@@ -14,8 +14,10 @@ export type CalibCmd =
   | { kind: "boardgrid"; boardToProj: number[]; projW?: number; projH?: number; head?: number }
   | { kind: "cell"; boardToProj: number[]; sq: number; color?: string; projW?: number; projH?: number; head?: number }
   | { kind: "boardhighlight"; boardToProj: number[]; projW?: number; projH?: number; head?: number }
+  | { kind: "boardoverlay"; boardToProj?: number[]; illuminate?: boolean; grid?: boolean; outline?: boolean; projW?: number; projH?: number; head?: number }
   | { kind: "pairs"; color: "red" | "green" | "blue"; head?: number }
   | { kind: "dot"; x: number; y: number; r?: number; projW?: number; projH?: number; head?: number }
+  | { kind: "aruco"; markers: { id: number; x: number; y: number; size: number }[]; projW?: number; projH?: number; head?: number }
   | { kind: "circle"; x: number; y: number; r: number; projW?: number; projH?: number; head?: number }
   | { kind: "triangle"; x: number; y: number; size: number; angle?: number; projW?: number; projH?: number; head?: number }
   | { kind: "square"; x: number; y: number; size: number; projW?: number; projH?: number; head?: number }
@@ -25,7 +27,8 @@ export type OutMsg =
   | { type: "state"; scene: SceneState; overlay: { game: Pick<TrackResult, "last" | "lifted" | "diff" | "status"> | null; director: DirectorOut | null; hint: { from: string; to: string } | null; clock?: ClockOverlay | null; pieces?: PieceOverlay | null }; fx?: FxCall[] }
   | { type: "calib"; cmd: CalibCmd }
   | { type: "mapping" }
-  | { type: "ping"; head?: number };
+  | { type: "ping"; head?: number }
+  | { type: "reload" };
 export type InMsg =
   | { type: "size"; index: number; w: number; h: number }
   | { type: "closed"; index: number };

@@ -126,7 +126,7 @@ const NODE_ICON: Record<string, string> = {
   "narration.narrator": "chat", "narration.ai": "brain", "narration.speech": "voice",
   "scene.cues": "lamp", "scene.output": "speaker",
   "tracking.pose": "people", "sim.pose": "walk", "sim.person": "opponent", "sim.scenario": "film", "sim.player": "opponent", "sim.desktop": "hand", "world.virtual": "cube",
-  "experience.director": "spark", "clock.reader": "clock", "clock.overlay": "projector",
+  "experience.director": "spark", "clock.reader": "clock", "clock.overlay": "projector", "projection.players": "projector",
 };
 const CAT_ICON: Record<string, string> = { Source: "camera", Vision: "eye", Game: "knight", Narration: "chat", Scene: "lamp", Output: "sound", Tracking: "people", Experience: "spark", Effects: "spark" };
 export const nodeIcon = (type: string, category: string, size = 16): string => icon(NODE_ICON[type] ?? CAT_ICON[category] ?? "spark", size);

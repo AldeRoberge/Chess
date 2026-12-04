@@ -225,4 +225,48 @@ const pieces: NodeSpec = {
   dispose() { bus.pieceView = null; virtualTable.piecesVisible = true; },
 };
 
-export const projectedPlugin: Plugin = { id: "projected", name: "Projected pieces", register: (r) => { r.register(hands); r.register(touch); r.register(virtual); r.register(dragDrop); r.register(pieces); } };
+/* ───────── Players projection ───────── */
+
+interface PlayersState { white: string; black: string; position: "edge" | "margin" | "off"; turn: "w" | "b" | null }
+const players: NodeSpec<PlayersState> = {
+  type: "projection.players", title: "Players projection", category: "Output",
+  desc: "Projects the white and black players' names onto the board, facing each player's side. Wire Game to highlight whose turn it is.",
+  inputs: [{ id: "game", type: "game" }],
+  outputs: [],
+  params: [
+    { id: "white", kind: "text", label: "White player", value: "White" },
+    { id: "black", kind: "text", label: "Black player", value: "Black" },
+    { id: "position", kind: "select", label: "Place on", options: ["edge", "margin", "off"], labels: ["Board edge", "Table margin", "Off"], value: "edge" },
+    { id: "highlightTurn", kind: "bool", label: "Highlight active turn", value: true },
+    { id: "scale", kind: "number", label: "Text size", min: 0.5, max: 2, step: 0.1, value: 1 },
+  ],
+  previewSize: [140, 48],
+  init: () => ({ white: "White", black: "Black", position: "edge", turn: null }),
+  process({ game }, { params, state, setFidelity }) {
+    const pos = String(params.position) as "edge" | "margin" | "off";
+    const white = String(params.white ?? "");
+    const black = String(params.black ?? "");
+    const g = game as TrackResult | undefined;
+    const turn = params.highlightTurn && g && !g.over ? g.turn : null;
+    state.white = white; state.black = black; state.position = pos; state.turn = turn;
+    if (pos === "off" || (!white.trim() && !black.trim())) { bus.playersView = null; setFidelity(null); return; }
+    bus.playersView = { white, black, position: pos, turn, scale: Number(params.scale) };
+    setFidelity(null);
+  },
+  dispose() { bus.playersView = null; },
+  preview(ctx, w, h, s) {
+    ctx.fillStyle = "#04101c"; ctx.fillRect(0, 0, w, h);
+    ctx.font = `600 11px "Chakra Petch",system-ui,sans-serif`; ctx.textBaseline = "middle"; ctx.textAlign = "left";
+    const row = (y: number, label: string, active: boolean, light: boolean) => {
+      ctx.beginPath(); ctx.arc(12, y, 4, 0, Math.PI * 2);
+      ctx.fillStyle = light ? "#f6f3e8" : "#262421"; ctx.fill();
+      ctx.strokeStyle = active ? "#62e3a4" : "rgba(210,225,245,.6)"; ctx.lineWidth = active ? 1.5 : 1; ctx.stroke();
+      ctx.fillStyle = s.position === "off" ? "#5a6b82" : active ? "#62e3a4" : "#b9c6e4";
+      ctx.fillText(label.trim() || "—", 22, y, w - 30);
+    };
+    row(h * 0.33, s.black, s.turn === "b", false);
+    row(h * 0.7, s.white, s.turn === "w", true);
+  },
+};
+
+export const projectedPlugin: Plugin = { id: "projected", name: "Projected pieces", register: (r) => { r.register(hands); r.register(touch); r.register(virtual); r.register(dragDrop); r.register(pieces); r.register(players); } };

@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { Graph } from "../core/graph";
 import { bus } from "../core/bus";
 import { createRegistry } from ".";
@@ -12,7 +12,7 @@ import { Chess } from "chess.js";
 import { triangulateHand } from "./projected";
 import { WORKFLOWS } from "../workflows";
 
-beforeEach(() => { bus.pieceView = null; bus.game = null; bus.events.length = 0; virtualTable.reset(); virtualTable.piecesVisible = true; });
+beforeEach(() => { bus.pieceView = null; bus.playersView = null; bus.game = null; bus.events.length = 0; virtualTable.reset(); virtualTable.piecesVisible = true; });
 
 describe("tracking.touch", () => {
   it("has a gap between touching and letting go, and passes a mouse's own `down` through", () => {
@@ -166,5 +166,61 @@ describe("organising the piece-less demo", () => {
     const g = JSON.parse(JSON.stringify(WORKFLOWS.find((x) => x.id === "pieceless")!.graph));
     organize(g);
     expect(g.groups.map((s: any) => s.title)).toEqual(["Demo & input", "Game & experience", "Output: sound & narration"]);
+  });
+});
+
+describe("projection.players", () => {
+  it("publishes white and black player names, tracks the active turn, and clears when off or disposed", () => {
+    const n = node("projection.players", { white: "Alice", black: "Bob", position: "edge", scale: 1.2 });
+    n.run({ game: { turn: "b", over: false } });
+    expect(bus.playersView).toEqual({ white: "Alice", black: "Bob", position: "edge", turn: "b", scale: 1.2 });
+
+    n.params.highlightTurn = false;
+    n.run({ game: { turn: "b", over: false } });
+    expect(bus.playersView?.turn).toBeNull();
+
+    n.params.highlightTurn = true;
+    n.run({ game: { turn: "w", over: true } });
+    expect(bus.playersView?.turn).toBeNull();
+
+    n.params.position = "margin";
+    n.run({});
+    expect(bus.playersView).toEqual({ white: "Alice", black: "Bob", position: "margin", turn: null, scale: 1.2 });
+    expect(n.paint(140, 48).canvas).toBeTruthy();
+
+    n.params.position = "off";
+    n.run({});
+    expect(bus.playersView).toBeNull();
+
+    n.params.position = "edge";
+    n.params.white = "  ";
+    n.params.black = "";
+    n.run({});
+    expect(bus.playersView).toBeNull();
+
+    n.params.white = "Alice";
+    n.run({});
+    expect(bus.playersView).not.toBeNull();
+    n.dispose();
+    expect(bus.playersView).toBeNull();
+  });
+
+  it("draws both player names on the table overlay, rotating Black's side unless flipped", () => {
+    const c = document.createElement("canvas");
+    c.width = c.height = 14 * 48;
+    const ctx = c.getContext("2d")!;
+    const text = vi.spyOn(ctx, "fillText");
+    const rotate = vi.spyOn(ctx, "rotate");
+
+    drawTableOverlay(ctx, 48, 3, { game: null, director: null, hint: null, players: { white: "Alice", black: "Bob", position: "edge", turn: "w", scale: 1 } }, 0);
+    expect(text).toHaveBeenCalledWith("Alice", expect.any(Number), 0, expect.any(Number));
+    expect(text).toHaveBeenCalledWith("Bob", expect.any(Number), 0, expect.any(Number));
+    expect(rotate).toHaveBeenCalledWith(Math.PI);
+
+    text.mockClear(); rotate.mockClear();
+    drawTableOverlay(ctx, 48, 3, { game: null, director: null, hint: null, flip: true, players: { white: "Alice", black: "", position: "margin", turn: null, scale: 1 } }, 0);
+    expect(text).toHaveBeenCalledTimes(1);
+    expect(text).toHaveBeenCalledWith("Alice", expect.any(Number), 0, expect.any(Number));
+    expect(rotate).not.toHaveBeenCalled();
   });
 });

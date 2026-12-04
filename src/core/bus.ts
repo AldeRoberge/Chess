@@ -6,6 +6,7 @@ import type { BoardBelief } from "../vision/types";
 import type { ClockEstimate } from "../clock/types";
 import type { ExperienceEvent } from "./events";
 import type { PieceOverlay as PieceView } from "../world/pieceOverlay";
+import type { PlayerOverlay } from "../world/playerOverlay";
 import type { FxCall } from "../fx/types";
 import type { CalibrationView } from "../vision/autoCalibrate";
 
@@ -35,6 +36,8 @@ export const bus = {
   clockView: null as ClockView | null,
   /** What the projector should show as pieces; set by the Pieces Projection node (null = physical pieces). */
   pieceView: null as PieceView | null,
+  /** Player names projected onto the board; set by the Players Projection node. */
+  playersView: null as PlayerOverlay | null,
   cameras: [] as { id: string; online: boolean; quality: number; reliability: number }[],
   /** Board effects started since the last post to the projector windows (drained by the app loop). */
   fxSpawns: [] as FxCall[],

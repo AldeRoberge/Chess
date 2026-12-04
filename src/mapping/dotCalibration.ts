@@ -123,13 +123,28 @@ export function detectProjectedDot(
     if (count > n * 0.5) { bgOffset = i - 255; break; }
   }
 
-  // Find robust peak (ignoring top 3 pixels in case of hot-pixel noise).
-  let peak = 0, topCount = 0;
-  for (let i = hist.length - 1; i >= 0; i--) {
-    topCount += hist[i];
-    if (topCount >= 3) { peak = (i - 255) - bgOffset; break; }
+  // Smooth the signed difference (lit - dark - bgOffset) with a 3x3 box filter
+  // to suppress 1-px camera compression / edge jitter while preserving projected dots.
+  const rawDiff = new Float32Array(n);
+  for (let i = 0; i < n; i++) rawDiff[i] = lit.data[i] - dark.data[i] - bgOffset;
+
+  const smooth = new Float32Array(n);
+  let peak = 0;
+  for (let y = 0; y < h; y++) {
+    const y0 = Math.max(0, y - 1), y1 = Math.min(h - 1, y + 1);
+    for (let x = 0; x < w; x++) {
+      const x0 = Math.max(0, x - 1), x1 = Math.min(w - 1, x + 1);
+      let s = 0, c = 0;
+      for (let yy = y0; yy <= y1; yy++) {
+        for (let xx = x0; xx <= x1; xx++) { s += rawDiff[yy * w + xx]; c++; }
+      }
+      const v = s / c;
+      smooth[y * w + x] = v;
+      if (v > peak) peak = v;
+    }
   }
-  const minPeak = opts.minPeak ?? 18;
+
+  const minPeak = opts.minPeak ?? 20;
   if (peak < minPeak) {
     return { detection: null, rejectReason: "low-snr" };
   }
@@ -141,7 +156,7 @@ export function detectProjectedDot(
   const mask = new Uint8Array(n);
   const diff = new Float32Array(n);
   for (let i = 0; i < n; i++) {
-    const d = lit.data[i] - dark.data[i] - bgOffset;
+    const d = smooth[i];
     if (d > thr) {
       mask[i] = 1;
       diff[i] = d;
