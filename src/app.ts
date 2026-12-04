@@ -26,7 +26,7 @@ import { AudioEngine } from "./scene/audio";
 import { mixer, type Bus, type MixState } from "./scene/mixer";
 import { speakLine } from "./plugins/narration";
 import { buildGraphFromConfig, clearSetup, defaultSetup, loadSetup, saveSetup, withDefaults, type SetupConfig } from "./setup/config";
-import { listCameras, openCamera, openStream } from "./setup/devices";
+import { listCameras, openCamera, openStream, type CameraDevice } from "./setup/devices";
 import { detectEnv } from "./setup/system";
 import { Sfx } from "./ui/sfx";
 import { SetupWizard } from "./ui/wizard";
@@ -73,6 +73,7 @@ import { appMode, appTheme, onAppTheme, setAppMode, setAppTheme, type ModePref }
 import { initMenuBar, menuBarHtml, setChecked } from "./ui/menubar";
 import { installJoinBadge } from "./ui/joinBadge";
 import { PAGES, formatRoute, parseRoute, routeTitle, sameRoute, type Route } from "./ui/route";
+import { cameraChoices, cameraChoiceValue, setWebcamDevice, webcamAt } from "./ui/inputCamera";
 
 interface Boot { graph: Graph; editor: NodeEditor; go(r: Route): void; route(): Route; step(now: number): void; start(): void; openWizard(): void; wizard: () => SetupWizard | null }
 
@@ -220,10 +221,43 @@ export function boot(root: HTMLElement): Boot {
   const inputTitle = document.createElement("strong"); inputTitle.textContent = "Input webcam";
   const adjustCorners = document.createElement("button"); adjustCorners.type = "button"; adjustCorners.textContent = "Adjust corners"; withIcon(adjustCorners, "board", 14);
   adjustCorners.onclick = () => go({ page: "settings", step: "board" });
+  const inputCam = document.createElement("select"); inputCam.className = "simple-input-cam"; inputCam.setAttribute("aria-label", "Webcam device"); inputCam.title = "Switch the webcam feeding the board";
   const inputCanvas = document.createElement("canvas"); inputCanvas.width = 480; inputCanvas.height = 360;
   inputCanvas.setAttribute("aria-label", "Input webcam preview");
-  inputHeader.append(inputTitle, adjustCorners); inputPreview.append(inputHeader, inputCanvas);
+  inputHeader.append(inputTitle, adjustCorners); inputPreview.append(inputHeader, inputCam, inputCanvas);
   table.root.querySelector(".cc-side")!.prepend(inputPreview);
+  /** The webcam node the panel previews: the first online one. */
+  const inputSource = () => {
+    const all = [...graph.nodes.values()].filter((n) => n.type === "source.webcam");
+    return { all, source: all.find((n) => n.params.online !== false) ?? all[0] };
+  };
+  let inputDevices: CameraDevice[] = [], inputCamSig = "";
+  const syncInputCam = () => {
+    const { source } = inputSource(), saved = String(source?.params.device ?? "");
+    const sig = `${source?.id ?? ""}|${saved}|${inputDevices.map((d) => `${d.deviceId}:${d.label}`).join("|")}`;
+    if (sig === inputCamSig) return; // the list is only rebuilt when the camera or the devices change
+    inputCamSig = sig;
+    inputCam.replaceChildren(...cameraChoices(inputDevices, saved).map((c) => { const o = document.createElement("option"); o.value = c.value; o.textContent = c.label; return o; }));
+    inputCam.value = cameraChoiceValue(inputDevices, saved);
+    inputCam.disabled = !source;
+    inputCam.dataset.tip = source ? "Switch the webcam feeding the board, without going to Setup." : "No webcam in the workflow";
+  };
+  const chooseInputCam = () => {
+    const { all, source } = inputSource(); if (!source) return;
+    const deviceId = inputCam.value;
+    source.params.device = deviceId; // the webcam node reopens its stream when the device changes
+    source.params.online = true;
+    const cfg = loadSetup(), cam = cfg ? webcamAt(cfg, all.indexOf(source)) : undefined;
+    if (cfg && cam) { setWebcamDevice(cam, deviceId, inputDevices.find((d) => d.deviceId === deviceId)?.label ?? ""); saveSetup(cfg); }
+    persist();
+    if (!document.body.classList.contains("simple")) editor.rebuild(); // keep the node's Device select in step
+  };
+  inputCam.onchange = chooseInputCam;
+  // Populate immediately via enumerateDevices (no stream opened); ask for labels only when the picker is focused.
+  const refreshInputCams = (reveal = false) => { void (reveal ? listCameras() : quickDevices()).then((d) => { inputDevices = d; syncInputCam(); }); };
+  refreshInputCams(false);
+  inputCam.addEventListener("focus", () => refreshInputCams(true)); // focus lands before the dropdown opens, so names are there
+  navigator.mediaDevices?.addEventListener?.("devicechange", () => refreshInputCams());
   const world = new WorldPanel(graph), log = new LogPanel(); tips.add(log.tips);
   const perf = new PerfPanel(graph, { reveal: (id) => editor.reveal(id), setHeat: (on) => setHeat(on), heatOn: () => editor.heatOn });
   tips.add(perf.tips);
@@ -630,8 +664,7 @@ export function boot(root: HTMLElement): Boot {
       if (active === 0) {
         table.frame(now);
         if (document.body.classList.contains("simple")) {
-          const webcams = [...graph.nodes.values()].filter((n) => n.type === "source.webcam");
-          const source = webcams.find((n) => n.params.online !== false) ?? webcams[0];
+          const { source } = inputSource();
           const state = source ? graph.states.get(source.id) as { frame?: GrayFrame | null; err?: string } | undefined : undefined;
           const ctx = inputCanvas.getContext("2d");
           if (ctx) drawFrame(ctx, 480, 360, source?.params.online === false ? null : state?.frame, state?.err || (source ? "Webcam offline" : "Add a webcam in Settings / Cameras"));
@@ -650,6 +683,7 @@ export function boot(root: HTMLElement): Boot {
     if (now - lastHud > 250) {
       profiler.begin("hud");
       lastHud = now; worstMs = 0;      const g = bus.game, b = bus.board;
+      syncInputCam();
       const tot = [...graph.stats.values()].reduce((a, s) => a + s.ms, 0);
       const boardPending = !b || b.settled === false || !!b.handOver; // missing, still warming up, or a hand over the board: not a failed calibration
       const boardT = boardPending ? "" : chipTone.board(b.fidelity), moveT = chipTone.move(g ? g.moveFidelity : 0), fpsT = chipTone.fps(1000 / frameMs), camT = chipTone.cam(bus.cameras.length), tickT = chipTone.tick(tot / 66);
