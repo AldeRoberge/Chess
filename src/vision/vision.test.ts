@@ -420,6 +420,20 @@ describe("Stabilizer", () => {
     const out = s.step(belief({ t: 5000, cams: 0 }, 0.99, 0.99));
     expect(out.occ[0]).toBe(0); expect(out.settled).toBe(false);
   });
+  it("ignores low-fidelity (< 0.35) frames without seeding, integrating, or settling", () => {
+    const s = new Stabilizer();
+    for (let t = 0; t <= 2000; t += 100) {
+      const out = s.step(belief({ t, fidelity: 0.2 }, 0.99, 0.99));
+      expect(out.occ[0]).toBe(0);
+      expect(out.settled).toBe(false);
+    }
+    const ok = s.step(belief({ t: 2100, fidelity: 0.9 }, 0.99, 0.99));
+    expect(ok.occ[0]).toBe(1);
+    expect(ok.settled).toBe(false);
+    const lowAfter = s.step(belief({ t: 3000, fidelity: 0.2 }, 0.01, 0.01));
+    expect(lowAfter.occ[0]).toBe(1);
+    expect(lowAfter.settled).toBe(false);
+  });
 });
 
 describe("triangulation", () => {

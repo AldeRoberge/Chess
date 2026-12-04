@@ -290,7 +290,8 @@ describe("WorldPanel", () => {
   it("runs the growing-square sequence and stores only an independently verified fit", async () => {
     vi.useFakeTimers(); vi.spyOn(window, "open").mockReturnValue({ closed: false } as any);
     const { p, g, cam, ch, status } = make(); btn(p, "Open output").click();
-    const truth = solveHomography([{ x: 0, y: 0 }, { x: 1280, y: 0 }, { x: 1280, y: 720 }, { x: 0, y: 720 }], [{ x: 80, y: 60 }, { x: 560, y: 50 }, { x: 540, y: 400 }, { x: 100, y: 420 }]), inv = invertH(truth);
+    ch.onmessage!({ data: { type: "size", index: 0, w: 1920, h: 1080 } });
+    const truth = solveHomography([{ x: 0, y: 0 }, { x: 1920, y: 0 }, { x: 1920, y: 1080 }, { x: 0, y: 1080 }], [{ x: 80, y: 60 }, { x: 560, y: 50 }, { x: 540, y: 400 }, { x: 100, y: 420 }]), inv = invertH(truth);
     const mk = (f: (x: number, y: number) => number) => { const d = new Uint8ClampedArray(640 * 480); for (let y = 0; y < 480; y++) for (let x = 0; x < 640; x++) d[y * 640 + x] = f(x, y); return { width: 640, height: 480, data: d, t: performance.now() }; };
     const tracker = setInterval(() => {
       const cmd = ch.sent.filter(m => m.type === "calib").at(-1)?.cmd; if (!cmd) return;
@@ -299,6 +300,7 @@ describe("WorldPanel", () => {
     btn(p, "Auto-calibrate").click(); expect(p.root.querySelector('[aria-label="Live camera preview"]')).toBeTruthy(); btn(p, "Start calibration").click();
     await vi.advanceTimersByTimeAsync(3400 * 12);
     expect(status()).toMatch(/wall-L calibrated: square fit/); expect(loadMapping().calibration["wall-L"].camToProj).toHaveLength(9);
+    expect(loadMapping().calibration["wall-L"].projSize).toEqual({ w: 1920, h: 1080 });
     expect(ch.sent.filter(m => m.type === "calib" && m.cmd.kind === "square")).toHaveLength(3);
     clearInterval(tracker); btn(p, "Close").click();
   });

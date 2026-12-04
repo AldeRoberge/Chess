@@ -38,7 +38,7 @@ export class Stabilizer {
 
   step(b: BoardBelief): BoardBelief {
     const { decay, on, off } = this.cfg;
-    const frozen = this.cfg.holdOnHand && b.handOver;
+    const frozen = (this.cfg.holdOnHand && b.handOver) || b.fidelity < 0.35;
     if (!this.started) { this.lastChange = b.t; this.started = true; }
     if (!frozen && b.cams > 0) {
       if (!this.seeded) { // first look at the board: believe what is already clearly there instead of rebuilding it from nothing

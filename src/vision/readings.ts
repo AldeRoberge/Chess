@@ -9,6 +9,12 @@ export interface FlatBoard {
   frame: GrayFrame;
   /** Board corners in `frame` pixels, a8 h8 h1 a1. */
   corners: Pt[];
+  /** Picture-level quality (0..1), lower for dark, blown-out or low-contrast frames. */
+  quality?: number;
+  /** Fraction of squares that changed since the previous board with the same corners (0..1). */
+  motion?: number;
+  /** 1 on squares that changed sharply since the previous board with the same corners. */
+  handSquares?: Uint8Array;
 }
 
 /**
@@ -142,12 +148,16 @@ export function blendReadings(inputs: BlendInput[], guard = true): BlendResult {
 }
 
 /** A network's class probabilities (empty, white, black per square) as a reading, tempered so a camera it has never seen cannot shout. */
-export function readingFromProbs(cam: string, t: number, source: string, probs: ArrayLike<number>, temperature: number): Reading {
+export function readingFromProbs(cam: string, t: number, source: string, probs: ArrayLike<number>, temperature: number, meta?: { quality?: number; motion?: number; handSquares?: Uint8Array }): Reading {
   const occ = new Float32Array(64), white = new Float32Array(64), T = Math.max(0.5, temperature);
   for (let sq = 0; sq < 64; sq++) {
     const e = probs[sq * 3], w = probs[sq * 3 + 1], b = probs[sq * 3 + 2];
     occ[sq] = sigmoid(logit(1 - e) / T);
     white[sq] = w + b > 1e-6 ? sigmoid(logit(w / (w + b)) / T) : 0.5;
   }
-  return { cam, t, source, occ, white };
+  const r: Reading = { cam, t, source, occ, white };
+  if (meta?.quality !== undefined) r.quality = meta.quality;
+  if (meta?.motion !== undefined) r.motion = meta.motion;
+  if (meta?.handSquares !== undefined) r.handSquares = meta.handSquares;
+  return r;
 }

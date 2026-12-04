@@ -24,7 +24,7 @@ export async function grabSettledFrame(read: () => GrayFrame | null, cancelled: 
     fresh = true;
     if (previous) {
       const d = difference(previous, frame);
-      stable = d.mean <= 1.5 && d.pixel <= 5 ? stable + 1 : 0;
+      stable = d.mean <= 2.5 && d.pixel <= 8 ? stable + 1 : 0;
       if (stable >= stableFrames) return frame;
     }
     previous = frame;

@@ -132,7 +132,7 @@ export class BoardCache {
   /** Whether the network ran in the last call. */
   ran = false;
 
-  constructor(readonly net: BoardCnn, private tol = 0.06, private refresh = 8) { this.types = new Float32Array(64 * net.classes); }
+  constructor(readonly net: BoardCnn, private tol = 0.035, private refresh = 4) { this.types = new Float32Array(64 * net.classes); }
 
   reset() { this.known = false; }
 

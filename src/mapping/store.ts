@@ -9,7 +9,7 @@ export interface MappingConfig {
   feather: number;
   gamma: number;
   /** camera->projector homographies learned by auto-calibration, keyed by projector id */
-  calibration: Record<string, { camToProj: number[]; rms: number; poses?: { camera: PoseEstimate; projector: PoseEstimate; cameraFov: number; projectorFov: number }; boardToProj?: number[]; board?: { cameraCorners: { x: number; y: number }[]; projectorCorners: { x: number; y: number }[]; width: number; height: number; confidence: number } }>;
+  calibration: Record<string, { camToProj: number[]; rms: number; projSize?: { w: number; h: number }; poses?: { camera: PoseEstimate; projector: PoseEstimate; cameraFov: number; projectorFov: number }; boardToProj?: number[]; board?: { cameraCorners: { x: number; y: number }[]; projectorCorners: { x: number; y: number }[]; width: number; height: number; confidence: number } }>;
 }
 
 export function defaultRoom(): Surface[] {

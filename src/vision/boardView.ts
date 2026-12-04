@@ -3,7 +3,17 @@ import { boardToImage } from "./homography";
 import type { GrayFrame, Pt } from "./types";
 
 /** What the Mask Board node hands on: the masked view and where it came from. */
-export interface BoardView { cam: string; t: number; img: Float32Array }
+export interface BoardView {
+  cam: string;
+  t: number;
+  img: Float32Array;
+  /** Picture-level quality (0..1) carried from the flattened board. */
+  quality?: number;
+  /** Fraction of squares that changed since the previous board (0..1). */
+  motion?: number;
+  /** 1 on squares that changed sharply since the previous board. */
+  handSquares?: Uint8Array;
+}
 
 /** Side of the masked board view in pixels. */
 export const VIEW_SIDE = 160;

@@ -54,12 +54,13 @@ export class ProjectorOutput {
     }
     this.useCalibratedOverlay = Array.isArray(h) && h.length === 9 && h.every(Number.isFinite);
     if (this.useCalibratedOverlay && h) {
+      const projSize = calibration?.projSize ?? { w: 1280, h: 720 };
       const matrix = new THREE.Matrix3().set(...h as [number, number, number, number, number, number, number, number, number]);
-      const material = new THREE.ShaderMaterial({ transparent: true, depthTest: false, depthWrite: false, uniforms: { map: { value: this.overlayTex }, h: { value: matrix } },
-        vertexShader: `uniform mat3 h; varying vec2 vUv; void main() { vUv = uv; vec2 board = vec2(uv.x * 14.0 - 3.0, (1.0 - uv.y) * 14.0 - 3.0); vec3 p = h * vec3(board, 1.0); gl_Position = vec4(2.0*p.x/1280.0-p.z, p.z-2.0*p.y/720.0, 0.0, p.z); }`,
+      const material = new THREE.ShaderMaterial({ transparent: true, depthTest: false, depthWrite: false, uniforms: { map: { value: this.overlayTex }, h: { value: matrix }, projSize: { value: new THREE.Vector2(projSize.w, projSize.h) } },
+        vertexShader: `uniform mat3 h; uniform vec2 projSize; varying vec2 vUv; void main() { vUv = uv; vec2 board = vec2(uv.x * 14.0 - 3.0, (1.0 - uv.y) * 14.0 - 3.0); vec3 p = h * vec3(board, 1.0); gl_Position = vec4(2.0*p.x/projSize.x-p.z, p.z-2.0*p.y/projSize.y, 0.0, p.z); }`,
         fragmentShader: `uniform sampler2D map; varying vec2 vUv; void main() { gl_FragColor = texture2D(map, vUv); }`,
       });
-      this.calibratedOverlay.add(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), material));
+      this.calibratedOverlay.add(new THREE.Mesh(new THREE.PlaneGeometry(2, 2, 8, 8), material));
     } else {
       const ov = new THREE.Mesh(new THREE.PlaneGeometry(size, size), new THREE.MeshBasicMaterial({ map: this.overlayTex, transparent: true, depthWrite: false }));
       ov.rotation.x = -Math.PI / 2; ov.position.y = TABLE_Y + 0.002;

@@ -90,6 +90,28 @@ describe("detection pipeline nodes", () => {
     for (const n of [clean, flat, bright, neural, mix, cam]) n.paint(160, 160, {});
   });
 
+  it("propagates quality, motion, and handSquares through flatten -> neuralBoard -> observe", async () => {
+    const table = new VirtualTable(), corners = fmtCorners(rigCorners(RIGS.A));
+    const flat = node("vision.flatten", { cam: "A", corners }), neural = node("vision.neuralBoard", { maxRate: 30 }), cam = node("vision.observe");
+    neural.run({ flat: null }, 0); await tick(); await tick();
+    const f1 = shoot(table, "A", 1000, 6, 1);
+    const flat1 = flat.run({ frame: f1 }, 1000)!.flat;
+    const r1 = neural.run({ flat: flat1 }, 1000)!.reading;
+    const obs1 = cam.run({ reading: r1 }, 1000)!.obs;
+    expect(flat1.quality).toBeGreaterThan(0.5);
+    expect(obs1.quality).toBe(flat1.quality);
+    expect(obs1.motion).toBe(0);
+    // Simulate a dark/covered frame and a hand wave across the board
+    const dark = { ...f1, data: new Uint8ClampedArray(f1.data.length).fill(2), t: 2000 };
+    const flat2 = flat.run({ frame: dark }, 2000)!.flat;
+    const r2 = neural.run({ flat: flat2 }, 2000)!.reading;
+    const obs2 = cam.run({ reading: r2 }, 2000)!.obs;
+    expect(flat2.quality).toBe(0);
+    expect(obs2.quality).toBe(0);
+    expect(obs2.motion).toBeGreaterThan(0.5);
+    expect(Array.from(obs2.handSquares as Uint8Array).some(Boolean)).toBe(true);
+  });
+
   it("network nodes reuse their last reading between reads, and read again after the interval or when the corners move", async () => {
     const table = new VirtualTable(), corners = fmtCorners(rigCorners(RIGS.A)), flat = node("vision.flatten", { cam: "A", corners }), neural = node("vision.neuralBoard", { maxRate: 4 });
     neural.run({ flat: null }, 0); await tick(); await tick();
