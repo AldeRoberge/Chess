@@ -8,10 +8,11 @@
 - [x] Identify concrete failure modes and rank likely root causes.
 - [x] Verify findings against tests / code paths (real fixture, synthetic rigs).
 - [x] Pull latest `main` before changing anything.
-- [x] Fix: the Board Reader averaged across a move because it reset on the previous (already averaged) reading; reset from a sparse probe of the incoming frame instead.
+- [x] Fix: the Board Reader averaged across a move because it reset on the previous (already averaged) reading; reset from a probe of the incoming frame instead.
 - [x] Fix: auto-learn now accepts a start position whose piece colours are still undecided, and a reading turned 180°.
-- [x] Add regression tests for both fixes.
-- [x] Run typecheck and the vision/plugin tests.
-- [x] Remove the temporary probe test and screenshot.
-- [x] Commit only the files changed for this work.
-- [ ] Report the remaining known limits (aspect-ratio change, rotated manual corners, low default FPS).
+- [x] Fix: the motion probe compared single pixels, so sensor noise looked bigger than a moved piece (a move on rig A read 4.3 while a noisy still read 6.8). Compare block averages and count the changed blocks instead.
+- [x] Add regression tests for all fixes (including an end-to-end "a move is read on the first moved picture" test).
+- [x] Run typecheck and the full test suite; the only failures are the two known environment-only ones (no ElevenLabs key on this machine).
+- [x] Remove the temporary probe tests and screenshot.
+- [x] Commit and push only the files changed for this work.
+- [x] Report the remaining known limits (aspect-ratio change, rotated manual corners, low default FPS).

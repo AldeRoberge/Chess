@@ -4,8 +4,9 @@ import { VirtualTable, virtualTable } from "../sim/virtualTable";
 import { bus } from "../core/bus";
 import { RIGS, rigCorners } from "../sim/rigs";
 import { checkerFrame, flatFrame, node, shoot, tick } from "../test/helpers";
-import { CAM_PRESETS, drawBoard, drawFrame, fmtCorners, frameProbe, looksLikeStart, looksLikeStartEither, parseCorners, probeChange, readSquares } from "./shared";
+import { CAM_PRESETS, drawBoard, drawFrame, fmtCorners, frameProbe, looksLikeStart, looksLikeStartEither, parseCorners, probeChange, PROBE_CHANGED_PCT, readSquares } from "./shared";
 import { resample } from "../vision/enhance";
+import { sqIndex } from "../vision/types";
 
 describe("resample", () => {
   it("returns the same frame when the size already matches, and area-averages otherwise", () => {
@@ -68,13 +69,22 @@ describe("per-square confidence and the start prior", () => {
     expect(looksLikeStart(unsure)).toBe(false);
     expect(looksLikeStart(unsure, true)).toBe(true);
   });
-  it("measures picture change from a sparse probe, and never mixes capture sizes", () => {
+  it("measures picture change from block averages, and never mixes capture sizes", () => {
     const a = flatFrame(10, 4, 2), b = flatFrame(10, 4, 2), c = flatFrame(30, 4, 2);
     const pa = frameProbe(a);
     expect(probeChange(null, pa)).toBe(0); // the first frame has no history to restart
     expect(probeChange(pa, frameProbe(b))).toBe(0); // a still picture
-    expect(probeChange(pa, frameProbe(c))).toBe(20); // a real change
+    expect(probeChange(pa, frameProbe(c))).toBe(100); // every block changed
     expect(probeChange(pa, frameProbe(flatFrame(10, 8, 4)))).toBe(Infinity); // a new capture size
+  });
+  it("sees a moved piece through sensor noise, but not the noise alone", () => {
+    const base = flatFrame(100, 480, 360);
+    const noise = { ...base, data: new Uint8ClampedArray(base.data) };
+    for (let i = 0; i < noise.data.length; i++) noise.data[i] = 100 + ((i * 37) % 9) - 4; // ±4 luma of sensor noise
+    expect(probeChange(frameProbe(base), frameProbe(noise))).toBeLessThan(PROBE_CHANGED_PCT);
+    const moved = { ...base, data: new Uint8ClampedArray(base.data) };
+    for (let y = 100; y < 140; y++) for (let x = 200; x < 240; x++) moved.data[y * 480 + x] = 200; // one piece-sized patch
+    expect(probeChange(frameProbe(base), frameProbe(moved))).toBeGreaterThan(PROBE_CHANGED_PCT);
   });
   it("scores a missing expected piece low", () => {
     const b = startBelief(1); b.occ[0] = 0; const { reads } = readSquares(b, "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1");
@@ -268,6 +278,16 @@ describe("vision.boardReader", () => {
     const moved = new VirtualTable(); moved.play("e4", 0); moved.tick(0); moved.tick(500); moved.tick(900);
     n.run({ frame: shoot(moved, "A", 200, 6, 2) });
     expect((n.state as any).cleaner.recent.length).toBe(1); // the still frames are dropped, not averaged into the move
+  });
+  it("reads a move as soon as the moved picture arrives, without waiting for the average", () => {
+    bus.game = null;
+    const n = node("vision.boardReader", { cam: "A", corners: fmtCorners(rigCorners(RIGS.A)), average: 4 });
+    for (let i = 0; i < 4; i++) n.run({ frame: shoot(table, "A", 100 + i * 10, 6, 1) }); // fill the average on the start
+    expect(n.run({ frame: shoot(table, "A", 140, 6, 1) })!.obs.occ[sqIndex("e2")]).toBeGreaterThan(0.5);
+    const moved = new VirtualTable(); moved.play("e4", 0); moved.tick(0); moved.tick(1600); moved.tick(2000); // the hand has put the pawn down and left
+    const o = n.run({ frame: shoot(moved, "A", 200, 6, 2) })!.obs;
+    expect(o.occ[sqIndex("e4")]).toBeGreaterThan(0.5); // the moved pawn is seen at once
+    expect(o.occ[sqIndex("e2")]).toBeLessThan(0.5); // and its old square is empty
   });
   it("honours manual 'learn' (and clears it), a disabled auto-learn, a threshold change, and corner edits (ignoring garbage)", () => {
     const n = node("vision.boardReader", { corners: fmtCorners(rigCorners(RIGS.A)), autoCal: false });

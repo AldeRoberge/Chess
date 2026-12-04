@@ -145,6 +145,7 @@ alt-click a wire to cut it, `⏻` bypasses, wheel zooms, drag pans. Each node sh
 | --- | --- |
 | Board homography from 4 corners; per-square centre-patch sampling | `vision/sampler.ts` |
 | Empty-square reference learned from the start position, slowly adapted (lighting drift) | `vision/sampler.ts` |
+| Frame averaging restarts when a block-averaged probe of the incoming picture changes: a moved piece or a hand is never smeared into the still board (single-pixel probes are drowned by sensor noise) | `plugins/shared.ts`, `plugins/vision.ts`, `plugins/pipeline.ts` |
 | Per-camera quality + learned **reliability** + user trust; offline / stale cameras stop voting | `vision/fusion.ts` |
 | Log-odds fusion; hand / occlusion gate: a camera seeing motion goes mute, the board freezes | `fusion.ts`, `stabilizer.ts` |
 | Leaky integration + hysteresis + "settled" quiet-time | `vision/stabilizer.ts` |

@@ -24,7 +24,7 @@ import { CalibrationWatch } from "../vision/autoCalibrate";
 import { autoCalibrate, stopCalibration } from "./vision";
 import { sqName, type GrayFrame, type SquareObs } from "../vision/types";
 import { FRAME_H, FRAME_W, RIGS, rigCorners } from "../sim/rigs";
-import { brief, confColor, drawFrame, fmtCorners, frameProbe, frameScale, looksLikeStartEither, parseCorners, probeChange, withDetail, type DetailRow } from "./shared";
+import { brief, confColor, drawFrame, fmtCorners, frameProbe, frameScale, looksLikeStartEither, parseCorners, probeChange, PROBE_CHANGED_PCT, withDetail, type DetailRow } from "./shared";
 import { boardSquareAt, isLightSquare, markSquares, pct, tone, visualSize } from "./hover";
 
 /**
@@ -158,10 +158,10 @@ const clean: NodeSpec<CleanState> = {
   process({ frame }, { params, state, setFidelity }) {
     if (!frame) { if (state.raw) cleanPool().forget(state.key); state.raw = state.out = state.ready = state.probe = null; state.cleaner.recent = []; state.epoch++; state.inflight = 0; setFidelity(null); return { frame: null }; }
     if (frame !== state.raw) {
-      // how much changed since the last picture, from a sparse sample: a hand or a moved piece must not be averaged into the still board
+      // how much changed since the last picture, from a block-averaged sample: a hand or a moved piece must not be averaged into the still board
       const probe = frameProbe(frame), d = probeChange(state.probe, probe);
       state.probe = probe; state.motion = d; state.raw = frame;
-      const opts = { width: FRAME_W, height: FRAME_H, keep: Number(params.average), clean: !!params.clean, reset: d > 5 };
+      const opts = { width: FRAME_W, height: FRAME_H, keep: Number(params.average), clean: !!params.clean, reset: d > PROBE_CHANGED_PCT };
       const pool = cleanPool(), t0 = performance.now();
       if (!pool.supported) { state.ready = state.cleaner.run(frame, opts); state.ms = performance.now() - t0; }
       else {
@@ -173,7 +173,7 @@ const clean: NodeSpec<CleanState> = {
       }
     }
     if (state.ready) { state.out = state.ready.cleaned; state.ready = null; }
-    setFidelity(state.out ? 1 - Math.min(1, state.motion / 20) : null);
+    setFidelity(state.out ? 1 - Math.min(1, state.motion / 10) : null); // motion is a percentage of the picture
     return { frame: state.out };
   },
   dispose(s) { cleanPool().forget(s.key); },

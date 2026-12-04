@@ -20,19 +20,34 @@ export function frameScale(w: number, h: number): { sx: number; sy: number } {
   return w > FRAME_W && h > FRAME_H ? { sx: w / FRAME_W, sy: h / FRAME_H } : { sx: 1, sy: 1 };
 }
 
-/** A sparse luminance sample of a frame (about 1500 points): cheap enough to run on every camera frame. */
+/**
+ * A block-averaged luminance sample of a frame (about 1200 blocks, each ~12×12 px at 480×360).
+ * Averaging blocks first is what makes the probe usable on a real camera: single-pixel differences are
+ * dominated by sensor noise, so a move looks smaller than a noisy still. A block mean shrinks that noise
+ * about tenfold while a piece still changes a whole block. The block size scales with the picture, so a
+ * 1280×960 grab gives the same grid.
+ */
 export function frameProbe(f: GrayFrame): number[] {
-  const step = Math.max(1, Math.floor(f.data.length / 1500)), out: number[] = [];
-  for (let i = 0; i < f.data.length; i += step) out.push(f.data[i]);
+  const k = Math.max(1, Math.round(Math.sqrt(f.data.length / 1200))), out: number[] = [];
+  for (let by = 0; by < f.height; by += k) {
+    const yb = Math.min(f.height, by + k);
+    for (let bx = 0; bx < f.width; bx += k) {
+      const xb = Math.min(f.width, bx + k);
+      let s = 0, n = 0;
+      for (let y = by; y < yb; y++) { const row = y * f.width; for (let x = bx; x < xb; x++) { s += f.data[row + x]; n++; } }
+      out.push(n ? s / n : 0);
+    }
+  }
   return out;
 }
-/** Mean absolute change between two frame probes. Zero means still; a hand or a moved piece lifts it well past 5. */
+/** How much of the picture changed: the percentage of probe blocks that moved by more than a noise margin. */
+export const PROBE_CHANGED_PCT = 0.5;
 export function probeChange(prev: number[] | null, next: number[]): number {
   if (!prev) return 0; // the first frame has no history to restart
   if (prev.length !== next.length) return Infinity; // a new capture size: never mix the two
-  let d = 0;
-  for (let i = 0; i < next.length; i++) d += Math.abs(next[i] - prev[i]);
-  return d / next.length;
+  let changed = 0;
+  for (let i = 0; i < next.length; i++) if (Math.abs(next[i] - prev[i]) > 10) changed++;
+  return (changed / next.length) * 100;
 }
 
 /** Plain grey copy of a frame, built once per frame object and shared by every preview that shows it (camera + reader previews, 15x/s). */

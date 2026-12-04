@@ -13,7 +13,7 @@ import { bus } from "../core/bus";
 import { applyH, boardToImage, invertH } from "../vision/homography";
 import { sqIndex, sqName } from "../vision/types";
 import { drawChevrons } from "../world/chevrons";
-import { brief, CAM_PRESETS, drawBoard, drawFrame, drawReaderBoard, readerTiles, fenPieces, fmtCorners, frameProbe, frameScale, looksLikeStartEither, parseCorners, probeChange, withDetail, type DetailRow } from "./shared";
+import { brief, CAM_PRESETS, drawBoard, drawFrame, drawReaderBoard, readerTiles, fenPieces, fmtCorners, frameProbe, frameScale, looksLikeStartEither, parseCorners, probeChange, PROBE_CHANGED_PCT, withDetail, type DetailRow } from "./shared";
 import { FRAME_H, FRAME_W } from "../sim/rigs";
 import { boardHover, boardSquareAt, markSquares, cropFrame, framePixel, isLightSquare, markPixel, pieceLabel, pct, tone, visualSize } from "./hover";
 import type { TipRow } from "../ui/tooltip";
@@ -169,10 +169,10 @@ const reader: NodeSpec<ReaderState> = {
     if (frame !== state.raw) {
       // Restart the average from the picture that just arrived, not from the previous (already averaged)
       // reading: that reading is one frame late, so the first frame of a move was smeared into the still
-      // board. A sparse probe on the raw frame sees the change immediately. (vision.clean does the same.)
+      // board. A block-averaged probe on the raw frame sees the change immediately. (vision.clean does the same.)
       const probe = frameProbe(frame), changed = probeChange(state.probe, probe);
       state.probe = probe; state.raw = frame;
-      const opts = { width: FRAME_W, height: FRAME_H, keep: Number(params.average), clean: !!params.clean, reset: changed > 5 || !!(state.obs && state.obs.motion > 0.02) };
+      const opts = { width: FRAME_W, height: FRAME_H, keep: Number(params.average), clean: !!params.clean, reset: changed > PROBE_CHANGED_PCT || !!(state.obs && state.obs.motion > 0.02) };
       const pool = cleanPool();
       if (!pool.supported) state.ready = span("clean up picture", () => state.cleaner.run(frame, opts));
       else {
