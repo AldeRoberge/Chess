@@ -176,7 +176,7 @@ export class SetupWizard {
     if (this.boardLightOn) { this.sendCalib({ kind: "end" }); this.boardLightOn = false; }
     this.activeCalibView?.dispose(); this.activeCalibView = null;
     this.stopCalibStream();
-    this.ch?.close(); this.ch = null;
+    this.ch?.close?.(); this.ch = null;
     document.getElementById("app")?.removeAttribute("inert"); window.removeEventListener("keydown", this.onKey); this.stopStream(); this.stopCamPreviews(); this.root.remove();
   }
 

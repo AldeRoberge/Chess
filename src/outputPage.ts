@@ -7,6 +7,7 @@ import { ProjectorOutput } from "./world/output";
 import { drawProjectedBoardGrid, drawProjectedBoardHighlight, drawProjectedBoardOverlay } from "./mapping/drawBoardGrid";
 import { applyH } from "./vision/homography";
 import { ARUCO_4X4_50 } from "./vision/aruco";
+import { SQUARE_COLOR_HEX, type SquareColor } from "./mapping/colorSquareCalibration";
 
 const PERSISTENT_CALIB = new Set(["black", "white", "grid", "lines", "pairs", "boardgrid", "boardhighlight", "boardoverlay"]);
 const readSession = <T>(key: string): T | null => {
@@ -165,6 +166,14 @@ export function startOutputPage(index: number) {
           if (calibCmd.r != null) c.ellipse(calibCmd.x * (w / pw), calibCmd.y * (h / ph), calibCmd.r * (w / pw), calibCmd.r * (h / ph), 0, 0, 2 * Math.PI);
           else c.arc(calibCmd.x * (w / pw), calibCmd.y * (h / ph), Math.max(6, w / 120), 0, 7);
           c.fill();
+        }
+        if (calibCmd.kind === "colorsquares") {
+          const sx = w / pw, sy = h / ph;
+          for (const sq of calibCmd.squares as { color: SquareColor; x: number; y: number; size: number }[]) {
+            c.fillStyle = SQUARE_COLOR_HEX[sq.color] ?? "#fff";
+            const sw = sq.size * sx, sh = sq.size * sy;
+            c.fillRect(sq.x * sx - sw / 2, sq.y * sy - sh / 2, sw, sh);
+          }
         }
         if (calibCmd.kind === "aruco") {
           for (const m of calibCmd.markers as { id: number; x: number; y: number; size: number }[]) {

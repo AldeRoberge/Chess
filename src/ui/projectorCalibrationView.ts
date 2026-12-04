@@ -311,6 +311,14 @@ export class ProjectorCalibrationView {
       for (let k = 0; k < 3; k++) { const a = a0 + k * 2 * Math.PI / 3; const px = cx + rx * Math.cos(a), py = cy + ry * Math.sin(a); k ? ctx.lineTo(px, py) : ctx.moveTo(px, py); }
       ctx.closePath(); ctx.fill();
     }
+    if (cmd.kind === "colorsquares") {
+      const pw = cmd.projW ?? 1280, ph = cmd.projH ?? 720;
+      const hex: Record<string, string> = { red: "#ff0000", green: "#00ff00", blue: "#0000ff", yellow: "#ffff00", cyan: "#00ffff", magenta: "#ff00ff" };
+      for (const sq of cmd.squares) {
+        ctx.fillStyle = hex[sq.color] ?? "#fff";
+        ctx.fillRect((sq.x - sq.size / 2) * w / pw, (sq.y - sq.size / 2) * h / ph, sq.size * w / pw, sq.size * h / ph);
+      }
+    }
     if (cmd.kind === "dot") { ctx.fillStyle = "#fff"; ctx.beginPath(); ctx.arc(cmd.x * w / 1280, cmd.y * h / 720, Math.max(3, w / 120), 0, 2 * Math.PI); ctx.fill(); }
   }
   showDifference(dark: GrayFrame, lit: GrayFrame, detected: Pt | null) {

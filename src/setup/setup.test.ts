@@ -24,10 +24,11 @@ describe("setup config", () => {
   });
 
   it("validates a good configuration with only a gentle notice about camera redundancy", () => {
-    expect(validateSetup(defaultSetup())).toEqual([]);
-    const solo = defaultSetup(); solo.cameras = [solo.cameras[0]]; solo.tracking.pose = true;
+    const good = defaultSetup(); good.voice.apiKey = "xi-test";
+    expect(validateSetup(good)).toEqual([]);
+    const solo = defaultSetup(); solo.voice.apiKey = "xi-test"; solo.cameras = [solo.cameras[0]]; solo.tracking.pose = true;
     expect(validateSetup(solo).map((i) => i.field)).toEqual(["cameras", "tracking"]); // single camera: both notices
-    const one = defaultSetup(); one.cameras = [one.cameras[0]];
+    const one = defaultSetup(); one.voice.apiKey = "xi-test"; one.cameras = [one.cameras[0]];
     const issues = validateSetup(one); expect(issues).toHaveLength(1); expect(issues[0]).toMatchObject({ level: "warn", field: "cameras" }); expect(hasErrors(issues)).toBe(false);
   });
   it.each([

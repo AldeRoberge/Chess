@@ -151,7 +151,8 @@ describe("tools", () => {
     const h = fakeHost(); bus.events.push({ type: "move", t: 99000 }, { type: "capture", t: 99500 });
     expect(Object.keys(await tool(h, "get_state").run({ sections: ["page", "x"] }, ctx()) as object)).toEqual(["page"]); expect(await tool(h, "get_state").run({}, ctx())).toHaveProperty("workflow");
     expect(await tool(h, "get_events").run({ types: ["capture"], limit: 5 }, ctx())).toEqual([{ type: "capture", ago_s: 0.5, data: undefined }]); expect(await tool(h, "get_events").run({}, ctx())).toHaveLength(2);
-    expect((await tool(h, "get_setup").run({}, ctx()) as any).issues).toBeDefined(); h.setSetup(null); expect((await tool(h, "get_setup").run({}, ctx()) as any).setup).toBeNull(); h.setSetup({ ...defaultSetup(), completed: true });
+    const d0 = defaultSetup(); d0.voice.apiKey = "xi-test";
+    expect((await tool(h, "get_setup").run({}, ctx()) as any).issues).toBeDefined(); h.setSetup(null); expect((await tool(h, "get_setup").run({}, ctx()) as any).setup).toBeNull(); h.setSetup({ ...d0, completed: true });
     const id = [...h.graph.nodes.values()].find((n) => n.type === "narration.ai")!.id; const g: any = await tool(h, "get_node").run({ id }, ctx());
     expect(g.type).toBe("narration.ai"); expect(JSON.stringify(g)).not.toMatch(/aiKey.*sk-/); expect(g.allowed.some((p: any) => /key/i.test(p.id))).toBe(false); expect(() => tool(h, "get_node").run({ id: "zz" }, ctx())).toThrow("No node");
     expect(nodeTypes(h.host.registry, "tracker")).toContain("game.tracker"); expect(nodeTypes(h.host.registry, "zzzz")).toMatch(/No node type/); expect(nodeTypes(h.host.registry, "", "Source")).toContain("source."); expect(nodeTypes(h.host.registry)).toContain("more");
