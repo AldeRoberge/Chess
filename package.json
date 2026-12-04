@@ -6,6 +6,7 @@
   "description": "Nodal real-time chess table: multi-camera vision, narrator, scenes, projection mapping.",
   "scripts": {
     "dev": "vite",
+    "preview": "vite preview",
     "build": "tsc --noEmit && vite build",
     "test": "vitest run",
     "test:simulation": "vitest run src/e2e.test.ts",
