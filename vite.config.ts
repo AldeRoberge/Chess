@@ -37,7 +37,7 @@ function previewReloadPlugin(): Plugin {
           const ct = String(res.getHeader("content-type") ?? "");
           if (ct.includes("text/html")) {
             res.removeHeader("content-length");
-            const snippet = `<script>new EventSource("/__preview_reload").onmessage=()=>location.reload()</script>`;
+            const snippet = `<script>(()=>{let b;new EventSource("/__preview_reload").onmessage=()=>{if(b)return;b=document.createElement("div");b.style.cssText="position:fixed;right:16px;bottom:48px;z-index:99999;display:flex;align-items:center;gap:10px;padding:10px 14px;border-radius:8px;background:#0a1827;color:#f2f8ff;border:1px solid #4da3ff;box-shadow:0 8px 28px #000b;font:600 13px/1.3 system-ui,sans-serif";const t=document.createElement("span");t.textContent="You can test new version";const r=document.createElement("button");r.textContent="Reload";r.style.cssText="background:#4da3ff;color:#02060d;border:0;border-radius:4px;padding:5px 10px;font:600 12px/1 system-ui,sans-serif;cursor:pointer";r.onclick=()=>location.reload();const x=document.createElement("button");x.textContent="×";x.ariaLabel="Dismiss";x.style.cssText="background:transparent;color:#bdd1e8;border:0;font:700 16px/1 system-ui,sans-serif;cursor:pointer;padding:0 4px";x.onclick=()=>{b.remove();b=null;};b.append(t,r,x);document.body.append(b);};})();</script>`;
             if (typeof chunk === "string" || Buffer.isBuffer(chunk)) {
               const str = chunk.toString();
               return origEnd(str.includes("</body>") ? str.replace("</body>", `${snippet}</body>`) : str + snippet, "utf8", cb);
