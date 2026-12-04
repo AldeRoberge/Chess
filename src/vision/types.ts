@@ -2,6 +2,8 @@ export interface GrayFrame {
   width: number;
   height: number;
   data: Uint8ClampedArray; // 1 byte / pixel luminance (IR or visible)
+  /** Original RGBA pixels when captured from a color camera (for display previews). */
+  rgba?: Uint8ClampedArray;
   t: number;
   /** Which camera made this picture (its device name), when known. */
   source?: string;

@@ -171,7 +171,7 @@ const webcam: NodeSpec<WebcamState> = {
         span("to grayscale", () => toGray(px, g, ch, gain));
         const sharp = Number(params.sharpen) || 0;
         if (sharp > 0) span("sharpen", () => unsharp(g, tw, th, sharp));
-        state.frame = { width: tw, height: th, data: g, t: now, source: state.dev };
+        state.frame = { width: tw, height: th, data: g, rgba: params.bw || params.ir ? undefined : px, t: now, source: state.dev };
         state.frames++;
         state.status = `Captured frame ${state.frames}`;
         state.debug = `${vw}×${vh} video → ${tw}×${th} pixels → ${ch}; gain ${gain.toFixed(2)}; ${params.fps} FPS target; t=${Math.round(now)} ms`;

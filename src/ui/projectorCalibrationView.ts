@@ -34,7 +34,7 @@ export class ProjectorCalibrationView {
     this.camera.width = 640; this.camera.height = 480; this.camera.setAttribute("aria-label", "Live camera preview");
     this.keyed.width = 640; this.keyed.height = 480; this.keyed.setAttribute("aria-label", "Keyed camera difference");
     this.geometry.width = 640; this.geometry.height = 480; this.geometry.setAttribute("aria-label", "Fitted projection grid in camera coordinates");
-    for (const [label, canvas] of [["Projector pattern (commanded)", this.pattern], ["Camera input (live, grayscale)", this.camera], ["Detected light (difference from black)", this.keyed], ["Detected chessboard grid in camera view", this.geometry]] as const) {
+    for (const [label, canvas] of [["Projector pattern (commanded)", this.pattern], ["Camera input (live)", this.camera], ["Detected light (difference from black)", this.keyed], ["Detected chessboard grid in camera view", this.geometry]] as const) {
       const pane = document.createElement("div"), caption = document.createElement("strong"); caption.textContent = label; pane.append(caption, canvas); previews.append(pane);
     }
     const poseHelp = document.createElement("p"); poseHelp.textContent = "For estimated 3D positions, click the board corners in the live camera image in order: a8, h8, h1, a1. Enter the vertical fields of view in degrees. The projected squares must fall on the board plane. Click again after four corners to start over.";
@@ -145,7 +145,8 @@ export class ProjectorCalibrationView {
     this.geometry.width = frame.width; this.geometry.height = frame.height;
     const ctx = this.geometry.getContext("2d"); if (!ctx) return;
     const image = ctx.createImageData(frame.width, frame.height);
-    for (let i = 0; i < frame.data.length; i++) { image.data[4*i] = image.data[4*i+1] = image.data[4*i+2] = frame.data[i]; image.data[4*i+3] = 255; }
+    if (frame.rgba && frame.rgba.length === frame.width * frame.height * 4) image.data.set(frame.rgba);
+    else for (let i = 0; i < frame.data.length; i++) { image.data[4*i] = image.data[4*i+1] = image.data[4*i+2] = frame.data[i]; image.data[4*i+3] = 255; }
     ctx.putImageData(image, 0, 0); ctx.strokeStyle = "#00eaff"; ctx.lineWidth = Math.max(2, frame.width / 500);
     const at = squareToQuad(corners);
     for (let n = 0; n <= 8; n++) for (let axis = 0; axis < 2; axis++) {
@@ -159,7 +160,8 @@ export class ProjectorCalibrationView {
     this.lastFrame = frame; this.camera.width = frame.width; this.camera.height = frame.height;
     const ctx = this.camera.getContext("2d"); if (!ctx) return;
     const img = ctx.createImageData(frame.width, frame.height);
-    for (let i = 0; i < frame.data.length; i++) { img.data[4*i] = img.data[4*i+1] = img.data[4*i+2] = frame.data[i]; img.data[4*i+3] = 255; }
+    if (frame.rgba && frame.rgba.length === frame.width * frame.height * 4) img.data.set(frame.rgba);
+    else for (let i = 0; i < frame.data.length; i++) { img.data[4*i] = img.data[4*i+1] = img.data[4*i+2] = frame.data[i]; img.data[4*i+3] = 255; }
     ctx.putImageData(img, 0, 0);
     if (this.coverageQuad?.length === 4) {
       ctx.strokeStyle = "#ffb347"; ctx.lineWidth = 2; ctx.setLineDash([6, 4]);

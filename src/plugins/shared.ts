@@ -57,8 +57,11 @@ function frameCanvas(f: GrayFrame): HTMLCanvasElement {
   let c = frameCache.get(f);
   if (c) return c;
   if (!scratch || scratch.width !== f.width || scratch.height !== f.height) scratch = new ImageData(f.width, f.height);
-  const d = new Uint32Array(scratch.data.buffer); // one 32-bit write per pixel (little-endian ABGR)
-  for (let i = 0; i < f.data.length; i++) { const v = f.data[i]; d[i] = 0xff000000 | (v << 16) | (v << 8) | v; } // R = G = B: neutral grey
+  if (f.rgba && f.rgba.length === f.width * f.height * 4) scratch.data.set(f.rgba);
+  else {
+    const d = new Uint32Array(scratch.data.buffer); // one 32-bit write per pixel (little-endian ABGR)
+    for (let i = 0; i < f.data.length; i++) { const v = f.data[i]; d[i] = 0xff000000 | (v << 16) | (v << 8) | v; } // R = G = B: neutral grey
+  }
   c = document.createElement("canvas"); c.width = f.width; c.height = f.height;
   c.getContext("2d")!.putImageData(scratch, 0, 0);
   frameCache.set(f, c);

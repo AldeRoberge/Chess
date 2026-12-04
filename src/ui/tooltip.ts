@@ -13,7 +13,7 @@
  */
 export interface TipRow { label: string; value: string; bar?: number; tone?: "ok" | "warn" | "bad" }
 /** What a signal is carrying right now: a camera image and/or a short list of fields. */
-export interface TipPreview { frame?: { width: number; height: number; data: ArrayLike<number> }; items?: [string, string][]; more?: number }
+export interface TipPreview { frame?: { width: number; height: number; data: ArrayLike<number>; rgba?: ArrayLike<number> }; items?: [string, string][]; more?: number }
 /** An empty title means "describe the element under the pointer": the element is highlighted instead of named. */
 export interface Tip { title: string; body?: string; tag?: string; color?: string; rows?: TipRow[]; keys?: string[]; hint?: string; preview?: TipPreview | null }
 export type TipResolver = (el: Element) => Tip | null;
@@ -225,7 +225,8 @@ export class Tooltips {
         const ctx = c.getContext("2d");
         if (ctx) {
           const img = ctx.createImageData(f.width, f.height);
-          for (let i = 0, n = f.width * f.height; i < n; i++) { const v = f.data[i]; img.data[i * 4] = v; img.data[i * 4 + 1] = v; img.data[i * 4 + 2] = v; img.data[i * 4 + 3] = 255; }
+          if (f.rgba && f.rgba.length === f.width * f.height * 4) img.data.set(f.rgba);
+          else for (let i = 0, n = f.width * f.height; i < n; i++) { const v = f.data[i]; img.data[i * 4] = v; img.data[i * 4 + 1] = v; img.data[i * 4 + 2] = v; img.data[i * 4 + 3] = 255; }
           ctx.putImageData(img, 0, 0);
         }
       } catch { /* no canvas (tests): the card still shows its size */ }
