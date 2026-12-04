@@ -8,7 +8,8 @@ import { ProjectorOutput } from "./world/output";
 /** Runs in the projector window: ?output=<projector index>. Fullscreen on dblclick. */
 export function startOutputPage(index: number) {
   document.body.className = "output";
-  document.body.innerHTML = `<canvas id="o"></canvas><canvas id="c"></canvas><div class="hint">Projector ${index} — double-click for fullscreen</div>`;
+  document.title = `Projector ${index + 1} Output`;
+  document.body.innerHTML = `<canvas id="o"></canvas><canvas id="c"></canvas><div class="hint">Projector ${index + 1} Output <button type="button" id="fullscreen-output">Enter fullscreen</button></div>`;
   const canvas = document.getElementById("o") as HTMLCanvasElement, calib = document.getElementById("c") as HTMLCanvasElement;
   let cfg = loadMapping();
   let out = new ProjectorOutput(canvas, cfg, Math.min(index, cfg.projectors.length - 1), 1);
@@ -34,7 +35,12 @@ export function startOutputPage(index: number) {
     ch.postMessage({ type: "size", index, w, h } satisfies InMsg);
   };
   window.addEventListener("resize", size); size();
-  document.addEventListener("dblclick", () => void document.documentElement.requestFullscreen?.());
+  const fullscreen = () => {
+    const request = document.documentElement.requestFullscreen?.();
+    if (request && typeof request.catch === "function") void request.catch(() => { const hint = document.querySelector(".hint"); if (hint) hint.append(" Fullscreen was blocked; try again from this window."); });
+  };
+  document.getElementById("fullscreen-output")!.addEventListener("click", fullscreen);
+  document.addEventListener("dblclick", fullscreen);
   const loop = (t: number) => {
     if (calibCmd) {
       if (calibShown !== true) { calib.style.display = "block"; calibShown = true; }

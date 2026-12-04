@@ -5,6 +5,8 @@ import { extractSurfaces } from "../mapping/planes";
 import { runCalibration } from "../mapping/calibrator";
 import { loadMapping, saveMapping, defaultMapping, type MappingConfig } from "../mapping/store";
 import { virtualTable } from "../sim/virtualTable";
+import { createCalibrationScene, SIM_PROJECTOR_SIZE } from "../sim/calibrationScene";
+import { ProjectorDisplays } from "./projectorDisplays";
 import { SQUARE } from "../world/coords";
 import { sqIndex, sqName } from "../vision/types";
 import { WorldView } from "../world/view";
@@ -533,6 +535,7 @@ export class WorldPanel {
   private projSize = new Map<number, { w: number; h: number }>();
   private ch = openChannel();
   private wins = new Map<number, Window | null>();
+  private displays = new ProjectorDisplays(() => this.cfg.projectors.map(p => p.id));
 
   constructor(private graph: Graph) {
     const bar = el("div", "bar");
@@ -543,9 +546,14 @@ export class WorldPanel {
     const reset = withIcon(el("button", "", "Default room"), "room"); reset.dataset.tip = "Default room"; reset.dataset.tipBody = "Forgets the imported scan and projector poses and goes back to the built-in room."; reset.dataset.tipTag = "resets mapping"; reset.onclick = () => { this.cfg = defaultMapping(); this.apply(); };
     const blackout = withIcon(el("button", "", "Blackout"), "pause"); blackout.dataset.tip = "Blackout"; blackout.dataset.tipBody = "Puts every projector on black so the room can go dark without closing the windows."; blackout.onclick = () => this.calib({ kind: "black" });
     const allLive = withIcon(el("button", "", "All live"), "live"); allLive.dataset.tip = "All live"; allLive.dataset.tipBody = "Clears test patterns and shows the scene on every projector."; allLive.onclick = () => this.calib({ kind: "end" });
-    bar.append(frusta, proj, scan, reset, blackout, allLive);
+    const simulate = withIcon(el("button", "", "Simulate calibration"), "target");
+    simulate.dataset.tip = "Run projector calibration on a simulated table and camera";
+    simulate.onclick = () => void this.simulateCalibration(simulate);
+    const displays = withIcon(el("button", "", "Identify projector displays"), "projector");
+    displays.onclick = () => void this.displays.discover();
+    bar.append(frusta, proj, scan, reset, blackout, allLive, simulate, displays);
     const rig = el("div", "rig");
-    this.root.append(bar, this.cv, rig, this.status);
+    this.root.append(bar, this.displays.root, this.cv, rig, this.status);
     registerContextMenu(this.cv, () => viewMenu([
       { kind: "action", label: "Reset camera", run: () => this.view.resetCamera() },
       { kind: "action", label: "Default room", run: () => { this.cfg = defaultMapping(); this.apply(); } },
@@ -568,7 +576,7 @@ export class WorldPanel {
     rig.replaceChildren();
     this.cfg.projectors.forEach((p, i) => {
       const row = el("div", "rig-row"); row.append(el("b", "", p.id));
-      const open = withIcon(el("button", "", "Open output"), "popout"); open.dataset.tip = `Open output for ${p.id}`; open.dataset.tipBody = "Opens the picture this projector shows in its own window. Drag it onto the projector and double-click for fullscreen."; open.onclick = () => { this.wins.set(i, window.open(`?output=${i}`, `cx-out-${i}`, "popup,width=960,height=540")); };
+      const open = withIcon(el("button", "", "Open output"), "popout"); open.dataset.tip = `Open output for ${p.id}`; open.dataset.tipBody = "Opens the picture this projector shows in its own window. Drag it onto the projector and double-click for fullscreen."; open.onclick = () => { this.wins.set(i, window.open(`?output=${i}`, `cx-out-${i}`, this.displays.features(p.id))); };
       const cal = withIcon(el("button", "", this.cfg.calibration[p.id] ? `Re-calibrate (${this.cfg.calibration[p.id].rms.toFixed(1)}px)` : "Auto-calibrate"), "target"); cal.dataset.tip = `Calibrate ${p.id}`; cal.dataset.tipBody = "Projects dots and watches them with the webcam to learn where the projector lands on the table. Needs the output window open and a webcam Online."; cal.dataset.tipRows = this.cfg.calibration[p.id] ? `Last error:${this.cfg.calibration[p.id].rms.toFixed(1)} px` : "Calibrated:no"; cal.onclick = () => void this.calibrate(i);
       const pat = (cmd: CalibCmd, label: string, ic: string) => {
         const b = withIcon(el("button", "", label), ic); b.dataset.tip = `${label} on ${p.id}`;
@@ -577,6 +585,44 @@ export class WorldPanel {
       };
       row.append(open, cal, pat({ kind: "white", head: i }, "White", "sun"), pat({ kind: "grid", head: i }, "Grid", "grid"), pat({ kind: "black", head: i }, "Black", "contrast"), pat({ kind: "end", head: i }, "Live", "live")); rig.append(row);
     });
+  }
+
+  private async simulateCalibration(button: HTMLButtonElement) {
+    button.disabled = true;
+    const scene = createCalibrationScene();
+    let preview = this.root.querySelector<HTMLCanvasElement>(".calibration-sim-preview");
+    if (!preview) {
+      preview = el("canvas", "calibration-sim-preview");
+      preview.width = 480; preview.height = 360;
+      preview.setAttribute("aria-label", "Simulated calibration camera");
+      this.root.append(preview);
+    }
+    const canvas = preview;
+    const io = {
+      show: scene.show,
+      grab: async () => {
+        const frame = await scene.grab(), ctx = canvas.getContext("2d");
+        if (ctx) {
+          const image = ctx.createImageData(frame.width, frame.height);
+          for (let i = 0; i < frame.data.length; i++) {
+            image.data[i * 4] = image.data[i * 4 + 1] = image.data[i * 4 + 2] = frame.data[i];
+            image.data[i * 4 + 3] = 255;
+          }
+          ctx.putImageData(image, 0, 0);
+        }
+        await new Promise<void>(resolve => setTimeout(resolve, 30));
+        return frame;
+      },
+    };
+    try {
+      this.status.textContent = "Simulating projector calibration…";
+      const out = await runCalibration(io, SIM_PROJECTOR_SIZE, p => { this.status.textContent = `Simulating projector calibration… ${Math.round(p * 100)}%`; });
+      this.status.textContent = out.result
+        ? `Simulation: ${out.hits} dots detected, RMS ${out.result.rmsError.toFixed(2)} projector pixels${out.footprint ? ", lit footprint detected" : ""}. Simulated results are not saved to the real projector.`
+        : `Simulation failed: detected ${out.hits} dots (need 6).`;
+    } catch (error) {
+      this.status.textContent = `Simulation failed: ${error instanceof Error ? error.message : String(error)}`;
+    } finally { button.disabled = false; }
   }
 
   private async calibrate(i: number) {

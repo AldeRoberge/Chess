@@ -196,7 +196,8 @@ footer.AA{box-shadow:inset 2px 0 var(--signal)}footer.AB{box-shadow:inset 2px 0 
 
 /* projector window */
 body.output{background:#000;overflow:hidden}body.output canvas{position:fixed;inset:0;width:100%;height:100%}#c{display:none}
-body.output .hint{position:fixed;left:8px;bottom:8px;color:#fff4;font-size:var(--t-xs);pointer-events:none}
+body.output .hint{position:fixed;left:8px;bottom:8px;color:#fff;font-size:var(--t-xs);background:#000b;padding:8px;border-radius:4px}
+body.output:fullscreen .hint{display:none}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}.ne-ms.crit{opacity:1}}
 
 /* navigation: tab icons, key hints, next-step strip */
@@ -659,3 +660,9 @@ body.simple .simple-input{display:block;flex:none;border:1px solid var(--border,
   body.simple .cc-side .moves{max-height:none}
   body.simple .simple-input canvas{max-height:160px}
 }
+
+.projector-displays{padding:12px;margin:8px 0;border:1px solid var(--line)}
+.projector-displays p{margin:6px 0}
+.projector-display-row{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:8px 0}
+.projector-display-row video{display:block;max-width:320px;width:100%;height:auto;border:1px solid var(--line)}
+.projector-display-row video[hidden]{display:none}
