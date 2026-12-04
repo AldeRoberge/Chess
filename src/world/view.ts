@@ -52,6 +52,8 @@ export class WorldView {
   private fxPlane!: THREE.Mesh;
   private fxWasOn = false;
   private pieces = new THREE.Group();
+  private pieceHighlightGroup = new THREE.Group();
+  private pieceHighlightKey = "";
   private people = new THREE.Group();
   private arms = new THREE.Group();
   private armGeo = new Map<string, THREE.CapsuleGeometry>();
@@ -122,7 +124,7 @@ export class WorldView {
     this.applySettings(); onViewSettings(() => this.applySettings());
     this.fxCanvas.width = this.fxCanvas.height = 14 * 48;
     this.fxTex = new THREE.CanvasTexture(this.fxCanvas); this.fxTex.colorSpace = THREE.SRGBColorSpace;
-    this.scene.add(this.room, this.calibrationMarkers, this.furnishings, this.frusta, this.beams, this.pieces, this.people, this.arms, this.hands);
+    this.scene.add(this.room, this.calibrationMarkers, this.furnishings, this.frusta, this.beams, this.pieces, this.pieceHighlightGroup, this.people, this.arms, this.hands);
     this.setExtras(false);
     this.buildTable();
     this.setMapping(cfg);
@@ -262,6 +264,64 @@ export class WorldView {
     this.renderer.shadowMap.needsUpdate = true;
   }
 
+  private syncPieceHighlight(now: number) {
+    const hl = bus.pieceHighlight;
+    if (!hl) {
+      this.pieceHighlightGroup.visible = false;
+      return;
+    }
+    this.pieceHighlightGroup.visible = true;
+    const key = `${hl.square}|${hl.pieceType}|${hl.color}|${hl.fill}|${hl.outline}|${hl.outlineWidth}|${hl.opacity}|${hl.xzScale.toFixed(4)}|${hl.yScale.toFixed(4)}|${hl.yawRad.toFixed(3)}`;
+    if (key !== this.pieceHighlightKey) {
+      this.pieceHighlightKey = key;
+      for (const c of [...this.pieceHighlightGroup.children]) {
+        this.pieceHighlightGroup.remove(c);
+        const m = c as THREE.Mesh;
+        if (m instanceof THREE.LineSegments) m.geometry?.dispose();
+        for (const mat of Array.isArray(m.material) ? m.material : [m.material]) mat?.dispose();
+      }
+      const geo = pieceGeometry(hl.pieceType);
+      const col = new THREE.Color(hl.color);
+      if (hl.fill) {
+        const fillMat = new THREE.MeshBasicMaterial({
+          color: col, transparent: true, opacity: hl.opacity * 0.65, depthWrite: false,
+          polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
+        });
+        const fillMesh = new THREE.Mesh(geo, fillMat);
+        fillMesh.userData.baseOpacity = hl.opacity * 0.65;
+        this.pieceHighlightGroup.add(fillMesh);
+      }
+      if (hl.outline) {
+        const rimMat = new THREE.ShaderMaterial({
+          transparent: true, depthWrite: false, side: THREE.FrontSide,
+          polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3,
+          uniforms: { color: { value: col }, alpha: { value: 0.95 } },
+          vertexShader: `varying vec3 vN; varying vec3 vV; void main() { vec4 mv = modelViewMatrix * vec4(position, 1.0); vN = normalize(normalMatrix * normal); vV = normalize(-mv.xyz); gl_Position = projectionMatrix * mv; }`,
+          fragmentShader: `uniform vec3 color; uniform float alpha; varying vec3 vN; varying vec3 vV; void main() { float rim = 1.0 - abs(dot(normalize(vN), normalize(vV))); float a = smoothstep(0.55, 0.88, rim) * alpha; if (a < 0.05) discard; gl_FragColor = vec4(color, a); }`,
+        });
+        const rimMesh = new THREE.Mesh(geo, rimMat);
+        rimMesh.userData.baseOpacity = 0.95;
+        this.pieceHighlightGroup.add(rimMesh);
+        const edges = new THREE.EdgesGeometry(geo, 28);
+        const edgeMat = new THREE.LineBasicMaterial({ color: col, transparent: true, opacity: 0.95 });
+        const lines = new THREE.LineSegments(edges, edgeMat);
+        lines.userData.baseOpacity = 0.95;
+        this.pieceHighlightGroup.add(lines);
+      }
+    }
+    this.pieceHighlightGroup.position.set(hl.worldPos[0], hl.worldPos[1] + 0.002, hl.worldPos[2]);
+    this.pieceHighlightGroup.scale.set(hl.xzScale, hl.yScale, hl.xzScale);
+    this.pieceHighlightGroup.rotation.y = hl.yawRad;
+
+    const pulse = hl.pulse > 0 ? 0.65 + 0.35 * Math.sin((now / 1000) * hl.pulse * Math.PI * 2) : 1;
+    for (const c of this.pieceHighlightGroup.children) {
+      const base = (c.userData.baseOpacity as number | undefined) ?? 1;
+      const mat = (c as THREE.Mesh).material;
+      if (mat instanceof THREE.ShaderMaterial) mat.uniforms.alpha.value = base * pulse;
+      else if (mat instanceof THREE.Material) mat.opacity = base * pulse;
+    }
+  }
+
   /** Arms and hands from the same inverse-kinematics pose the virtual cameras see. */
   private syncArms() {
     const poses = virtualTable.arms(), meshHands = this.handAssets !== null;
@@ -379,7 +439,7 @@ export class WorldView {
     const dt = this.lastDraw ? Math.min(0.1, (now - this.lastDraw) / 1000) : 0.016;
     if (bus.scene && this.showProjection) { this.scr.draw(this.cctx, this.content.width, this.content.height, bus.scene, now, dt); this.contentTex.needsUpdate = true; }
     this.lastDraw = now;
-    if (now - this.lastOverlay > 66) { this.lastOverlay = now; drawTableOverlay(this.octx, 48, 3, { game: bus.game, director: bus.director, hint: bus.engineHint, insight: bus.insight, clock: bus.clockView, pieces: bus.pieceView, players: bus.playersView, outline: bus.outline, reconcile: bus.reconcile }, now / 1000); this.overlayTex.needsUpdate = true; this.projDirty = true; }
+    if (now - this.lastOverlay > 66) { this.lastOverlay = now; drawTableOverlay(this.octx, 48, 3, { game: bus.game, director: bus.director, hint: bus.engineHint, insight: bus.insight, clock: bus.clockView, pieces: bus.pieceView, players: bus.playersView, pieceHighlight: bus.pieceHighlight, pieceHighlight2d: false, outline: bus.outline, reconcile: bus.reconcile }, now / 1000); this.overlayTex.needsUpdate = true; this.projDirty = true; }
     this.frusta.visible = this.showFrusta;
     // the table projection: only when a projector is installed to throw it
     const lit = this.cfg.projectors.length > 0 && this.showProjection;
@@ -395,6 +455,7 @@ export class WorldView {
       for (const m of this.beamMats) (m as THREE.MeshBasicMaterial).opacity = 0.05 + 0.2 * pulse;
     }
     this.syncPieces();
+    this.syncPieceHighlight(now);
     if (this.extrasEnabled) { this.syncArms(); this.syncPeople(); }
     if (this.projCam && this.projRT && this.projDirty) { // the projector's own picture, redrawn whenever the overlay changed
       this.projDirty = false;

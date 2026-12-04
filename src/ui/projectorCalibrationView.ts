@@ -32,6 +32,7 @@ export class ProjectorCalibrationView {
   readonly lines = document.createElement("button");
   readonly illuminate = document.createElement("button");
   readonly outline = document.createElement("button");
+  readonly detectBoard = document.createElement("button");
   readonly applyBoard = document.createElement("button");
   private status = document.createElement("p");
   private pattern = document.createElement("canvas");
@@ -110,9 +111,9 @@ export class ProjectorCalibrationView {
 
     this.status.className = "projector-calibration-status";
     this.status.setAttribute("role", "status"); this.status.textContent = "Ready.";
-    this.start.textContent = "Start calibration"; this.grid.textContent = "Show grid"; this.lines.textContent = "Lines"; this.illuminate.textContent = "Illuminate board"; this.outline.textContent = "Outline board"; this.applyBoard.textContent = "Apply corners"; this.close.textContent = "Close";
+    this.start.textContent = "Start calibration"; this.grid.textContent = "Show grid"; this.lines.textContent = "Lines"; this.illuminate.textContent = "Illuminate board"; this.outline.textContent = "Outline board"; this.detectBoard.textContent = "Detect board"; this.applyBoard.textContent = "Apply corners"; this.close.textContent = "Close";
     for (const toggle of [this.grid, this.illuminate, this.outline]) toggle.setAttribute("aria-pressed", "false");
-    const actions = document.createElement("div"); actions.className = "projector-calibration-actions"; actions.append(this.grid, this.illuminate, this.outline, this.applyBoard, this.start, this.close);
+    const actions = document.createElement("div"); actions.className = "projector-calibration-actions"; actions.append(this.grid, this.illuminate, this.outline, this.detectBoard, this.applyBoard, this.start, this.close);
 
     this.logBox.open = true;
     this.logBox.style.cssText = "margin-top:8px;border:1px solid #2b3a4f;border-radius:6px;padding:6px 8px;background:#0a111d;color:#cde0f5;";
@@ -263,6 +264,7 @@ export class ProjectorCalibrationView {
   }
 
   getPoseInputs() { return { corners: this.boardCorners.slice(), width: this.camera.width, height: this.camera.height, cameraFov: Number(this.cameraFov.value), projectorFov: Number(this.projectorFov.value) }; }
+  clearBoardCorners() { this.boardCorners = []; }
   setStatus(text: string) { this.status.textContent = text; }
   clearDetails() {
     this.details.replaceChildren();

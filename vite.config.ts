@@ -29,7 +29,7 @@ function previewReloadPlugin(): Plugin {
       let watchChild: ReturnType<typeof spawn> | undefined;
       const startWatchBuild = () => {
         if (closed) return;
-        watchChild = spawn("npx", ["vite", "build", "--watch", "--clearScreen=false"], { shell: true, stdio: ["ignore", "ignore", "pipe"] });
+        watchChild = spawn("npx", ["vite", "build", "--watch", "--emptyOutDir=false", "--clearScreen=false"], { shell: true, stdio: ["ignore", "ignore", "pipe"] });
         watchChild.stderr?.on("data", (chunk: Buffer) => {
           const msg = chunk.toString().trim();
           if (msg) console.error(`[preview:build] ${msg}`);

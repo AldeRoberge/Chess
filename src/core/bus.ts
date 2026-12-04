@@ -6,6 +6,7 @@ import type { BoardBelief } from "../vision/types";
 import type { ClockEstimate } from "../clock/types";
 import type { ExperienceEvent } from "./events";
 import type { PieceOverlay as PieceView } from "../world/pieceOverlay";
+import type { PieceHighlight } from "../world/pieceHighlight";
 import type { PlayerOverlay } from "../world/playerOverlay";
 import type { FxCall } from "../fx/types";
 import type { CalibrationView } from "../vision/autoCalibrate";
@@ -36,6 +37,8 @@ export const bus = {
   clockView: null as ClockView | null,
   /** What the projector should show as pieces; set by the Pieces Projection node (null = physical pieces). */
   pieceView: null as PieceView | null,
+  /** Single physical piece highlighted/colored in 3D world space (Staunton outline + height estimation). */
+  pieceHighlight: null as PieceHighlight | null,
   /** Player names projected onto the board; set by the Players Projection node. */
   playersView: null as PlayerOverlay | null,
   cameras: [] as { id: string; online: boolean; quality: number; reliability: number }[],

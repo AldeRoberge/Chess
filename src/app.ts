@@ -658,7 +658,7 @@ export function boot(root: HTMLElement): Boot {
     if (now - lastPost > 15 && bus.scene) { // one display frame at 60 Hz; a 33 ms gate here halved the 3D scene's update rate to 30 fps
       lastPost = now;
       const g = bus.game;
-      profiler.span("scene.post", () => world.post({ type: "state", scene: bus.scene, overlay: { game: g ? { last: g.last, lifted: g.lifted, diff: g.diff, status: g.status } : null, director: bus.director, hint: bus.engineHint, insight: bus.insight, clock: bus.clockView, pieces: bus.pieceView, players: bus.playersView, outline: bus.outline, reconcile: bus.reconcile }, fx: bus.fxSpawns.splice(0) }));
+      profiler.span("scene.post", () => world.post({ type: "state", scene: bus.scene, overlay: { game: g ? { last: g.last, lifted: g.lifted, diff: g.diff, status: g.status } : null, director: bus.director, hint: bus.engineHint, insight: bus.insight, clock: bus.clockView, pieces: bus.pieceView, players: bus.playersView, pieceHighlight: bus.pieceHighlight, outline: bus.outline, reconcile: bus.reconcile }, fx: bus.fxSpawns.splice(0) }));
     }
     if (now - lastHud > 250) {
       profiler.begin("hud");

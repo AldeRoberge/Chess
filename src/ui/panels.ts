@@ -446,7 +446,7 @@ export class TablePanel {
     this.adoptTracked();
     this.paintFlip(); this.paintPlay(); this.paintCaption(); this.paintGame(); this.paintBoardAria();
     // The canvas repaints only when something it shows has changed. Time-based animations (dwell rings, the bot's pulse) still refresh every BOARD_HEARTBEAT_MS.
-    const sig: unknown[] = [bus.game, bus.director, bus.board, bus.engineHint, bus.insight, bus.clockView, bus.pieceView, bus.playersView, bus.outline, bus.reconcile, bus.botColor, virtualTable.game, virtualTable.hand, virtualTable.carried, virtualTable.pointer, virtualTable.busy, this.sel, this.cursor, this.over, this.drag, this.viewPly, this.pending, this.px, this.margin, disp, vs.render.scale, boardTheme(), flipped()];
+    const sig: unknown[] = [bus.game, bus.director, bus.board, bus.engineHint, bus.insight, bus.clockView, bus.pieceView, bus.pieceHighlight, bus.playersView, bus.outline, bus.reconcile, bus.botColor, virtualTable.game, virtualTable.hand, virtualTable.carried, virtualTable.pointer, virtualTable.busy, this.sel, this.cursor, this.over, this.drag, this.viewPly, this.pending, this.px, this.margin, disp, vs.render.scale, boardTheme(), flipped()];
     const prev = this.boardSig;
     if (prev && prev.length === sig.length && sig.every((v, i) => v === prev[i]) && now - this.boardAt < BOARD_HEARTBEAT_MS) { this.paintInfo(); return; }
     this.boardSig = sig; this.boardAt = now;
@@ -462,7 +462,7 @@ export class TablePanel {
     if (live && this.sel !== null) { const v = visSq(this.sel); c.fillStyle = th.hi; c.fillRect((v % 8) * px, Math.floor(v / 8) * px, px, px); }
     if (this.cursor !== null) { const v = visSq(this.cursor); c.strokeStyle = "rgba(255,228,92,.95)"; c.lineWidth = 2; c.strokeRect((v % 8) * px + 2, Math.floor(v / 8) * px + 2, px - 4, px - 4); }
     c.restore();
-    const ov = { game: bus.game, director: bus.director, hint: bus.engineHint, insight: bus.insight, clock: bus.clockView, pieces: bus.pieceView, players: bus.playersView, outline: bus.outline, reconcile: bus.reconcile, lastMove: disp.lastMove, hints: disp.hints, flip: disp.flip };
+    const ov = { game: bus.game, director: bus.director, hint: bus.engineHint, insight: bus.insight, clock: bus.clockView, pieces: bus.pieceView, pieceHighlight: bus.pieceHighlight, players: bus.playersView, outline: bus.outline, reconcile: bus.reconcile, lastMove: disp.lastMove, hints: disp.hints, flip: disp.flip };
     drawTableOverlay(c, px, m, ov, now / 1000, false, "under"); // square tints sit under the pieces
     c.save(); c.translate(m * px, m * px);
     c.font = `700 ${px * 0.28}px Arial, sans-serif`; c.textBaseline = "top"; c.textAlign = "left"; c.lineWidth = Math.max(2, px * 0.06); c.strokeStyle = "rgba(0,0,0,.75)"; c.fillStyle = "#f7f4ee";

@@ -10,6 +10,7 @@ import { virtualTable } from "../sim/virtualTable";
 import { cameraMatrix, triangulate, type ProjMat } from "../vision/triangulate";
 import type { GrayFrame, Pt } from "../vision/types";
 import { TABLE_Y, worldToBoard } from "../world/coords";
+import { drawPreviewPieceHighlight, resolvePieceHighlight, type PieceCode, type PieceHighlight } from "../world/pieceHighlight";
 import { parseCam } from "./tracking";
 
 /* ───────── Hands (fingertips → 3D) ───────── */
@@ -269,4 +270,57 @@ const players: NodeSpec<PlayersState> = {
   },
 };
 
-export const projectedPlugin: Plugin = { id: "projected", name: "Projected pieces", register: (r) => { r.register(hands); r.register(touch); r.register(virtual); r.register(dragDrop); r.register(pieces); r.register(players); } };
+/* ───────── Highlight single piece (3D Staunton mapping) ───────── */
+
+interface HighlightPieceState { highlight: PieceHighlight | null }
+const pieceHighlight: NodeSpec<HighlightPieceState> = {
+  type: "projection.pieceHighlight", title: "Highlight Single Piece", category: "Output",
+  desc: "Colors and draws a Staunton outline on a single physical piece using its 3D world coordinates and estimated height so the projector maps onto the real piece.",
+  inputs: [{ id: "game", type: "game" }],
+  outputs: [],
+  params: [
+    { id: "enabled", kind: "bool", label: "Highlight enabled", value: true },
+    { id: "square", kind: "text", label: "Square (e.g. e4, last, lifted)", value: "e4" },
+    { id: "pieceType", kind: "select", label: "Piece shape (Staunton)", options: ["auto", "p", "n", "b", "r", "q", "k"], labels: ["Auto (from game)", "Pawn", "Knight", "Bishop", "Rook", "Queen", "King"], value: "auto" },
+    { id: "color", kind: "select", label: "Highlight color", options: ["#00ffaa", "#39dfff", "#ff4d6d", "#ffd36b", "#b87cff", "#ff8c42", "#ffffff"], labels: ["Mint (#00ffaa)", "Cyan (#39dfff)", "Coral (#ff4d6d)", "Amber (#ffd36b)", "Violet (#b87cff)", "Orange (#ff8c42)", "White (#ffffff)"], value: "#00ffaa" },
+    { id: "outline", kind: "bool", label: "Draw Staunton outline", value: true },
+    { id: "fill", kind: "bool", label: "Color fill", value: true },
+    { id: "outlineWidth", kind: "number", label: "Outline width (px)", min: 1, max: 14, step: 0.5, value: 3 },
+    { id: "opacity", kind: "number", label: "Color opacity", min: 0, max: 1, step: 0.05, value: 0.7 },
+    { id: "pieceScale", kind: "number", label: "Base scale (squares)", min: 0.4, max: 1.2, step: 0.05, value: 0.8 },
+    { id: "heightScale", kind: "number", label: "Height estimation scale", min: 0.4, max: 2.0, step: 0.05, value: 1.0 },
+    { id: "heightMm", kind: "number", label: "Piece height (mm, 0 = auto)", min: 0, max: 160, step: 1, value: 0 },
+    { id: "yawDeg", kind: "number", label: "Rotation (°)", min: -180, max: 180, step: 5, value: 0 },
+    { id: "pulse", kind: "number", label: "Pulse speed (Hz)", min: 0, max: 4, step: 0.25, value: 0 },
+  ],
+  previewSize: [168, 64],
+  init: () => ({ highlight: null }),
+  process({ game }, { params, state, setFidelity }) {
+    const g = game as TrackResult | undefined;
+    const hl = resolvePieceHighlight({
+      enabled: !!params.enabled,
+      square: String(params.square ?? "e4"),
+      pieceType: String(params.pieceType ?? "auto") as "auto" | PieceCode,
+      color: String(params.color ?? "#00ffaa"),
+      outline: !!params.outline,
+      fill: !!params.fill,
+      outlineWidth: Number(params.outlineWidth ?? 3),
+      opacity: Number(params.opacity ?? 0.7),
+      pieceScale: Number(params.pieceScale ?? 0.8),
+      heightScale: Number(params.heightScale ?? 1.0),
+      heightMm: Number(params.heightMm ?? 0),
+      yawDeg: Number(params.yawDeg ?? 0),
+      pulse: Number(params.pulse ?? 0),
+      fen: g?.fen ?? null,
+      lastTo: g?.last?.to ?? null,
+      lifted: g?.lifted ?? null,
+    });
+    state.highlight = hl;
+    bus.pieceHighlight = hl;
+    setFidelity(hl ? 1 : null);
+  },
+  dispose() { bus.pieceHighlight = null; },
+  preview(ctx, w, h, s) { drawPreviewPieceHighlight(ctx, w, h, s.highlight); },
+};
+
+export const projectedPlugin: Plugin = { id: "projected", name: "Projected pieces", register: (r) => { r.register(hands); r.register(touch); r.register(virtual); r.register(dragDrop); r.register(pieces); r.register(players); r.register(pieceHighlight); } };

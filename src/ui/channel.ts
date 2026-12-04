@@ -4,6 +4,7 @@ import type { SceneState } from "../scene/types";
 import type { FxCall } from "../fx/types";
 import type { ClockOverlay } from "../world/clockOverlay";
 import type { PieceOverlay } from "../world/pieceOverlay";
+import type { PieceHighlight } from "../world/pieceHighlight";
 
 /** What an output window should show instead of the scene. `head` is that projector's index; omit it to address every head. */
 export type CalibCmd =
@@ -26,7 +27,7 @@ export type CalibCmd =
   | { kind: "end"; head?: number };
 
 export type OutMsg =
-  | { type: "state"; scene: SceneState; overlay: { game: Pick<TrackResult, "last" | "lifted" | "diff" | "status"> | null; director: DirectorOut | null; hint: { from: string; to: string } | null; clock?: ClockOverlay | null; pieces?: PieceOverlay | null }; fx?: FxCall[] }
+  | { type: "state"; scene: SceneState; overlay: { game: Pick<TrackResult, "last" | "lifted" | "diff" | "status"> | null; director: DirectorOut | null; hint: { from: string; to: string } | null; clock?: ClockOverlay | null; pieces?: PieceOverlay | null; pieceHighlight?: PieceHighlight | null }; fx?: FxCall[] }
   | { type: "calib"; cmd: CalibCmd }
   | { type: "mapping" }
   | { type: "ping"; head?: number }

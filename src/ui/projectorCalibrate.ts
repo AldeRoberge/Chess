@@ -1,4 +1,5 @@
 import { boardProjection } from "../mapping/boardProjection";
+import { detectProjectedBoardCorners } from "../mapping/projectedBoardDetect";
 import { runColorSquareCalibration, type ColorSquareCalibPattern } from "../mapping/colorSquareCalibration";
 import { fitHomographyRansac, runDotCalibration, type DotCalibPair, type DotCalibPattern } from "../mapping/dotCalibration";
 import { estimateCalibrationPoses } from "../mapping/poseEstimate";
@@ -15,7 +16,6 @@ import {
 import { checkCameraSignal } from "../vision/chessboardDetector";
 import { applyH, solveHomography } from "../vision/homography";
 import { findBoardCorners } from "../vision/findBoard";
-import { applyBorderLabels, detectCornersByShape } from "../setup/corners";
 import { cameraPoseFromBoard } from "../vision/boardPose";
 import { TABLE_Y } from "../world/coords";
 import { sqName, type GrayFrame, type Pt } from "../vision/types";
@@ -95,6 +95,7 @@ export function openProjectorCalibration(opts: ProjectorCalibrateOpts): Projecto
     const hasBoard = !!cal?.boardToProj;
     view.illuminate.hidden = !hasBoard;
     view.outline.hidden = !hasBoard;
+    view.detectBoard.hidden = !hasCal;
     view.applyBoard.hidden = true;
     view.start.classList.toggle("hot", !hasCal || !hasBoard);
   };
@@ -121,7 +122,13 @@ export function openProjectorCalibration(opts: ProjectorCalibrateOpts): Projecto
     toggles.grid = !toggles.grid;
     applyOverlay();
   };
-  view.close.onclick = () => { closed = true; show({ kind: "end" }); view.dispose(); };
+  const cleanupDebug = () => {
+    const g = globalThis as Record<string, unknown>;
+    if ((g.__chessCalibDebug as { projector?: string } | undefined)?.projector === p.id) {
+      delete g.__chessCalibDebug;
+    }
+  };
+  view.close.onclick = () => { closed = true; cleanupDebug(); show({ kind: "end" }); view.dispose(); };
 
   view.applyBoard.onclick = () => {
     const input = view.getPoseInputs(), calibration = cfg.calibration[p.id], frame = readFrame();
@@ -226,11 +233,131 @@ export function openProjectorCalibration(opts: ProjectorCalibrateOpts): Projecto
     updateWorldPreview(previous?.poses ? "Saved poses" : "Detecting…");
   }
 
+  let lastBoardFrame: GrayFrame | null = null;
+  const setButtonsDisabled = (disabled: boolean) => {
+    view.start.disabled = disabled;
+    view.grid.disabled = disabled;
+    view.lines.disabled = disabled;
+    view.illuminate.disabled = disabled;
+    view.outline.disabled = disabled;
+    view.detectBoard.disabled = disabled;
+    view.applyBoard.disabled = disabled;
+  };
+  const fmtPt = (pt: Pt) => `(${pt.x.toFixed(1)}, ${pt.y.toFixed(1)})`;
+
+  const runBoardDetectionStep = async (
+    camToProj: number[],
+    ps: { w: number; h: number },
+    fallbackFrame: GrayFrame,
+  ): Promise<{ boardFrame: GrayFrame; corners: Pt[]; source: string; durationMs: number }> => {
+    view.setStatus("Illuminating board to detect corners…");
+    show({ kind: "white" });
+    let boardFrame = fallbackFrame;
+    try {
+      boardFrame = await grabSettledFrame(readFrame, () => closed, 550, 4000, 2);
+      if (closed) return { boardFrame, corners: [], source: "closed", durationMs: 0 };
+    } catch {
+      boardFrame = readFrame() ?? fallbackFrame;
+    }
+    lastBoardFrame = boardFrame;
+    const det = detectProjectedBoardCorners(boardFrame, { camToProj, projSize: ps, boardSeed });
+    return { boardFrame, corners: det.corners, source: det.source, durationMs: det.durationMs };
+  };
+
+  view.detectBoard.onclick = async () => {
+    const cal = cfg.calibration[p.id];
+    if (!cal || cal.camToProj.length !== 9 || !Number.isFinite(cal.rms) || cal.rms > 12) {
+      view.setStatus("Run full calibration first.");
+      return;
+    }
+    const initial = readFrame();
+    if (!initial) {
+      view.setStatus("No live camera frame.");
+      return;
+    }
+    resetToggles();
+    view.clearBoardCorners();
+    setButtonsDisabled(true);
+    try {
+      const ps = cal.projSize ?? projSize;
+      const det = await runBoardDetectionStep(cal.camToProj, ps, initial);
+      if (closed) return;
+      const { boardFrame, corners, source, durationMs } = det;
+      view.addDetail(`Re-detect board (${source}, ${durationMs.toFixed(1)}ms): ${corners.length === 4 ? corners.map(fmtPt).join(" ") : "not available"}`);
+      if (corners.length === 4) {
+        view.showBoard(boardFrame, corners);
+        liveCorners = corners.map((c) => ({ ...c }));
+        liveFrameSize = { w: boardFrame.width, h: boardFrame.height };
+      }
+      liveCamToProj = cal.camToProj.slice();
+      view.setCoverage(projectorCoverageInCamera(cal.camToProj, ps.w, ps.h));
+      const projectedCorners = corners.map((c) => applyH(cal.camToProj, c.x, c.y));
+      let boardToProj: number[] | undefined;
+      try { if (corners.length === 4) boardToProj = boardProjection(corners, cal.camToProj); } catch { /* invalid quad */ }
+      const boardMapping = boardToProj && projectedCorners.every((c) => Number.isFinite(c.x) && Number.isFinite(c.y))
+        ? { cameraCorners: corners.map((c) => ({ ...c })), projectorCorners: projectedCorners, width: boardFrame.width, height: boardFrame.height, confidence: source.startsWith("auto:") ? 0.9 : 0.7 }
+        : undefined;
+      if (boardToProj) {
+        const b2p = boardToProj;
+        view.setCellPickHandler((sq) => {
+          show({ kind: "cell", boardToProj: b2p, sq, color: "#00ffaa" });
+          view.setStatus(`Highlighting ${sqName(sq)}.`);
+        });
+      }
+      const input = view.getPoseInputs();
+      let poses = cal.poses;
+      try {
+        poses = estimateCalibrationPoses(corners, boardFrame.width, boardFrame.height, cal.camToProj, input.cameraFov, input.projectorFov, ps);
+      } catch { /* 3D pose optional */ }
+      updateWorldPreview(poses ? "Calibrated" : "Board unmapped");
+      cfg.calibration[p.id] = { ...cal, board: boardMapping, boardToProj, poses };
+      if (poses) cfg.projectors[i] = { ...cfg.projectors[i], pos: poses.projector.pos, target: poses.projector.target, fovY: poses.projectorFov, aspect: ps.w / ps.h };
+      onSave(poses);
+      syncButtonVisibility();
+      if (boardMapping) {
+        toggles.grid = true;
+        applyOverlay();
+        const msg = `Board detected (${source}, ${durationMs.toFixed(0)}ms) · showing grid.`;
+        setStatus(msg); view.setStatus(msg);
+      } else {
+        show({ kind: "end" });
+        const msg = `Board detection failed (${source}).`;
+        setStatus(msg); view.setStatus(msg);
+      }
+    } finally {
+      if (!closed) setButtonsDisabled(false);
+    }
+  };
+
+  const frameToPngDataUrl = (frame: GrayFrame | null): string | null => {
+    if (!frame || typeof document === "undefined") return null;
+    const cv = document.createElement("canvas");
+    cv.width = frame.width;
+    cv.height = frame.height;
+    const ctx = cv.getContext("2d");
+    if (!ctx) return null;
+    const img = ctx.createImageData(frame.width, frame.height);
+    if (frame.rgba && frame.rgba.length === frame.width * frame.height * 4) img.data.set(frame.rgba);
+    else for (let k = 0; k < frame.data.length; k++) { const v = frame.data[k]; img.data[k * 4] = v; img.data[k * 4 + 1] = v; img.data[k * 4 + 2] = v; img.data[k * 4 + 3] = 255; }
+    ctx.putImageData(img, 0, 0);
+    return cv.toDataURL("image/png");
+  };
+  (globalThis as Record<string, unknown>).__chessCalibDebug = {
+    projector: p.id,
+    getLastBoardFramePng: () => frameToPngDataUrl(lastBoardFrame),
+    getLiveFramePng: () => frameToPngDataUrl(readFrame()),
+    getCalibration: () => cfg.calibration[p.id] ?? null,
+    getProjSize: () => projSize,
+    showWhite: () => show({ kind: "white" }),
+    showEnd: () => show({ kind: "end" }),
+    redetectBoard: () => { view.detectBoard.click(); },
+  };
+
   view.start.onclick = async () => {
     resetToggles();
+    view.clearBoardCorners();
     view.clearDetails();
-    view.start.disabled = true; view.grid.disabled = true; view.lines.disabled = true; view.illuminate.disabled = true; view.outline.disabled = true; view.applyBoard.disabled = true;
-    const fmtPt = (pt: Pt) => `(${pt.x.toFixed(1)}, ${pt.y.toFixed(1)})`;
+    setButtonsDisabled(true);
     const io = {
       show: (cmd: DotCalibPattern) => show(cmd),
       grab: () => grabSettledFrame(readFrame, () => closed, 500, 4500, 2),
@@ -443,55 +570,12 @@ export function openProjectorCalibration(opts: ProjectorCalibrateOpts): Projecto
 
       // 3. Illuminate the projection plane in white and automatically detect the chessboard corners
       const input = view.getPoseInputs();
-      const manual = input.corners.length === 4 && input.width === arucoFrame.width && input.height === arucoFrame.height;
-      let boardFrame = arucoFrame;
-      let boardCorners: Pt[] = [];
-      let cornerSource = "none";
-
-      if (manual) {
-        boardCorners = input.corners;
-        cornerSource = "manual";
-      } else {
-        view.setStatus("Illuminating board to detect corners…");
-        show({ kind: "white" });
-        try {
-          boardFrame = await grabSettledFrame(readFrame, () => closed, 550, 4000, 2);
-          if (closed) return;
-        } catch {
-          boardFrame = readFrame() ?? arucoFrame;
-        }
-        const w = boardFrame.width, h = boardFrame.height;
-        const rgba = boardFrame.rgba && boardFrame.rgba.length === w * h * 4
-          ? boardFrame.rgba
-          : (() => {
-              const buf = new Uint8ClampedArray(w * h * 4);
-              for (let k = 0; k < boardFrame.data.length; k++) {
-                const v = boardFrame.data[k];
-                buf[k * 4] = v; buf[k * 4 + 1] = v; buf[k * 4 + 2] = v; buf[k * 4 + 3] = 255;
-              }
-              return buf;
-            })();
-        const imgData = { width: w, height: h, data: rgba } as ImageData;
-        const shape = detectCornersByShape(imgData);
-        if (shape) {
-          const labeled = applyBorderLabels(imgData, shape.corners);
-          boardCorners = labeled.corners;
-          cornerSource = labeled.labels ? "auto:shape+labels" : "auto:shape";
-        } else {
-          const fb = findBoardCorners(boardFrame);
-          if (fb && fb.length === 4) {
-            boardCorners = fb;
-            cornerSource = "auto:findBoard";
-          } else {
-            const seed = boardSeed(boardFrame);
-            if (seed && seed.length === 4) {
-              boardCorners = seed;
-              cornerSource = "boardSeed";
-            }
-          }
-        }
-      }
-      view.addDetail(`Board corners (${cornerSource}): ${boardCorners.length === 4 ? boardCorners.map(fmtPt).join(" ") : "not available"}`);
+      const det = await runBoardDetectionStep(camToProj, projSize, arucoFrame);
+      if (closed) return;
+      const boardFrame = det.boardFrame;
+      const boardCorners = det.corners;
+      const cornerSource = det.source;
+      view.addDetail(`Board corners (${cornerSource}, ${det.durationMs.toFixed(1)}ms): ${boardCorners.length === 4 ? boardCorners.map(fmtPt).join(" ") : "not available"}`);
       if (boardCorners.length === 4) {
         view.showBoard(boardFrame, boardCorners);
         liveCorners = boardCorners.map((c) => ({ ...c }));
@@ -506,7 +590,7 @@ export function openProjectorCalibration(opts: ProjectorCalibrateOpts): Projecto
       try { if (corners.length === 4) boardToProj = boardProjection(corners, camToProj); } catch { /* invalid quad */ }
 
       const boardMapping = boardToProj && projectedCorners.every((c) => Number.isFinite(c.x) && Number.isFinite(c.y))
-        ? { cameraCorners: corners.map((c) => ({ ...c })), projectorCorners: projectedCorners, width: boardFrame.width, height: boardFrame.height, confidence: manual ? 1 : cornerSource.startsWith("auto:") ? 0.9 : 0.7 }
+        ? { cameraCorners: corners.map((c) => ({ ...c })), projectorCorners: projectedCorners, width: boardFrame.width, height: boardFrame.height, confidence: cornerSource.startsWith("auto:") ? 0.9 : 0.7 }
         : undefined;
 
       if (corners.length === 4) {
@@ -545,7 +629,7 @@ export function openProjectorCalibration(opts: ProjectorCalibrateOpts): Projecto
     } finally {
       if (!closed) {
         show({ kind: "end" });
-        view.start.disabled = false; view.grid.disabled = false; view.lines.disabled = false; view.illuminate.disabled = false; view.outline.disabled = false; view.applyBoard.disabled = false;
+        setButtonsDisabled(false);
       }
     }
   };

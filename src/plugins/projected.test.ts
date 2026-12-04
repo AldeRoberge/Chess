@@ -12,7 +12,7 @@ import { Chess } from "chess.js";
 import { triangulateHand } from "./projected";
 import { WORKFLOWS } from "../workflows";
 
-beforeEach(() => { bus.pieceView = null; bus.playersView = null; bus.game = null; bus.events.length = 0; virtualTable.reset(); virtualTable.piecesVisible = true; });
+beforeEach(() => { bus.pieceView = null; bus.playersView = null; bus.pieceHighlight = null; bus.game = null; bus.events.length = 0; virtualTable.reset(); virtualTable.piecesVisible = true; });
 
 describe("tracking.touch", () => {
   it("has a gap between touching and letting go, and passes a mouse's own `down` through", () => {
@@ -222,5 +222,33 @@ describe("projection.players", () => {
     expect(text).toHaveBeenCalledTimes(1);
     expect(text).toHaveBeenCalledWith("Alice", expect.any(Number), 0, expect.any(Number));
     expect(rotate).not.toHaveBeenCalled();
+  });
+});
+
+describe("projection.pieceHighlight", () => {
+  it("publishes world 3D coordinates, Staunton shape and height estimation to bus.pieceHighlight", () => {
+    const n = node("projection.pieceHighlight", { square: "d1", pieceType: "auto", color: "#39dfff", heightMm: 85 });
+    const fen = new Chess().fen();
+    n.run({ game: { fen, last: { to: "e4" } } });
+    expect(bus.pieceHighlight).toMatchObject({
+      square: "d1",
+      pieceType: "q",
+      pieceColor: "w",
+      color: "#39dfff",
+      outline: true,
+      fill: true,
+    });
+    expect(bus.pieceHighlight?.heightM).toBeCloseTo(0.085, 5);
+    expect(bus.pieceHighlight?.worldPos).toEqual(boardToWorld(3.5, 7.5));
+
+    n.params.enabled = false;
+    n.run({});
+    expect(bus.pieceHighlight).toBeNull();
+
+    n.params.enabled = true;
+    n.run({});
+    expect(bus.pieceHighlight).not.toBeNull();
+    n.dispose();
+    expect(bus.pieceHighlight).toBeNull();
   });
 });

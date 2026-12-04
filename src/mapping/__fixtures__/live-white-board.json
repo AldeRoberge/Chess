@@ -1,0 +1,23 @@
+{
+  "width": 1280,
+  "height": 960,
+  "projSize": { "w": 1280, "h": 664 },
+  "camToProj": [
+    -1.2225881403004988,
+    1.2754913916707973,
+    1254.7104631040584,
+    -0.07360948014626548,
+    -0.428773178176524,
+    601.5129805033496,
+    -0.00011453678697874578,
+    0.001848759035121248,
+    1
+  ],
+  "expectedCorners": {
+    "a8": { "x": 621, "y": 78 },
+    "h8": { "x": 919, "y": 347 },
+    "h1": { "x": 538, "y": 609 },
+    "a1": { "x": 252, "y": 282 }
+  },
+  "notes": "Captured from live table projector (1280x664) projecting white via USB Live camera (0c45:6366) 1280x960. Board rotated ~42 deg, white pieces on ranks 1-2 (bottom-left), black pieces on ranks 7-8 (top-right)."
+}

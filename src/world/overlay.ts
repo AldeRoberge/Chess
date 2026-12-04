@@ -4,6 +4,7 @@ import { sqIndex } from "../vision/types";
 import { drawChevrons } from "./chevrons";
 import { drawClockOverlay, type ClockOverlay } from "./clockOverlay";
 import { drawPieceOverlay, type PieceOverlay } from "./pieceOverlay";
+import { drawBoardPieceHighlight, type PieceHighlight } from "./pieceHighlight";
 import { drawPlayerOverlay, type PlayerOverlay } from "./playerOverlay";
 
 export interface OverlayInput {
@@ -17,6 +18,10 @@ export interface OverlayInput {
   outline?: boolean; reconcile?: { from: string; to: string; wrong: string } | null;
   /** Pieces projected onto the table (the piece-less game); null when the pieces are physical. */
   pieces?: PieceOverlay | null;
+  /** Single piece highlight (2D board fallback; 3D projector & 3D world view render it in 3D). */
+  pieceHighlight?: PieceHighlight | null;
+  /** Set false when the caller renders pieceHighlight in 3D space. */
+  pieceHighlight2d?: boolean;
   /** Player names projected onto the board. */
   players?: PlayerOverlay | null;
   /** Board effects to paint in light on top (the output page keeps its own engine). */
@@ -106,6 +111,7 @@ export function drawTableOverlay(ctx: CanvasRenderingContext2D, px: number, marg
     }
   }
   if (over && o.pieces) drawPieceOverlay(ctx, px, o.pieces, t, o.director?.seat?.angle ?? 0);
+  if (over && o.pieceHighlight && o.pieceHighlight2d !== false) drawBoardPieceHighlight(ctx, px, o.pieceHighlight, t, o.flip);
   if (over && o.players) drawPlayerOverlay(ctx, px, o.players, t, o.flip);
   if (over && o.clock) drawClockOverlay(ctx, px, o.clock, t);
   ctx.restore();

@@ -3,6 +3,7 @@ import type { MappingConfig } from "../mapping/store";
 import { SceneRenderer } from "../scene/renderer";
 import type { SceneState } from "../scene/types";
 import { drawTableOverlay, type OverlayInput } from "./overlay";
+import { drawProjectedPieceHighlight } from "./pieceHighlight";
 import { makeBlendMaterial, projectorCamera } from "./blend";
 import { SQUARE, TABLE_Y } from "./coords";
 import { boardProjection } from "../mapping/boardProjection";
@@ -29,13 +30,20 @@ export class ProjectorOutput {
   private calibratedOverlay = new THREE.Scene();
   private calibratedCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
   private useCalibratedOverlay = false;
+  private highlightCanvas = document.createElement("canvas");
+  private hctx = this.highlightCanvas.getContext("2d")!;
+  private highlightTex = new THREE.CanvasTexture(this.highlightCanvas);
+  private highlightScene = new THREE.Scene();
+  private highlightCam!: THREE.PerspectiveCamera;
 
   constructor(public canvas: HTMLCanvasElement, private cfg: MappingConfig, private index: number, quality = 0.5) {
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: "high-performance" });
     this.renderer.setPixelRatio(quality);
     this.content.width = 768; this.content.height = 432;
     this.overlay.width = this.overlay.height = (8 + this.margin * 2) * 48;
-    this.contentTex.colorSpace = THREE.SRGBColorSpace; this.overlayTex.colorSpace = THREE.SRGBColorSpace;
+    this.highlightCanvas.width = 1280; this.highlightCanvas.height = 720;
+    this.contentTex.colorSpace = THREE.SRGBColorSpace; this.overlayTex.colorSpace = THREE.SRGBColorSpace; this.highlightTex.colorSpace = THREE.SRGBColorSpace;
+    this.highlightScene.add(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.MeshBasicMaterial({ map: this.highlightTex, transparent: true, depthTest: false, depthWrite: false })));
     this.rebuild(cfg, index);
     this.cam = projectorCamera(cfg.projectors[index]);
   }
@@ -67,21 +75,45 @@ export class ProjectorOutput {
       this.scene.add(ov);
     }
     this.cam = projectorCamera(cfg.projectors[index]);
+    const proj = cfg.projectors[index];
+    if (calibration?.poses?.projector && proj) {
+      const ps = calibration.projSize ?? { w: 1280, h: 720 };
+      this.highlightCam = projectorCamera({
+        id: proj.id,
+        pos: calibration.poses.projector.pos,
+        target: calibration.poses.projector.target,
+        fovY: calibration.poses.projectorFov,
+        aspect: ps.w / ps.h,
+        rollDeg: proj.rollDeg,
+      });
+    } else {
+      this.highlightCam = this.cam;
+    }
   }
 
-  resize(w: number, h: number) { this.renderer.setSize(w, h, false); }
+  resize(w: number, h: number) {
+    this.renderer.setSize(w, h, false);
+    if (w > 0 && h > 0) { this.highlightCanvas.width = w; this.highlightCanvas.height = h; }
+  }
 
   render(state: SceneState, overlay: OverlayInput, now: number) {
     const dt = this.last ? Math.min(0.1, (now - this.last) / 1000) : 0.016; this.last = now;
     this.scr.draw(this.cctx, this.content.width, this.content.height, state, now, dt);
     this.contentTex.needsUpdate = true;
-    drawTableOverlay(this.octx, 48, this.margin, overlay, now / 1000);
+    drawTableOverlay(this.octx, 48, this.margin, { ...overlay, pieceHighlight2d: false }, now / 1000);
     this.overlayTex.needsUpdate = true;
     this.renderer.setClearColor(0x000000, 1);
     this.renderer.render(this.scene, this.cam);
     if (this.useCalibratedOverlay) {
       const autoClear = this.renderer.autoClear; this.renderer.autoClear = false;
       this.renderer.render(this.calibratedOverlay, this.calibratedCam); this.renderer.autoClear = autoClear;
+    }
+    if (overlay.pieceHighlight && this.highlightCam) {
+      this.hctx.clearRect(0, 0, this.highlightCanvas.width, this.highlightCanvas.height);
+      drawProjectedPieceHighlight(this.hctx, this.highlightCanvas.width, this.highlightCanvas.height, overlay.pieceHighlight, this.highlightCam, now / 1000);
+      this.highlightTex.needsUpdate = true;
+      const autoClear = this.renderer.autoClear; this.renderer.autoClear = false;
+      this.renderer.render(this.highlightScene, this.calibratedCam); this.renderer.autoClear = autoClear;
     }
   }
 
