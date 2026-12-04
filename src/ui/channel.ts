@@ -21,7 +21,10 @@ export type CalibCmd =
 export type OutMsg =
   | { type: "state"; scene: SceneState; overlay: { game: Pick<TrackResult, "last" | "lifted" | "diff" | "status"> | null; director: DirectorOut | null; hint: { from: string; to: string } | null; clock?: ClockOverlay | null; pieces?: PieceOverlay | null }; fx?: FxCall[] }
   | { type: "calib"; cmd: CalibCmd }
-  | { type: "mapping" };
-export type InMsg = { type: "size"; index: number; w: number; h: number };
+  | { type: "mapping" }
+  | { type: "ping"; head?: number };
+export type InMsg =
+  | { type: "size"; index: number; w: number; h: number }
+  | { type: "closed"; index: number };
 
 export const openChannel = () => new BroadcastChannel("chess-experience");

@@ -287,6 +287,17 @@ describe("WorldPanel", () => {
     vi.spyOn(window, "open").mockReturnValue({ closed: true } as any); btn(p, "Open output").click(); btn(p, "Auto-calibrate").click(); await tick(); expect(status()).toContain("Open the output window"); // closed window
     const off = make(false); vi.spyOn(window, "open").mockReturnValue({ closed: false } as any); btn(off.p, "Open output").click(); btn(off.p, "Auto-calibrate").click(); await tick(); expect(off.status()).toContain("Webcam node Online");
   });
+  it("recognizes an already-open output window over BroadcastChannel after a rebuild", async () => {
+    const { p, ch } = make();
+    expect(ch.sent[0]).toEqual({ type: "ping" });
+    ch.onmessage!({ data: { type: "size", index: 0, w: 1920, h: 1080 } });
+    btn(p, "Auto-calibrate").click(); await tick();
+    expect(p.root.querySelector(".projector-calibration")).toBeTruthy();
+    btn(p, "Close").click();
+    ch.onmessage!({ data: { type: "closed", index: 0 } });
+    btn(p, "Auto-calibrate").click(); await tick();
+    expect((p as any).status.textContent).toContain("Open the output window");
+  });
   it("runs the growing-square sequence and stores only an independently verified fit", async () => {
     vi.useFakeTimers(); vi.spyOn(window, "open").mockReturnValue({ closed: false } as any);
     const { p, g, cam, ch, status } = make(); btn(p, "Open output").click();

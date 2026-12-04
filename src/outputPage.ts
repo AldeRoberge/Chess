@@ -29,6 +29,9 @@ export function startOutputPage(index: number) {
       calibCmd = m.cmd.kind === "end" ? null : m.cmd;
     }
     else if (m.type === "mapping") { cfg = loadMapping(); out.rebuild(cfg, Math.min(index, cfg.projectors.length - 1)); }
+    else if (m.type === "ping" && (m.head == null || m.head === index)) {
+      ch.postMessage({ type: "size", index, w: window.innerWidth, h: window.innerHeight } satisfies InMsg);
+    }
   };
   const size = () => {
     const w = window.innerWidth, h = window.innerHeight;
@@ -36,6 +39,7 @@ export function startOutputPage(index: number) {
     ch.postMessage({ type: "size", index, w, h } satisfies InMsg);
   };
   window.addEventListener("resize", size); size();
+  window.addEventListener("pagehide", () => ch.postMessage({ type: "closed", index } satisfies InMsg));
   const fullscreen = () => {
     const request = document.documentElement.requestFullscreen?.();
     if (request && typeof request.catch === "function") void request.catch(() => { const hint = document.querySelector(".hint"); if (hint) hint.append(" Fullscreen was blocked; try again from this window."); });

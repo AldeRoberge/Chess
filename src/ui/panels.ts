@@ -542,6 +542,7 @@ export class WorldPanel {
   private cv = el("canvas", "world-cv");
   private status = el("div", "muted");
   private projSize = new Map<number, { w: number; h: number }>();
+  private liveOutputs = new Set<number>();
   private ch = openChannel();
   private wins = new Map<number, Window | null>();
   private displays = new ProjectorDisplays(() => this.cfg.projectors.map(p => p.id));
@@ -632,7 +633,11 @@ export class WorldPanel {
     ], { world: true }));
     this.renderRig(rig);
     this.status.textContent = "Auto-calibrate needs the output window open and a webcam online.";
-    this.ch.onmessage = (e: MessageEvent<InMsg>) => { if (e.data.type === "size") this.projSize.set(e.data.index, { w: e.data.w, h: e.data.h }); };
+    this.ch.onmessage = (e: MessageEvent<InMsg>) => {
+      if (e.data.type === "size") { this.projSize.set(e.data.index, { w: e.data.w, h: e.data.h }); this.liveOutputs.add(e.data.index); }
+      else if (e.data.type === "closed") this.liveOutputs.delete(e.data.index);
+    };
+    this.ch.postMessage({ type: "ping" });
   }
 
   private toggle(label: string, on: boolean, cb: (v: boolean) => void) {
@@ -699,7 +704,13 @@ export class WorldPanel {
 
   private async calibrate(i: number) {
     const p = this.cfg.projectors[i];
-    if (!this.wins.get(i) || this.wins.get(i)!.closed) { this.status.textContent = `Open the output window for ${p.id} first, drag it to the projector and double-click for fullscreen.`; return; }
+    const win = this.wins.get(i);
+    if (win?.closed) this.liveOutputs.delete(i);
+    if ((!win || win.closed) && !this.liveOutputs.has(i)) {
+      this.ch.postMessage({ type: "ping", head: i });
+      this.status.textContent = `Open the output window for ${p.id} first, drag it to the projector and double-click for fullscreen.`;
+      return;
+    }
     const camId = [...this.graph.nodes.values()].find((n) => n.type === "source.webcam" && n.params.online)?.id;
     if (!camId) { this.status.textContent = "Set a Webcam node Online (the camera that sees the projection) before calibrating."; return; }
     if (this.root.querySelector(".projector-calibration")) return;
