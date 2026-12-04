@@ -563,7 +563,7 @@ export class WorldPanel {
     displays.onclick = () => void this.displays.discover();
     bar.append(frusta, proj, extras, scan, reset, blackout, allLive, simulate, displays);
     const rig = el("div", "rig");
-    this.root.append(bar, this.displays.root, this.cv, rig, this.status);
+    this.root.append(bar, this.displays.root, rig, this.cv, this.status);
     registerContextMenu(this.cv, () => viewMenu([
       { kind: "action", label: "Reset camera", run: () => this.view.resetCamera() },
       { kind: "action", label: "Default room", run: () => { this.cfg = defaultMapping(); this.apply(); } },
