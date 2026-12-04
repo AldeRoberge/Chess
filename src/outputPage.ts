@@ -48,6 +48,18 @@ export function startOutputPage(index: number) {
       if (calibCmd.kind === "grid") {
         const n = 8, cw = w / n, ch = h / n;
         for (let r = 0; r < n; r++) for (let col = 0; col < n; col++) { c.fillStyle = (r + col) % 2 ? "#fff" : "#111"; c.fillRect(col * cw, r * ch, cw + 1, ch + 1); }
+      } else if (calibCmd.kind === "lines") {
+        c.fillStyle = "#000"; c.fillRect(0, 0, w, h); c.strokeStyle = "#00ffff"; c.lineWidth = Math.max(2, w / 640);
+        for (let n = 0; n <= 4; n++) {
+          const v = 0.25 + n * 0.125;
+          c.beginPath(); c.moveTo(v * w, 0.25 * h); c.lineTo(v * w, 0.75 * h); c.stroke();
+          c.beginPath(); c.moveTo(0.25 * w, v * h); c.lineTo(0.75 * w, v * h); c.stroke();
+        }
+      } else if (calibCmd.kind === "pairs") {
+        c.fillStyle = "#000"; c.fillRect(0, 0, w, h);
+        c.fillStyle = { red: "#ff0000", green: "#00ff00", blue: "#0000ff" }[calibCmd.color as "red" | "green" | "blue"];
+        const side = Math.min(w, h) * 0.12;
+        for (const x of [0.4, 0.6]) c.fillRect(x * w - side / 2, h / 2 - side / 2, side, side);
       } else {
         c.fillStyle = calibCmd.kind === "white" ? "#fff" : "#000"; c.fillRect(0, 0, w, h);
         if (calibCmd.kind === "dot") { c.fillStyle = "#fff"; c.beginPath(); c.arc(calibCmd.x * (w / 1280), calibCmd.y * (h / 720), Math.max(6, w / 120), 0, 7); c.fill(); }

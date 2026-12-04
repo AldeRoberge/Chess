@@ -10,3 +10,6 @@ ml/real/
 ml/.venv-render/
 ml/assets/*/
 ml/renders/
+
+.dev.vars
+.dev.vars.*

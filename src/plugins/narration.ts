@@ -16,7 +16,7 @@ const langParam = { id: "language", kind: "select" as const, label: "Language", 
 const langOf = (v: unknown): Lang => (v === "en" ? "en" : "fr");
 import { commentate, LLM_DEFAULT_MODEL } from "../narrator/llm";
 import { chatModelsFrom, fetchOpenAiModelIds, OPENAI_PRICES } from "../narrator/openaiModels";
-import { BROWSER_PROVIDER, ELEVENLABS_DEFAULTS, ELEVENLABS_PROVIDER, elevenVoiceLabel, fetchElevenVoices, speak as speak_, TTS_PROVIDERS, type ElevenVoice, type VoiceSettings } from "../narrator/voice";
+import { BROWSER_PROVIDER, ELEVENLABS_DEFAULTS, ELEVENLABS_PROVIDER, elevenVoiceLabel, fetchElevenVoices, speak as speak_, type ElevenVoice, type VoiceSettings } from "../narrator/voice";
 
 interface NarState { n: Narrator; lines: NarrationLine[]; started: boolean }
 /** Newest lines at the bottom, wrapped to the width; as many as fit, so an expanded node shows more history. */
@@ -175,19 +175,6 @@ const voiceParam = (id: "voiceIdA" | "voiceIdB" | "voiceIdC", label: string) => 
 const voiceParamA = voiceParam("voiceIdA", "Voice A");
 const voiceParamB = voiceParam("voiceIdB", "Voice B");
 const voiceParamC = voiceParam("voiceIdC", "AI opponent");
-/** The browser's installed voices for the Voice A/B dropdowns, edited in place (the editor re-reads them each time a list opens). The browser loads its voices late, so this also refreshes when they arrive. */
-const browserVoiceOptions: string[] = [""], browserVoiceLabels: string[] = ["Automatic"];
-function refreshBrowserVoices() {
-  if (typeof speechSynthesis === "undefined") return;
-  const vs = speechSynthesis.getVoices(); if (!vs.length) return;
-  browserVoiceOptions.length = 0; browserVoiceLabels.length = 0;
-  browserVoiceOptions.push(""); browserVoiceLabels.push("Automatic");
-  for (const v of vs) { browserVoiceOptions.push(v.name); browserVoiceLabels.push(`${v.name} (${v.lang})`); }
-}
-if (typeof speechSynthesis !== "undefined") {
-  refreshBrowserVoices();
-  speechSynthesis.addEventListener?.("voiceschanged", refreshBrowserVoices);
-}
 function adoptElevenVoices(vs: ElevenVoice[]) {
   if (!vs.length) return;
   for (const p of [voiceParamA, voiceParamB, voiceParamC]) { p.options = vs.map((v) => v.id); p.labels = vs.map(elevenVoiceLabel); }
@@ -200,11 +187,7 @@ const speak: NodeSpec<SpeakState> = {
   params: [
     { id: "enabled", kind: "bool", label: "Speak aloud", value: true },
     { id: "volume", kind: "number", label: "Volume", min: 0, max: 1, step: 0.05, value: 0.9 },
-    { id: "provider", kind: "select", label: "Voice engine", options: TTS_PROVIDERS.map((p) => p.id), labels: TTS_PROVIDERS.map((p) => p.label), value: "browser" },
-    { id: "sepBrowser", kind: "separator", label: BROWSER_PROVIDER.label, value: "" },
-    { id: "browserA", kind: "select", label: "Voice A", options: browserVoiceOptions, labels: browserVoiceLabels, value: "" },
-    { id: "browserB", kind: "select", label: "Voice B", options: browserVoiceOptions, labels: browserVoiceLabels, value: "" },
-    { id: "browserC", kind: "select", label: "AI opponent", options: browserVoiceOptions, labels: browserVoiceLabels, value: "" },
+    { id: "provider", kind: "select", label: "Voice engine", options: [ELEVENLABS_PROVIDER.id], labels: [ELEVENLABS_PROVIDER.label], value: "elevenlabs" },
     { id: "sepElevenlabs", kind: "separator", label: ELEVENLABS_PROVIDER.label, value: "" },
     { id: "apiKey", kind: "text", label: "API key", value: "", secret: true },
     voiceParamA,
@@ -230,6 +213,6 @@ const speak: NodeSpec<SpeakState> = {
 
 /** TTS with two distinct voices (browser or ElevenLabs); critical lines cut the current utterance. */
 export const speakLine = (text: string, voice: "A" | "B", volume: number, interrupt = false) =>
-  speak_(text, voice, { provider: "browser", lang: "fr", volume, browserA: "", browserB: "", apiKey: "", voiceIdA: "", voiceIdB: "", model: "" }, interrupt);
+  speak_(text, voice, { provider: "elevenlabs", lang: "fr", volume, browserA: "", browserB: "", apiKey: "", voiceIdA: "", voiceIdB: "", model: "" }, interrupt);
 
 export const narrationPlugin: Plugin = { id: "narration", name: "Narration", register: (r) => { r.register(narrator); r.register(aiNarrator); r.register(speak); } };

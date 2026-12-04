@@ -24,6 +24,7 @@ export class ProjectorDisplays {
     this.root.hidden = false;
     const getDetails = (window as PlacementWindow).getScreenDetails;
     if (!getDetails) { this.root.textContent = "This browser cannot list displays. Use Chrome or Edge on your desktop, or move each output window to its projector manually."; return; }
+    this.root.textContent = "Waiting for display access. Check your browser for a window-placement permission prompt. If no prompt appears, open Chess in Chrome or Edge on your desktop.";
     try {
       this.details = await getDetails.call(window);
       this.details.addEventListener("screenschange", () => this.render());

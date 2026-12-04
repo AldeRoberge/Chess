@@ -397,7 +397,7 @@ export function boot(root: HTMLElement): Boot {
   editor.onChange = () => { persist(); syncRibbon(); };
   syncRibbon();
   window.addEventListener("pagehide", () => { if (dirty) addBackup("On exit", graph.toJSON(), loadSetup(), true); closeSession(); });
-  if (prefs.sound !== false) { // a first visit has no preference yet: the first click or key should turn sound on
+  if (prefs.sound === true) { // restore sound only when explicitly enabled previously
     const arm = (e: Event) => {
       const t = e.target as HTMLElement | null;
       if (t?.closest?.("#audio,#mixer,#mixmute")) return; // those controls toggle sound themselves; arming here would mute them again

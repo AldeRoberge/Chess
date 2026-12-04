@@ -104,6 +104,13 @@ describe("ProjectorOutput", () => {
     expect(r.renders).toBe(2); expect(r.cleared[0]).toBe(0x000000);
     out.dispose(); expect(r.disposed).toBe(true);
   });
+  it("renders the board overlay through the measured camera and board mapping", () => {
+    const mapping = defaultMapping(), corners = [{ x: 50, y: 60 }, { x: 450, y: 80 }, { x: 430, y: 350 }, { x: 40, y: 330 }];
+    mapping.calibration[mapping.projectors[0].id] = { camToProj: [2, 0, 0, 0, 2, 0, 0, 0, 1], rms: 1, board: { cameraCorners: corners, projectorCorners: corners.map(p => ({ x: p.x * 2, y: p.y * 2 })), width: 480, height: 360, confidence: 0.9 } };
+    const out = new ProjectorOutput(document.createElement("canvas"), mapping, 0), renderer = gl.made[0];
+    out.render(initialSceneState(), { game: null, director: null, hint: null }, 100);
+    expect(renderer.renders).toBe(2);
+  });
   it("defaults to full-resolution output, and can be rebuilt after the mapping changes", () => {
     const out = new ProjectorOutput(document.createElement("canvas"), cfg, 0); expect(gl.made[0].ratio).toBe(0.5);
     const next = { ...cfg, projectors: cfg.projectors.slice(0, 2), surfaces: cfg.surfaces.slice(0, 3) };
@@ -120,6 +127,32 @@ describe("WorldView", () => {
     v.render(200); expect(r.size).toEqual([640, 480]);
     v.dispose(); expect(r.disposed).toBe(true);
   });
+  it("starts with only the board and pieces, without projector rendering or room extras", () => {
+    const v = new WorldView(mk(), defaultMapping()) as any;
+    v.render(100);
+    expect(v.pieces.children.length).toBe(32);
+    expect(v.room.visible).toBe(false);
+    expect(v.furnishings.visible).toBe(false);
+    expect(v.people.visible).toBe(false);
+    expect(v.beams.visible).toBe(false);
+    expect(v.projRT).toBeNull();
+    expect(v.handsLoading).toBe(false);
+    v.showProjection = true; v.setMapping(defaultMapping()); v.setExtras(true); v.render(200);
+    expect(v.room.visible).toBe(true);
+    expect(v.furnishings.visible).toBe(true);
+    expect(v.projRT).not.toBeNull();
+    expect(v.handsLoading).toBe(true);
+    v.dispose();
+  });
+  it("shows and frames saved estimated camera and projector positions", () => {
+    const cfg = defaultMapping();
+    cfg.calibration.table = { camToProj: [1, 0, 0, 0, 1, 0, 0, 0, 1], rms: 1, poses: { camera: { pos: [0, 2, 1], target: [0, 1, 0] }, projector: { pos: [1, 2, 0], target: [0, 1, 0] }, cameraFov: 60, projectorFov: 40 } };
+    const v = new WorldView(mk(), cfg) as any;
+    expect(v.calibrationMarkers.children).toHaveLength(2);
+    const before = v.cam.position.clone(); v.showCalibrationPositions(); expect(v.cam.position.equals(before)).toBe(false);
+    delete cfg.calibration.table; v.setMapping(cfg); expect(v.calibrationMarkers.children).toHaveLength(0);
+    v.dispose();
+  });
   it("skips resizing while the element has no size", () => {
     const cv = document.createElement("canvas"); const v = new WorldView(cv, defaultMapping()); v.render(0); expect(gl.made[0].size).toEqual([]); v.dispose();
   });
@@ -130,7 +163,7 @@ describe("WorldView", () => {
     bus.game = { fen: g.fen() } as any; v.render(100); expect(v.pieces.children.length).toBe(31);
     const key = v.pieceKey; v.render(200); expect(v.pieceKey).toBe(key);
     virtualTable.carried = 5; v.render(300); expect(v.pieceKey).not.toBe(key);
-    bus.poses = [{ id: "p", joints: [[0, 1, 0], [0, 1.1, 0], null, null, null, [0.1, 0.9, 0], ...Array(11).fill(null)] }]; v.render(400); expect(v.people.children.length).toBeGreaterThan(0);
+    v.setExtras(true); bus.poses = [{ id: "p", joints: [[0, 1, 0], [0, 1.1, 0], null, null, null, [0.1, 0.9, 0], ...Array(11).fill(null)] }]; v.render(400); expect(v.people.children.length).toBeGreaterThan(0);
     bus.poses = []; v.render(500); expect(v.people.children.length).toBe(0);
   });
   it("draws live content and the table overlay when a scene is running, and honours the projection and frusta toggles", () => {

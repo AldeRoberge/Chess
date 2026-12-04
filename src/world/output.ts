@@ -5,6 +5,7 @@ import type { SceneState } from "../scene/types";
 import { drawTableOverlay, type OverlayInput } from "./overlay";
 import { makeBlendMaterial, projectorCamera } from "./blend";
 import { SQUARE, TABLE_Y } from "./coords";
+import { boardProjection } from "../mapping/boardProjection";
 import { projectableSurfaces, surfaceMesh } from "./surfaces";
 
 /**
@@ -25,6 +26,9 @@ export class ProjectorOutput {
   private scr = new SceneRenderer();
   private last = 0;
   private margin = 3;
+  private calibratedOverlay = new THREE.Scene();
+  private calibratedCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+  private useCalibratedOverlay = false;
 
   constructor(public canvas: HTMLCanvasElement, private cfg: MappingConfig, private index: number, quality = 0.5) {
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: "high-performance" });
@@ -42,9 +46,25 @@ export class ProjectorOutput {
     const mat = makeBlendMaterial(this.contentTex, cfg.projectors, index, cfg.feather, cfg.gamma);
     for (const s of projectableSurfaces(cfg.surfaces)) this.scene.add(surfaceMesh(s, mat));
     const size = (8 + this.margin * 2) * SQUARE;
-    const ov = new THREE.Mesh(new THREE.PlaneGeometry(size, size), new THREE.MeshBasicMaterial({ map: this.overlayTex, transparent: true, depthWrite: false }));
-    ov.rotation.x = -Math.PI / 2; ov.position.y = TABLE_Y + 0.002;
-    this.scene.add(ov);
+    this.calibratedOverlay.clear();
+    const calibration = cfg.calibration[cfg.projectors[index]?.id];
+    let h: number[] | undefined;
+    if (calibration?.board) {
+      try { h = boardProjection(calibration.board.cameraCorners, calibration.camToProj); } catch { /* retain the default scene mapping */ }
+    }
+    this.useCalibratedOverlay = Array.isArray(h) && h.length === 9 && h.every(Number.isFinite);
+    if (this.useCalibratedOverlay && h) {
+      const matrix = new THREE.Matrix3().set(...h as [number, number, number, number, number, number, number, number, number]);
+      const material = new THREE.ShaderMaterial({ transparent: true, depthTest: false, depthWrite: false, uniforms: { map: { value: this.overlayTex }, h: { value: matrix } },
+        vertexShader: `uniform mat3 h; varying vec2 vUv; void main() { vUv = uv; vec2 board = vec2(uv.x * 14.0 - 3.0, (1.0 - uv.y) * 14.0 - 3.0); vec3 p = h * vec3(board, 1.0); gl_Position = vec4(2.0*p.x/1280.0-p.z, p.z-2.0*p.y/720.0, 0.0, p.z); }`,
+        fragmentShader: `uniform sampler2D map; varying vec2 vUv; void main() { gl_FragColor = texture2D(map, vUv); }`,
+      });
+      this.calibratedOverlay.add(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), material));
+    } else {
+      const ov = new THREE.Mesh(new THREE.PlaneGeometry(size, size), new THREE.MeshBasicMaterial({ map: this.overlayTex, transparent: true, depthWrite: false }));
+      ov.rotation.x = -Math.PI / 2; ov.position.y = TABLE_Y + 0.002;
+      this.scene.add(ov);
+    }
     this.cam = projectorCamera(cfg.projectors[index]);
   }
 
@@ -58,6 +78,10 @@ export class ProjectorOutput {
     this.overlayTex.needsUpdate = true;
     this.renderer.setClearColor(0x000000, 1);
     this.renderer.render(this.scene, this.cam);
+    if (this.useCalibratedOverlay) {
+      const autoClear = this.renderer.autoClear; this.renderer.autoClear = false;
+      this.renderer.render(this.calibratedOverlay, this.calibratedCam); this.renderer.autoClear = autoClear;
+    }
   }
 
   dispose() { this.renderer.dispose(); }

@@ -224,14 +224,7 @@ const voiceItems = (c: StepCtx): Item[] => {
   watchServerKeys(c);
   const v = c.cfg.voice;
   const onServer = serverHas("elevenlabs");
-  const out: Item[] = [
-    { kind: "choice", label: "Voice engine", options: [{ value: "browser", label: "System voices (free)" }, { value: "elevenlabs", label: "ElevenLabs (natural)" }], get: () => v.engine, set: (x) => { v.engine = x as typeof v.engine; },
-      hint: v.engine === "elevenlabs" ? "Lifelike voices. If the key fails or you are offline, the system voice speaks instead." : "Uses the voices installed on this computer. Free and works offline, but they sound more robotic." },
-  ];
-  if (v.engine !== "elevenlabs") {
-    out.push({ kind: "action", icon: "sound", label: "Test voice A", run: () => c.speak("Un joueur rejoint la partie.", "A") }, { kind: "action", icon: "sound", label: "Test voice B", run: () => c.speak("Quel coup de tonnerre !", "B") });
-    return out;
-  }
+  const out: Item[] = [];
   const say = (who: "A" | "B", text: string) => c.test("elevenlabs", () => testElevenLabs(text, who, c.voiceSettings()));
   if (onServer) {
     if (voiceList.key !== effectiveKey(v.apiKey, "elevenlabs").trim()) loadVoices(c);
@@ -330,7 +323,7 @@ export const STEPS: Step[] = [
       { kind: "slider", label: "Volume", icon: "sound", min: 0, max: 1, step: 0.1, get: () => c.cfg.narrator.volume, set: (v) => { c.cfg.narrator.volume = v; }, fmt: (v) => `${Math.round(v * 100)}%` },
     ] },
   { id: "ai", title: "AI commentary", blurb: "Optional: OpenAI writes the commentary live. A key on the Cloudflare worker is used on its own; paste one here only for this browser.", items: aiItems },
-  { id: "voice", title: "Voice engine", blurb: "System voices are free. ElevenLabs sounds more natural, and a key on the Cloudflare worker is used on its own.", items: voiceItems },
+  { id: "voice", title: "Voice engine", blurb: "ElevenLabs provides the voices. Add an API key here or on the Cloudflare worker.", items: voiceItems },
   { id: "opponent", title: "Opponent", blurb: "Who does a player face? Choose how the opponent is picked for every game. The computer opponent is Stockfish, a chess engine.",
     items: (c) => [
       { kind: "choice", label: "Opponent for each game", options: [{ value: "menu", label: "Ask at the table" }, { value: "engine", label: "Always the computer" }, { value: "human", label: "Always another person" }], get: () => c.cfg.opponent.mode, set: (v) => { c.cfg.opponent.mode = v as "menu"; },

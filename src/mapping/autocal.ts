@@ -10,16 +10,27 @@ export function dotGrid(w: number, h: number, cols = 5, rows = 4, inset = 0.1): 
   return out;
 }
 
-/** Brightness-weighted centroid of (frame - dark) above a threshold; null when no dot is visible. */
+/** Locate a single compact bright component in the keyed image. Broad exposure changes and
+ * disconnected highlights must not pull the dot centroid across the whole frame. */
 export function detectDot(dark: GrayFrame, lit: GrayFrame, minDelta = 40): { pt: Pt; strength: number } | null {
-  let sx = 0, sy = 0, sw = 0, n = 0;
-  for (let y = 0; y < lit.height; y++)
-    for (let x = 0; x < lit.width; x++) {
-      const d = lit.data[y * lit.width + x] - dark.data[y * dark.width + x];
-      if (d > minDelta) { sx += x * d; sy += y * d; sw += d; n++; }
+  if (dark.width !== lit.width || dark.height !== lit.height) return null;
+  const { width: w, height: h } = lit, size = w * h;
+  const mask = new Uint8Array(size), queue = new Int32Array(size);
+  for (let i = 0; i < size; i++) if (lit.data[i] - dark.data[i] > minDelta) mask[i] = 1;
+  let best: { pt: Pt; strength: number; weight: number } | null = null;
+  for (let start = 0; start < size; start++) {
+    if (!mask[start]) continue;
+    let head = 0, tail = 0, sx = 0, sy = 0, sw = 0; queue[tail++] = start; mask[start] = 0;
+    while (head < tail) {
+      const i = queue[head++], x = i % w, y = Math.floor(i / w), d = lit.data[i] - dark.data[i];
+      sx += x * d; sy += y * d; sw += d;
+      const add = (j: number) => { if (mask[j]) { mask[j] = 0; queue[tail++] = j; } };
+      if (x > 0) add(i - 1); if (x + 1 < w) add(i + 1); if (y > 0) add(i - w); if (y + 1 < h) add(i + w);
     }
-  if (n < 4) return null;
-  return { pt: { x: sx / sw, y: sy / sw }, strength: sw / n };
+    if (tail < 4 || tail > size * 0.08) continue;
+    if (!best || sw > best.weight) best = { pt: { x: sx / sw, y: sy / sw }, strength: sw / tail, weight: sw };
+  }
+  return best && { pt: best.pt, strength: best.strength };
 }
 
 /** Least-squares homography from N>=4 pairs (normal equations on the DLT system, h33 = 1). */
@@ -53,18 +64,32 @@ export interface CalibrationResult {
   used: number;
 }
 
-/** Fits camera->projector from dot hits, rejecting outliers (iteratively drops the worst point). */
+/** Fit from a consensus of independent dots; discard false highlights before least-squares refinement. */
 export function calibrate(hits: { proj: Pt; cam: Pt }[], maxRms = 2): CalibrationResult {
-  let pts = [...hits];
-  for (;;) {
-    const H = fitHomography(pts.map((p) => p.cam), pts.map((p) => p.proj));
-    const errs = pts.map((p) => { const q = applyH(H, p.cam.x, p.cam.y); return Math.hypot(q.x - p.proj.x, q.y - p.proj.y); });
-    const rms = Math.sqrt(errs.reduce((a, e) => a + e * e, 0) / errs.length);
-    if (rms <= maxRms || pts.length <= 6) {
-      return { camToProj: H, projToCam: fitHomography(pts.map((p) => p.proj), pts.map((p) => p.cam)), rmsError: rms, used: pts.length };
+  if (hits.length < 6) throw new Error("need at least six dots");
+  let seed = 1729;
+  const random = () => { seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0; return seed / 4294967296; };
+  let best: typeof hits = [], bestError = Infinity;
+  const limit = Math.max(5, maxRms * 2.5);
+  for (let trial = 0; trial < 1000; trial++) {
+    const indices = new Set<number>(); while (indices.size < 4) indices.add(Math.floor(random() * hits.length));
+    const sample = [...indices].map(i => hits[i]);
+    let h: number[];
+    try { h = fitHomography(sample.map(p => p.cam), sample.map(p => p.proj)); } catch { continue; }
+    if (!h.every(Number.isFinite)) continue;
+    const inliers: typeof hits = []; let error = 0;
+    for (const p of hits) {
+      const q = applyH(h, p.cam.x, p.cam.y), e = Math.hypot(q.x - p.proj.x, q.y - p.proj.y);
+      if (Number.isFinite(e) && e <= limit) { inliers.push(p); error += e * e; }
     }
-    pts.splice(errs.indexOf(Math.max(...errs)), 1);
+    if (inliers.length > best.length || (inliers.length === best.length && error < bestError)) { best = inliers; bestError = error; }
   }
+  // Return an explicitly invalid result if there is no supported model; never fit a handful of coincidental points.
+  if (best.length < 6) return { camToProj: [], projToCam: [], rmsError: Infinity, used: best.length };
+  const camToProj = fitHomography(best.map(p => p.cam), best.map(p => p.proj));
+  const projToCam = fitHomography(best.map(p => p.proj), best.map(p => p.cam));
+  const errors = best.map(p => { const q = applyH(camToProj, p.cam.x, p.cam.y); return Math.hypot(q.x - p.proj.x, q.y - p.proj.y); });
+  return { camToProj, projToCam, rmsError: Math.sqrt(errors.reduce((sum, e) => sum + e * e, 0) / errors.length), used: best.length };
 }
 
 /** Approximate quad (TL,TR,BR,BL) of the lit region: extreme points along both diagonals. */

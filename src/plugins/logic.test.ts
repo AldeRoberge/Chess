@@ -177,27 +177,15 @@ describe("narration nodes", () => {
     const m = node("narration.speech"); vi.stubGlobal("speechSynthesis", undefined); expect(() => m.run({ lines: [{ text: "x", speaker: "A", priority: 3 }] })).not.toThrow();
     expect(() => m.run({})).not.toThrow(); // no lines
   });
-  describe("speakLine", () => {
-    const stub = (voices: { lang: string }[]) => {
-      const synth = { cancel: vi.fn(), speak: vi.fn(), getVoices: () => voices };
-      vi.stubGlobal("speechSynthesis", synth); vi.stubGlobal("SpeechSynthesisUtterance", class { constructor(public text: string) {} lang = ""; volume = 1; pitch = 1; rate = 1; voice: any = null; });
-      return synth;
-    };
-    it("gives voices A and B different pitch/rate and the right French voice; interrupts on demand", () => {
-      const fr = [{ lang: "fr-FR", n: 1 }, { lang: "fr-CA", n: 2 }], synth = stub([{ lang: "en-US" }, ...fr]);
-      speakLine("Bonjour", "A", 0.5, true); speakLine("Salut", "B", 0.7);
-      const [a, b] = synth.speak.mock.calls.map((c: any) => c[0]);
-      expect(synth.cancel).toHaveBeenCalledTimes(1); expect(a).toMatchObject({ text: "Bonjour", lang: "fr-FR", volume: 0.5, pitch: 0.85, rate: 1.05, voice: fr[0] }); expect(b).toMatchObject({ pitch: 1.25, rate: 0.98, voice: fr[1] });
-    });
-    it("reuses the only French voice for both speakers, and leaves the default when none exists", () => {
-      const synth = stub([{ lang: "fr-FR" }]); speakLine("x", "B", 1); expect(synth.speak.mock.calls[0][0].voice).toEqual({ lang: "fr-FR" });
-      const none = stub([{ lang: "en-US" }]); speakLine("x", "A", 1); expect(none.speak.mock.calls[0][0].voice).toBeNull();
-    });
-    it("speech node speaks each line, cutting in on critical ones", () => {
-      const synth = stub([]); const n = node("narration.speech", { volume: 0.4 });
-      n.run({ lines: [{ text: "a", speaker: "A", priority: 3 }, { text: "b", speaker: "B", priority: 1 }] });
-      expect(synth.cancel).toHaveBeenCalledTimes(1); expect(synth.speak).toHaveBeenCalledTimes(2);
-    });
+  it("uses ElevenLabs instead of system speech for legacy settings", async () => {
+    const synth = { cancel: vi.fn(), speak: vi.fn() };
+    vi.stubGlobal("speechSynthesis", synth);
+    const fetchMock = vi.fn(async (_input: RequestInfo | URL) => new Response("unauthorized", { status: 401 }));
+    vi.stubGlobal("fetch", fetchMock);
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    speakLine("Bonjour", "A", 0.5, true);
+    await vi.waitFor(() => expect(fetchMock.mock.calls.some((args) => String(args[0]).includes("text-to-speech"))).toBe(true));
+    expect(synth.speak).not.toHaveBeenCalled();
   });
 });
 

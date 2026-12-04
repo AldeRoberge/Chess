@@ -666,3 +666,10 @@ body.simple .simple-input{display:block;flex:none;border:1px solid var(--border,
 .projector-display-row{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:8px 0}
 .projector-display-row video{display:block;max-width:320px;width:100%;height:auto;border:1px solid var(--line)}
 .projector-display-row video[hidden]{display:none}
+
+.projector-calibration{position:fixed;z-index:1000;inset:5vh auto auto 50%;transform:translateX(-50%);width:min(1050px,94vw);max-height:90vh;overflow:auto;padding:20px;background:var(--panel, #132129);color:var(--text, #e7f0f5);border:1px solid var(--line);box-shadow:0 12px 70px #000c;border-radius:8px}
+.projector-calibration h2{margin:0 0 8px}.projector-calibration p{line-height:1.45}
+.projector-calibration-previews{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}.projector-calibration-previews canvas{display:block;width:100%;height:auto;aspect-ratio:4/3;object-fit:contain;background:#05080b;margin-top:6px}.projector-calibration-actions{display:flex;gap:8px;flex-wrap:wrap}
+@media(max-width:650px){.projector-calibration-previews{grid-template-columns:1fr}}
+
+.projector-calibration-details{padding-left:22px;font-size:0.9em;line-height:1.5;max-height:150px;overflow:auto}.projector-calibration-details li{margin:3px 0}

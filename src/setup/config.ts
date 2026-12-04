@@ -96,7 +96,7 @@ export const defaultSetup = (): SetupConfig => ({
   scene: "auto", rain: -1, snow: -1, hour: -1,
   narrator: { voices: 2, nameA: "Jean", nameB: "Margot", speak: true, volume: 0.9 },
   ai: { engine: "builtin", apiKey: "", model: LLM_DEFAULT_MODEL },
-  voice: { engine: "browser", apiKey: "", voiceIdA: ELEVENLABS_DEFAULTS.voiceIdA, voiceIdB: ELEVENLABS_DEFAULTS.voiceIdB },
+  voice: { engine: "elevenlabs", apiKey: "", voiceIdA: ELEVENLABS_DEFAULTS.voiceIdA, voiceIdB: ELEVENLABS_DEFAULTS.voiceIdB },
   opponent: { mode: "menu", elo: 1000 },
   projectors: { count: 0, dmx: false, dmxUrl: "ws://127.0.0.1:8787" },
   tracking: { pose: false },
@@ -125,7 +125,7 @@ export function validateSetup(c: SetupConfig, voiceNames?: Record<string, string
     if (!effectiveKey(c.ai.apiKey, "openai")) warn("ai", "AI commentary is set to OpenAI but no API key is entered: the built-in commentary will be used.");
     else if (c.ai.apiKey.trim() && !/^sk-/.test(c.ai.apiKey.trim())) warn("ai", "OpenAI keys start with \"sk-\": check that you copied the whole key.");
   }
-  if (c.voice.engine === "elevenlabs" && !effectiveKey(c.voice.apiKey, "elevenlabs")) warn("voice", "The voice engine is set to ElevenLabs but no API key is entered: the system voices will be used.");
+  if (c.voice.engine === "elevenlabs" && !effectiveKey(c.voice.apiKey, "elevenlabs")) warn("voice", "Add an ElevenLabs API key to enable speech.");
   if (c.voice.engine === "elevenlabs" && effectiveKey(c.voice.apiKey, "elevenlabs") && voiceNames) {
     // the commentator's name must be the ElevenLabs voice it speaks with (A = slot 1, B = slot 2)
     const slots = [[c.narrator.nameA, c.voice.voiceIdA, "A"], [c.narrator.nameB, c.voice.voiceIdB, "B"]].slice(0, c.narrator.voices);
@@ -165,7 +165,7 @@ export function loadSetup(): SetupConfig | null {
 /** Fills sections a config saved by an older version lacks (a stored setup or wizard draft), section by section so new fields get their defaults too. */
 export function withDefaults(c: Partial<SetupConfig>): SetupConfig {
   const d = defaultSetup();
-  return { ...d, ...c, narrator: { ...d.narrator, ...c.narrator }, ai: { ...d.ai, ...c.ai }, voice: { ...d.voice, ...c.voice }, opponent: { ...d.opponent, ...c.opponent }, projectors: { ...d.projectors, ...c.projectors }, tracking: { ...d.tracking, ...c.tracking }, demo: { ...d.demo, ...c.demo } };
+  return { ...d, ...c, narrator: { ...d.narrator, ...c.narrator }, ai: { ...d.ai, ...c.ai }, voice: { ...d.voice, ...c.voice, engine: "elevenlabs" }, opponent: { ...d.opponent, ...c.opponent }, projectors: { ...d.projectors, ...c.projectors }, tracking: { ...d.tracking, ...c.tracking }, demo: { ...d.demo, ...c.demo } };
 }
 export function saveSetup(c: SetupConfig) { try { localStorage.setItem(KEY, JSON.stringify(c)); } catch { /* storage unavailable */ } }
 export function clearSetup() { try { localStorage.removeItem(KEY); } catch { /* storage unavailable */ } }
@@ -213,7 +213,7 @@ export function buildGraphFromConfig(g: Graph, c: SetupConfig) {
   const eng = g.addNode("game.engine", 1440, 520);
   const nar = g.addNode("narration.narrator", 1700, 30, { voices: String(c.narrator.voices), nameA: c.narrator.nameA, nameB: c.narrator.nameB });
   const ai = g.addNode("narration.ai", 1840, 30, { voices: String(c.narrator.voices), nameA: c.narrator.nameA, nameB: c.narrator.nameB, provider: c.ai.engine, aiKey: c.ai.apiKey.trim(), aiModel: c.ai.model || LLM_DEFAULT_MODEL });
-  const spk = g.addNode("narration.speech", 2100, 30, { enabled: c.narrator.speak, volume: c.narrator.volume, provider: c.voice.engine, apiKey: c.voice.apiKey.trim(), voiceIdA: c.voice.voiceIdA.trim() || ELEVENLABS_DEFAULTS.voiceIdA, voiceIdB: c.voice.voiceIdB.trim() || ELEVENLABS_DEFAULTS.voiceIdB });
+  const spk = g.addNode("narration.speech", 2100, 30, { enabled: c.narrator.speak, volume: c.narrator.volume, provider: "elevenlabs", apiKey: c.voice.apiKey.trim(), voiceIdA: c.voice.voiceIdA.trim() || ELEVENLABS_DEFAULTS.voiceIdA, voiceIdB: c.voice.voiceIdB.trim() || ELEVENLABS_DEFAULTS.voiceIdB });
   const cues = g.addNode("scene.cues", 1700, 250, { scene: c.scene === "auto" ? "(auto)" : c.scene, rain: c.rain, snow: c.snow, hour: c.hour });
   const out = g.addNode("scene.output", 2000, 330, { dmx: c.projectors.dmx, dmxUrl: c.projectors.dmxUrl });
   wire(fuse, "board", stab, "board"); wire(stab, "board", trk, "board"); wire(dir, "director", trk, "director");

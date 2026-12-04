@@ -1,6 +1,6 @@
 /** Speech output for narration lines: browser speechSynthesis or ElevenLabs text-to-speech. */
 import { mixer } from "../scene/mixer";
-import { effectiveKey, vendorFetch } from "../net/vendorFetch";
+import { vendorFetch } from "../net/vendorFetch";
 import type { Speaker } from "./coach";
 
 export interface VoiceSettings {
@@ -98,8 +98,8 @@ function speakEleven(text: string, who: Speaker, s: VoiceSettings) {
       const a = new Audio(url); a.volume = s.volume; current = a;
       await new Promise<void>((res) => { a.onended = a.onerror = () => res(); a.play().catch(() => res()); });
       URL.revokeObjectURL(url);
-    } catch {
-      if (my === epoch) speakBrowser(text, who, s); // network/key failure: fall back to the browser voice
+    } catch (error) {
+      if (my === epoch) console.error("ElevenLabs speech failed:", error);
     }
   });
 }
@@ -118,13 +118,12 @@ export const BROWSER_PROVIDER: TtsProvider = {
   speak: speakBrowser,
 };
 
-/** ElevenLabs needs a key; without one (or on a failed request) the browser voice takes over. */
+/** ElevenLabs speech; failures do not switch to a system voice. */
 export const ELEVENLABS_PROVIDER: TtsProvider = {
   id: "elevenlabs",
   label: "ElevenLabs",
   speak: (text, who, s) => {
-    if (effectiveKey(s.apiKey, "elevenlabs")) speakEleven(text, who, s);
-    else speakBrowser(text, who, s);
+    speakEleven(text, who, s);
   },
 };
 
@@ -132,7 +131,7 @@ export const TTS_PROVIDERS: TtsProvider[] = [BROWSER_PROVIDER, ELEVENLABS_PROVID
 
 export function speak(text: string, who: Speaker, s: VoiceSettings, interrupt = false) {
   if (interrupt) stopSpeaking();
-  const p = TTS_PROVIDERS.find((x) => x.id === s.provider) ?? BROWSER_PROVIDER;
+  const p = ELEVENLABS_PROVIDER;
   // the mixer's narration bus (and master, and mute) scales the voice level
   p.speak(text, who, { ...s, volume: s.volume * narrationLevel() });
 }

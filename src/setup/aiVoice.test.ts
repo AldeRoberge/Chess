@@ -13,9 +13,9 @@ describe("AI and voice setup", () => {
   beforeEach(async () => { await loadServerKeys(true, async () => new Response("no", { status: 404, headers: { "content-type": "text/html" } })); });
   afterEach(() => { localStorage.clear(); vi.restoreAllMocks(); });
 
-  it("defaults to built-in commentary and system voices with no warnings, and old saved setups gain them", () => {
+  it("defaults to ElevenLabs and warns when its key is missing", () => {
     const c = defaultSetup();
-    expect(c.ai.engine).toBe("builtin"); expect(c.voice.engine).toBe("browser"); expect(validateSetup(c)).toEqual([]);
+    expect(c.ai.engine).toBe("builtin"); expect(c.voice.engine).toBe("elevenlabs"); expect(validateSetup(c)).toContainEqual(expect.objectContaining({ field: "voice", level: "warn" }));
     const { ai, voice, ...old } = c; void ai; void voice; localStorage.setItem("cx.setup.v1", JSON.stringify(old));
     expect(loadSetup()!.ai.engine).toBe("builtin");
     saveSetup({ ...c, ai: { ...c.ai, engine: "openai", apiKey: "sk-x" } }); expect(loadSetup()!.ai).toMatchObject({ engine: "openai", apiKey: "sk-x" });

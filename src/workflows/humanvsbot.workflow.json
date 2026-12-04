@@ -175,7 +175,7 @@
         "params": {
           "enabled": true,
           "volume": 0.9,
-          "provider": "browser",
+          "provider": "elevenlabs",
           "sepBrowser": "",
           "browserA": "",
           "browserB": "",
@@ -911,7 +911,7 @@
       "model": "gpt-4.1-nano"
     },
     "voice": {
-      "engine": "browser",
+      "engine": "elevenlabs",
       "apiKey": "",
       "voiceIdA": "pNInz6obpgDQGcFmaJgB",
       "voiceIdB": "21m00Tcm4TlvDq8ikWAM"

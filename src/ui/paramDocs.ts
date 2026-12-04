@@ -77,7 +77,7 @@ export const PARAM_DOCS: Record<string, string> = {
   "narration.ai.nameB": "Name of the second commentator.",
   "narration.speech.enabled": "Reads the narration aloud. Off keeps it as text only.",
   "narration.speech.volume": "Loudness of the spoken narration, 0 silent to 1 full.",
-  "narration.speech.provider": "browser uses the built-in system voices; elevenlabs uses higher-quality online voices (needs an API key).",
+  "narration.speech.provider": "Speech uses ElevenLabs online voices and requires an API key.",
   "narration.speech.browserA": "Name of the system voice for commentator A. Empty = default.",
   "narration.speech.browserB": "Name of the system voice for commentator B. Empty = default.",
   "narration.speech.apiKey": "Leave blank when the Cloudflare worker holds the ElevenLabs key. A key typed here is used only on this device.",

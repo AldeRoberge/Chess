@@ -292,16 +292,17 @@ describe("WorldPanel", () => {
     const { p, g, cam, ch, status } = make(); btn(p, "Open output").click();
     const truth = solveHomography([{ x: 0, y: 0 }, { x: 1280, y: 0 }, { x: 1280, y: 720 }, { x: 0, y: 720 }], [{ x: 80, y: 60 }, { x: 560, y: 50 }, { x: 540, y: 400 }, { x: 100, y: 420 }]);
     let whiteLit = true;
-    const mk = (f: (x: number, y: number) => number) => { const d = new Uint8ClampedArray(640 * 480); for (let y = 0; y < 480; y++) for (let x = 0; x < 640; x++) d[y * 640 + x] = f(x, y); return { width: 640, height: 480, data: d, t: 0 }; };
+    const mk = (f: (x: number, y: number) => number) => { const d = new Uint8ClampedArray(640 * 480); for (let y = 0; y < 480; y++) for (let x = 0; x < 640; x++) d[y * 640 + x] = f(x, y); return { width: 640, height: 480, data: d, t: performance.now() }; };
     const tracker = setInterval(() => { // the "camera": reacts to the last command the panel sent
       const cmd = ch.sent.filter((m) => m.type === "calib").at(-1)?.cmd; if (!cmd) return;
       g.outputs.set(cam.id, { frame: cmd.kind === "dot" ? (() => { const c = applyH(truth, cmd.x, cmd.y); return mk((x, y) => (Math.hypot(x - c.x, y - c.y) < 4 ? 230 : 4)); })() : cmd.kind === "white" && whiteLit ? mk((x, y) => (x > 80 && x < 560 && y > 55 && y < 410 ? 200 : 4)) : mk(() => 4) });
-    }, 10);
-    const done = btn(p, "Auto-calibrate").click(); void done; await vi.advanceTimersByTimeAsync(450 * 30);
-    expect(status()).toMatch(/wall-L calibrated: 20 dots, RMS [0-9.]+px, footprint found/); expect(btn(p, "Re-calibrate")).toBeTruthy(); expect(loadMapping().calibration["wall-L"].camToProj).toHaveLength(9); expect(ch.sent.at(-1)).toEqual({ type: "calib", cmd: { kind: "end" } });
-    whiteLit = false; const t2 = setInterval(() => {}, 10); btn(p, "Re-calibrate").click(); await vi.advanceTimersByTimeAsync(450 * 30); clearInterval(t2); expect(status()).not.toContain("footprint"); expect(status()).toContain("calibrated");
+    }, 200);
+    const done = btn(p, "Auto-calibrate").click(); void done; expect(p.root.querySelector('[aria-label="Live camera preview"]')).toBeTruthy(); btn(p, "Start calibration").click(); await vi.advanceTimersByTimeAsync(3400 * 50);
+    expect(status()).toMatch(/wall-L calibrated: 25 dots, RMS [0-9.]+px, footprint found/); expect(btn(p, "Re-calibrate")).toBeTruthy(); expect(loadMapping().calibration["wall-L"].camToProj).toHaveLength(9); expect(ch.sent.at(-1)).toEqual({ type: "calib", cmd: { kind: "end", head: 0 } });
+    whiteLit = false; const t2 = setInterval(() => {}, 10); btn(p, "Start calibration").click(); await vi.advanceTimersByTimeAsync(3400 * 50); clearInterval(t2); expect(status()).not.toContain("footprint"); expect(status()).toContain("calibrated");
     clearInterval(tracker); // blind camera: no frames at all
-    g.outputs.set(cam.id, { frame: null }); btn(p, "Re-calibrate").click(); await vi.advanceTimersByTimeAsync(450 * 3); expect(status()).toContain("Calibration failed");
+    g.outputs.set(cam.id, { frame: null }); btn(p, "Start calibration").click(); await vi.advanceTimersByTimeAsync(11000); expect(status()).toContain("Calibration failed");
+    btn(p, "Close").click();
   });
   it("imports an OBJ room scan, recentres it on the floor, and maps its planes", async () => {
     const { p, v, status } = make(); const lines: string[] = []; const N = 20, id = (i: number, j: number) => i * N + j + 1;

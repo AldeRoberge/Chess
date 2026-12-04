@@ -10,6 +10,8 @@ export type CalibCmd =
   | { kind: "black"; head?: number }
   | { kind: "white"; head?: number }
   | { kind: "grid"; head?: number }
+  | { kind: "lines"; head?: number }
+  | { kind: "pairs"; color: "red" | "green" | "blue"; head?: number }
   | { kind: "dot"; x: number; y: number; head?: number }
   | { kind: "end"; head?: number };
 

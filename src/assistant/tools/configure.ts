@@ -20,7 +20,7 @@ export function commitSetup(h: AssistantHost, res: PatchResult, why: string) {
 export const configureTools: ToolGroup = (h) => {
   const base = () => h.setup() ?? defaultSetup();
   return [
-    { name: "update_setup", risk: "write", undoable: true, label: { doing: "Changing the setup", done: "Changed the setup" }, description: "Change setup settings with a nested patch. Allowed: scene (auto|cavern|winter-forest|fire-watchtower|christmas-forest), rain/snow (-1..1, -1 = scene default), hour (-1..24), narrator{voices 1|2, nameA, nameB, speak, volume 0..1}, ai{engine builtin|openai, model}, voice{engine browser|elevenlabs, voiceIdA, voiceIdB}, opponent{mode menu|engine|human, elo}, projectors{count 0..4, dmx, dmxUrl}, tracking{pose}, demo{autoplay, scenario}. Never keys. Rebuilds the workflow; undoable.",
+    { name: "update_setup", risk: "write", undoable: true, label: { doing: "Changing the setup", done: "Changed the setup" }, description: "Change setup settings with a nested patch. Allowed: scene (auto|cavern|winter-forest|fire-watchtower|christmas-forest), rain/snow (-1..1, -1 = scene default), hour (-1..24), narrator{voices 1|2, nameA, nameB, speak, volume 0..1}, ai{engine builtin|openai, model}, voice{engine elevenlabs, voiceIdA, voiceIdB}, opponent{mode menu|engine|human, elo}, projectors{count 0..4, dmx, dmxUrl}, tracking{pose}, demo{autoplay, scenario}. Never keys. Rebuilds the workflow; undoable.",
       parameters: obj({ changes: { type: "object", description: 'e.g. {"scene":"cavern","narrator":{"voices":1}}' } }, ["changes"]),
       run: (a) => commitSetup(h, patchSetup(base(), a.changes ?? {}), "Before assistant change") },
 

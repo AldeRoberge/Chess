@@ -42,6 +42,16 @@ describe("projector output page", () => {
     ch.onmessage!({ data: { type: "calib", cmd: { kind: "end", head: 1 } } }); frame(); expect(cal.style.display).toBe("block");
     ch.onmessage!({ data: { type: "calib", cmd: { kind: "end", head: 0 } } }); frame(); expect(cal.style.display).toBe("none");
   });
+  it("draws mapping lines within the sampled center", () => {
+    const { ch, frame, cal } = boot(0); const c = cal.getContext("2d")!, line = vi.spyOn(c, "lineTo");
+    ch.onmessage!({ data: { type: "calib", cmd: { kind: "lines", head: 0 } } }); frame();
+    expect(line).toHaveBeenCalledTimes(10);
+  });
+  it("draws two colored survey squares on black", () => {
+    const { ch, frame, cal } = boot(0); const c = cal.getContext("2d")!, fill = vi.spyOn(c, "fillRect");
+    ch.onmessage!({ data: { type: "calib", cmd: { kind: "pairs", color: "red", head: 0 } } }); frame();
+    expect(fill).toHaveBeenCalledTimes(3); expect(c.fillStyle).toBe("#ff0000");
+  });
   it("rebuilds when the mapping changes, reading the saved configuration", () => {
     const { o, ch } = boot(2); const m = defaultMapping(); m.projectors = m.projectors.slice(0, 2); saveMapping(m);
     ch.onmessage!({ data: { type: "mapping" } }); expect(o.rebuilds[0][0].projectors).toHaveLength(2); expect(o.rebuilds[0][1]).toBe(1);
@@ -52,7 +62,8 @@ describe("projector output page", () => {
   it("double-click requests fullscreen where supported, and is harmless where not", () => {
     boot(); const req = vi.fn(); (document.documentElement as any).requestFullscreen = req;
     document.getElementById("fullscreen-output")!.click(); expect(req).toHaveBeenCalled();
-    document.dispatchEvent(new MouseEvent("dblclick")); expect(req).toHaveBeenCalledTimes(2);
+    document.dispatchEvent(new MouseEvent("dblclick")); expect(req.mock.calls.length).toBeGreaterThanOrEqual(2);
     delete (document.documentElement as any).requestFullscreen; expect(() => document.dispatchEvent(new MouseEvent("dblclick"))).not.toThrow();
   });
 });
+

@@ -38,6 +38,10 @@ export class WorldView {
   private cctx = this.content.getContext("2d")!;
   private contentTex: THREE.CanvasTexture;
   private room = new THREE.Group();
+  private calibrationMarkers = new THREE.Group();
+  private furnishings = new THREE.Group();
+  private extrasEnabled = false;
+  private handsLoading = false;
   private frusta = new THREE.Group();
   /** Light cones from each projector down to the table, pulsing with the board effects. */
   private beams = new THREE.Group();
@@ -81,9 +85,18 @@ export class WorldView {
   private matW = new THREE.MeshPhysicalMaterial({ color: 0xf6f3e8, roughness: 0.4, metalness: 0.02, clearcoat: 0.6, clearcoatRoughness: 0.2 });
   private matB = new THREE.MeshPhysicalMaterial({ color: 0x3b3a3f, roughness: 0.38, metalness: 0.05, clearcoat: 0.6, clearcoatRoughness: 0.2 });
   private lamp!: THREE.SpotLight;
-  private lastFrame = 0;
+  private lastFrame = -Infinity;
   showFrusta = false;
-  showProjection = true;
+  showProjection = false;
+
+  setExtras(enabled: boolean) {
+    this.extrasEnabled = enabled;
+    this.furnishings.visible = this.people.visible = this.arms.visible = this.hands.visible = enabled;
+    if (enabled && !this.handsLoading) {
+      this.handsLoading = true;
+      void loadHandAssets().then((a) => { this.handAssets = a; this.armKey = ""; });
+    }
+  }
 
   constructor(private canvas: HTMLCanvasElement, private cfg: MappingConfig) {
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: viewSettings().render.aa, powerPreference: "high-performance" });
@@ -109,14 +122,29 @@ export class WorldView {
     this.applySettings(); onViewSettings(() => this.applySettings());
     this.fxCanvas.width = this.fxCanvas.height = 14 * 48;
     this.fxTex = new THREE.CanvasTexture(this.fxCanvas); this.fxTex.colorSpace = THREE.SRGBColorSpace;
-    this.scene.add(this.room, this.frusta, this.beams, this.pieces, this.people, this.arms, this.hands);
+    this.scene.add(this.room, this.calibrationMarkers, this.furnishings, this.frusta, this.beams, this.pieces, this.people, this.arms, this.hands);
+    this.setExtras(false);
     this.buildTable();
     this.setMapping(cfg);
-    void loadHandAssets().then((a) => { this.handAssets = a; this.armKey = ""; }); // until (or unless) the GLBs load, the capsule hands stay
   }
 
   setMapping(cfg: MappingConfig) {
     this.cfg = cfg;
+    for (const child of [...this.calibrationMarkers.children]) { this.calibrationMarkers.remove(child); child.traverse(freeObject); }
+    for (const [id, calibration] of Object.entries(cfg.calibration)) {
+      if (!calibration.poses) continue;
+      for (const [label, pose, color] of [[`Camera (${id})`, calibration.poses.camera, 0x39dfff], [`Projector (${id})`, calibration.poses.projector, 0xffb34d]] as const) {
+        if (!pose || ![...pose.pos, ...pose.target].every(Number.isFinite)) continue;
+        const group = new THREE.Group(); group.position.set(...pose.pos);
+        const marker = new THREE.Mesh(new THREE.SphereGeometry(0.045, 10, 8), new THREE.MeshBasicMaterial({ color })); group.add(marker);
+        const textCanvas = document.createElement("canvas"); textCanvas.width = 512; textCanvas.height = 64;
+        const ctx = textCanvas.getContext("2d");
+        if (ctx) { ctx.font = "bold 30px sans-serif"; ctx.fillStyle = "#ffffff"; ctx.fillText(label, 4, 43); const texture = new THREE.CanvasTexture(textCanvas); const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: texture, depthTest: false })); sprite.scale.set(0.8, 0.1, 1); sprite.position.set(0, 0.1, 0); group.add(sprite); }
+        const dir = new THREE.Vector3(...pose.target).sub(new THREE.Vector3(...pose.pos)).normalize();
+        group.add(new THREE.ArrowHelper(dir, new THREE.Vector3(), 0.3, color));
+        this.calibrationMarkers.add(group);
+      }
+    }
     for (const g of [this.room, this.frusta]) { for (const o of g.children) freeObject(o); g.clear(); }
     const mat = new THREE.MeshBasicMaterial({ map: this.contentTex, side: THREE.DoubleSide, transparent: true, opacity: this.showProjection ? 0.95 : 0 });
     for (const s of projectableSurfaces(cfg.surfaces)) { const m = surfaceMesh(s, mat); this.room.add(m); }
@@ -129,7 +157,11 @@ export class WorldView {
       body.position.set(...p.pos); this.frusta.add(body);
     });
     this.buildBeams();
-    if (this.ov) this.setTableProjection();
+    this.room.visible = this.showProjection;
+    if (this.ov) {
+      if (this.showProjection) this.setTableProjection();
+      else { this.projCam = null; this.ov.material = this.flatMat; }
+    }
   }
 
   /**
@@ -189,8 +221,8 @@ export class WorldView {
 
   private buildTable() {
     const wood = new THREE.MeshStandardMaterial({ color: 0x4b3424, roughness: 0.7 });
-    const top = new THREE.Mesh(new THREE.BoxGeometry(1.3, 0.04, 0.9), wood); top.position.y = TABLE_Y - 0.02; top.receiveShadow = true; this.scene.add(top);
-    for (const [x, z] of [[-0.6, -0.4], [0.6, -0.4], [-0.6, 0.4], [0.6, 0.4]]) { const l = new THREE.Mesh(new THREE.BoxGeometry(0.05, TABLE_Y, 0.05), wood); l.position.set(x, TABLE_Y / 2, z); this.scene.add(l); }
+    const top = new THREE.Mesh(new THREE.BoxGeometry(1.3, 0.04, 0.9), wood); top.position.y = TABLE_Y - 0.02; top.receiveShadow = true; this.furnishings.add(top);
+    for (const [x, z] of [[-0.6, -0.4], [0.6, -0.4], [-0.6, 0.4], [0.6, 0.4]]) { const l = new THREE.Mesh(new THREE.BoxGeometry(0.05, TABLE_Y, 0.05), wood); l.position.set(x, TABLE_Y / 2, z); this.furnishings.add(l); }
     const bc = document.createElement("canvas"); bc.width = bc.height = 512; const c = bc.getContext("2d")!;
     const bt = new THREE.CanvasTexture(bc); bt.colorSpace = THREE.SRGBColorSpace;
     const paint = (t: BoardTheme) => { for (let i = 0; i < 64; i++) { c.fillStyle = ((i % 8) + Math.floor(i / 8)) % 2 ? t.dark : t.light; c.fillRect((i % 8) * 64, Math.floor(i / 8) * 64, 64, 64); } bt.needsUpdate = true; };
@@ -207,7 +239,7 @@ export class WorldView {
     for (const s of [1, -1]) {
       const seat = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.05, 0.45), chairMat); seat.position.set(0, 0.45, s * 0.85);
       const back = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.5, 0.05), chairMat); back.position.set(0, 0.72, s * 1.07);
-      this.scene.add(seat, back);
+      this.furnishings.add(seat, back);
     }
   }
 
@@ -300,6 +332,17 @@ export class WorldView {
   /** High and close over the table, looking down at the board so the squares read clearly. */
   private defaultCamera() { this.cam.position.set(...DEFAULT_CAM.pos); this.controls.target.set(...DEFAULT_CAM.target); this.controls.update(); }
 
+  /** Frame the board and estimated devices together after calibration. */
+  showCalibrationPositions() {
+    if (!this.calibrationMarkers.children.length) return;
+    const bounds = new THREE.Box3().setFromObject(this.calibrationMarkers);
+    bounds.expandByPoint(new THREE.Vector3(0, TABLE_Y, 0));
+    const center = bounds.getCenter(new THREE.Vector3()), size = bounds.getSize(new THREE.Vector3());
+    const distance = Math.max(1.5, size.length() * 1.4);
+    this.controls.target.copy(center); this.cam.position.copy(center).add(new THREE.Vector3(distance * 0.55, distance * 0.7, distance));
+    this.controls.update();
+  }
+
   resetCamera() { try { localStorage.removeItem(CAM_KEY); } catch { /* storage unavailable */ } this.defaultCamera(); }
 
   /** The orbit view survives a reload: where the camera sits and what it looks at. */
@@ -351,7 +394,8 @@ export class WorldView {
       const pulse = fxEngine.level(now);
       for (const m of this.beamMats) (m as THREE.MeshBasicMaterial).opacity = 0.05 + 0.2 * pulse;
     }
-    this.syncPieces(); this.syncArms(); this.syncPeople();
+    this.syncPieces();
+    if (this.extrasEnabled) { this.syncArms(); this.syncPeople(); }
     if (this.projCam && this.projRT && this.projDirty) { // the projector's own picture, redrawn whenever the overlay changed
       this.projDirty = false;
       this.renderer.setRenderTarget(this.projRT); this.renderer.setClearColor(0x000000, 0); this.renderer.clear();

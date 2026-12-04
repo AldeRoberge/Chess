@@ -190,3 +190,9 @@ single-thread lite WASM; the 3D tab renders only while visible; pose is optional
 
 ## Themes
 View → Theme picks one of five looks (Classic, Nodes, Engine, Studio, Glass); the mode button cycles Dark / Light / System. Token sets live in `src/ui/theme.css`; state in `src/ui/appTheme.ts`.
+
+### ElevenLabs on Cloudflare and locally
+
+In PowerShell, run `./scripts/setup-elevenlabs.ps1 -Deploy` and paste your ElevenLabs API key at the hidden prompt. This saves the key in the ignored `.dev.vars` file for local Worker development, stores it as the `ELEVENLABS_API_KEY` Cloudflare Worker secret, builds the site, and deploys it. Wrangler may ask you to sign in. Omit `-Deploy` to configure only the local Worker. If a key was previously saved through the site's admin settings, that KV key takes precedence over the Worker secret; remove or replace it there when rotating keys.
+
+For local use, run `npm run build` followed by `npx wrangler dev --var ALLOWED_ORIGINS:localhost,127.0.0.1`, then open `http://localhost:8787/chess/`. The regular Vite server (`npm run dev`) does not read `.dev.vars`; when using Vite, enter the key in Setup instead.

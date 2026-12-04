@@ -48,6 +48,12 @@ describe("projector auto-calibration", () => {
     const back = applyH(r.camToProj, probe.x, probe.y);
     expect(Math.hypot(back.x - 320, back.y - 240)).toBeLessThan(2);
   });
+  it("keys a compact dot without averaging a disconnected highlight or whole-frame exposure shift", () => {
+    const dark = frame(100, 100, () => 10);
+    const lit = frame(100, 100, (x, y) => Math.hypot(x - 25, y - 30) < 5 ? 220 : (x === 90 && y === 90 ? 255 : 10));
+    expect(detectDot(dark, lit)!.pt.x).toBeCloseTo(25, 0);
+    expect(detectDot(dark, frame(100, 100, () => 180))).toBeNull();
+  });
   it("finds the lit table quad", () => {
     const dark = frame(100, 100, () => 0);
     const lit = frame(100, 100, (x, y) => (x > 20 && x < 80 && y > 30 && y < 70 ? 200 : 0));
@@ -78,7 +84,7 @@ describe("3D pose placement", () => {
   });
 });
 
-import { runCalibration } from "./calibrator";
+import { runCalibration, usableCalibration } from "./calibrator";
 describe("calibration runner", () => {
   it("drives the projector through black/white/dots and solves, skipping unseen dots", async () => {
     const truth = solveHomography([{ x: 0, y: 0 }, { x: 1280, y: 0 }, { x: 1280, y: 720 }, { x: 0, y: 720 }], [{ x: 80, y: 60 }, { x: 560, y: 50 }, { x: 540, y: 400 }, { x: 100, y: 420 }]);
@@ -98,5 +104,15 @@ describe("calibration runner", () => {
     expect(out.missed).toBeGreaterThan(0);
     expect(out.result!.rmsError).toBeLessThan(2);
     expect(out.footprint![0].x).toBeLessThan(90);
+  });
+});
+
+describe("calibration acceptance", () => {
+  it("rejects the observed high-error fit and numerically invalid or weakly supported fits", () => {
+    const good = { camToProj: [1, 0, 0, 0, 1, 0, 0, 0, 1], projToCam: [1], rmsError: 1, used: 10 };
+    expect(usableCalibration(good, 20)).toBe(true);
+    expect(usableCalibration({ ...good, rmsError: 400.28 }, 20)).toBe(false);
+    expect(usableCalibration({ ...good, used: 6 }, 20)).toBe(false);
+    expect(usableCalibration({ ...good, camToProj: [NaN] }, 20)).toBe(false);
   });
 });

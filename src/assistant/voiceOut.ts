@@ -2,14 +2,14 @@ import { ELEVENLABS_DEFAULTS, speak, type VoiceSettings } from "../narrator/voic
 import { loadSetup } from "../setup/config";
 import { plainSpeech } from "./guide";
 
-/** Speaks one assistant line with the voice chosen in Setup (ElevenLabs when that engine is on). */
+/** Speaks one assistant line with the ElevenLabs voice chosen in Setup. */
 export function speakAssistant(text: string) {
   const said = plainSpeech(text);
   if (!said) return;
   const s = loadSetup();
   const v = s?.voice;
   const settings: VoiceSettings = {
-    provider: v?.engine === "elevenlabs" ? "elevenlabs" : "browser",
+    provider: "elevenlabs",
     lang: "en",
     volume: s?.narrator.volume ?? 0.9,
     browserA: "", browserB: "",
