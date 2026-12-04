@@ -94,6 +94,8 @@ describe("projector output page", () => {
     expect(fillRect).toHaveBeenCalledWith(0, 0, uncal.width, uncal.height);
     expect(stroke).toHaveBeenCalled();
     expect(fillText).toHaveBeenCalledWith("REQUIRE CALIBRATION", uncal.width / 2, uncal.height / 2);
+    const smallCalls = fillText.mock.calls.filter(([text]) => text === "please calibrate");
+    expect(smallCalls.length).toBeGreaterThan(1);
 
     const m = defaultMapping();
     m.calibration[m.projectors[0].id] = { camToProj: [1, 0, 0, 0, 1, 0, 0, 0, 1], rms: 0.5 };
@@ -101,6 +103,19 @@ describe("projector output page", () => {
     ch.onmessage!({ data: { type: "mapping" } });
     frame();
     expect(uncal.style.display).toBe("none");
+  });
+  it("hard reloads when receiving a reload message from the control window", async () => {
+    const { ch } = boot(0);
+    const reload = vi.fn();
+    vi.stubGlobal("location", { href: "http://localhost:5555/chess/?output=0", reload });
+    const fetchMock = vi.fn(() => Promise.resolve(new Response("")));
+    vi.stubGlobal("fetch", fetchMock);
+    const scene = initialSceneState("cavern");
+    ch.onmessage!({ data: { type: "state", scene, overlay: { game: null, director: null, hint: null } } });
+    ch.onmessage!({ data: { type: "reload" } });
+    expect(sessionStorage.getItem("cx.output.state.v1.0")).toContain("cavern");
+    expect(fetchMock).toHaveBeenCalledWith("http://localhost:5555/chess/?output=0", { cache: "reload" });
+    await vi.waitFor(() => expect(reload).toHaveBeenCalled());
   });
 });
 

@@ -4,10 +4,11 @@ import type { InMsg, OutMsg } from "./ui/channel";
 import { openChannel } from "./ui/channel";
 import { FxEngine } from "./fx/engine";
 import { ProjectorOutput } from "./world/output";
-import { drawProjectedBoardGrid, drawProjectedBoardHighlight } from "./mapping/drawBoardGrid";
+import { drawProjectedBoardGrid, drawProjectedBoardHighlight, drawProjectedBoardOverlay } from "./mapping/drawBoardGrid";
 import { applyH } from "./vision/homography";
+import { ARUCO_4X4_50 } from "./vision/aruco";
 
-const PERSISTENT_CALIB = new Set(["black", "white", "grid", "lines", "pairs", "boardgrid", "boardhighlight"]);
+const PERSISTENT_CALIB = new Set(["black", "white", "grid", "lines", "pairs", "boardgrid", "boardhighlight", "boardoverlay"]);
 const readSession = <T>(key: string): T | null => {
   try { const raw = sessionStorage.getItem(key); return raw ? JSON.parse(raw) as T : null; } catch { return null; }
 };
@@ -52,10 +53,21 @@ export function startOutputPage(index: number) {
     uctx.strokeStyle = "#4da3ff";
     uctx.lineWidth = Math.max(3, Math.round(w / 320));
     uctx.strokeRect(2, 2, w - 4, h - 4);
+    const smallSize = Math.max(12, Math.round(Math.min(w, h) / 40));
     const fontSize = Math.max(24, Math.round(Math.min(w, h) / 11));
-    uctx.font = `bold ${fontSize}px sans-serif`;
     uctx.textAlign = "center";
     uctx.textBaseline = "middle";
+    uctx.font = `600 ${smallSize}px sans-serif`;
+    uctx.fillStyle = "rgba(255, 140, 140, 0.78)";
+    const stepX = Math.max(140, Math.round(w / 4));
+    const stepY = Math.max(80, Math.round(h / 5));
+    for (let y = stepY / 2; y < h; y += stepY) {
+      for (let x = stepX / 2; x < w; x += stepX) {
+        if (Math.abs(x - w / 2) < w * 0.28 && Math.abs(y - h / 2) < fontSize * 1.1) continue;
+        uctx.fillText("please calibrate", x, y);
+      }
+    }
+    uctx.font = `bold ${fontSize}px sans-serif`;
     uctx.fillStyle = "#ff2b2b";
     uctx.fillText("REQUIRE CALIBRATION", w / 2, h / 2);
     uncalDirty = false;
@@ -78,6 +90,12 @@ export function startOutputPage(index: number) {
     else if (m.type === "mapping") { cfg = loadMapping(); out.rebuild(cfg, Math.min(index, cfg.projectors.length - 1)); uncalDirty = true; }
     else if (m.type === "ping" && (m.head == null || m.head === index)) {
       ch.postMessage({ type: "size", index, w: window.innerWidth, h: window.innerHeight } satisfies InMsg);
+    }
+    else if (m.type === "reload") {
+      saveStateNow();
+      const reload = () => location.reload();
+      if (typeof fetch === "function") void fetch(location.href, { cache: "reload" }).catch(() => {}).finally(reload);
+      else reload();
     }
   };
   const size = () => {
@@ -108,6 +126,8 @@ export function startOutputPage(index: number) {
         drawProjectedBoardGrid(c, w, h, calibCmd.boardToProj, { w: pw, h: ph });
       } else if (calibCmd.kind === "boardhighlight") {
         drawProjectedBoardHighlight(c, w, h, calibCmd.boardToProj, { w: pw, h: ph });
+      } else if (calibCmd.kind === "boardoverlay") {
+        drawProjectedBoardOverlay(c, w, h, { boardToProj: calibCmd.boardToProj, illuminate: calibCmd.illuminate, grid: calibCmd.grid, outline: calibCmd.outline, projSize: { w: pw, h: ph } });
       } else if (calibCmd.kind === "cell") {
         c.fillStyle = "#000"; c.fillRect(0, 0, w, h);
         const col = calibCmd.sq % 8, row = Math.floor(calibCmd.sq / 8);
@@ -145,6 +165,29 @@ export function startOutputPage(index: number) {
           if (calibCmd.r != null) c.ellipse(calibCmd.x * (w / pw), calibCmd.y * (h / ph), calibCmd.r * (w / pw), calibCmd.r * (h / ph), 0, 0, 2 * Math.PI);
           else c.arc(calibCmd.x * (w / pw), calibCmd.y * (h / ph), Math.max(6, w / 120), 0, 7);
           c.fill();
+        }
+        if (calibCmd.kind === "aruco") {
+          for (const m of calibCmd.markers as { id: number; x: number; y: number; size: number }[]) {
+            const bits = ARUCO_4X4_50[m.id];
+            if (bits == null) continue;
+            const sx = w / pw, sy = h / ph;
+            const mw = m.size * sx, mh = m.size * sy;
+            const mx = m.x * sx - mw / 2, my = m.y * sy - mh / 2;
+            const padX = mw * 0.25, padY = mh * 0.25;
+            c.fillStyle = "#fff";
+            c.fillRect(mx - padX, my - padY, mw + 2 * padX, mh + 2 * padY);
+            c.fillStyle = "#000";
+            c.fillRect(mx, my, mw, mh);
+            const cw = mw / 6, ch = mh / 6;
+            c.fillStyle = "#fff";
+            for (let r = 0; r < 4; r++) {
+              for (let col = 0; col < 4; col++) {
+                if ((bits >> (15 - (r * 4 + col))) & 1) {
+                  c.fillRect(mx + (col + 1) * cw, my + (r + 1) * ch, cw + 0.5, ch + 0.5);
+                }
+              }
+            }
+          }
         }
       }
     } else {
