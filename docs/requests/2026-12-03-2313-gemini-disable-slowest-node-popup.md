@@ -4,6 +4,6 @@
 - Ask: Remove/disable the annoying "Webcam is the slowest node" (and similar slowest-node) popup notifications.
 
 ## Tasks
-- [ ] Inspect `src/core/perfAdvisor.ts` and where its advice is displayed as a popup/notification
-- [ ] Stop triggering the unsolicited popup notification
-- [ ] Update/run tests and typecheck
+- [x] Inspect `src/core/perfAdvisor.ts` and where its advice is displayed as a popup/notification
+- [x] Stop triggering the unsolicited popup notification
+- [x] Update/run tests and typecheck
