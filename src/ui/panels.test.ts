@@ -325,4 +325,22 @@ describe("WorldPanel", () => {
   it("ignores a file input event with no file", () => { const { p, status } = make(); const input = p.root.querySelector<HTMLInputElement>("input[type=file]")!; Object.defineProperty(input, "files", { value: [], configurable: true }); input.dispatchEvent(new Event("change")); expect(status()).toContain("output window"); });
   it("uses a saved mapping when there is one", () => { const m = defaultMapping(); m.projectors = m.projectors.slice(0, 1); localStorage.setItem("cx.mapping.v1", JSON.stringify(m)); const { p } = make(); expect(p.root.querySelectorAll(".rig-row")).toHaveLength(1); });
   it("exposes the scene for completeness", () => { expect(initialSceneState().scene).toBe("cavern"); });
+  it("provides shortcuts to outline board (O), highlight board (H), and show detected table grid (G)", () => {
+    const { p, ch, status } = make();
+    const fire = (key: string) => p.root.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }));
+    expect(bus.outline).toBe(false);
+    fire("o"); expect(bus.outline).toBe(true);
+    fire("o"); expect(bus.outline).toBe(false);
+
+    fire("h"); expect(ch.sent.at(-1)).toEqual({ type: "calib", cmd: { kind: "white", head: 2 } });
+    fire("h"); expect(ch.sent.at(-1)).toEqual({ type: "calib", cmd: { kind: "end" } });
+
+    fire("g"); expect(status()).toContain("No detected table grid yet");
+
+    const id = p.cfg.projectors[2].id;
+    p.cfg.calibration[id] = { camToProj: [1, 0, 0, 0, 1, 0, 0, 0, 1], boardToProj: [10, 0, 100, 0, 10, 100, 0, 0, 1], rms: 0.5, projSize: { w: 1920, h: 1080 } };
+    fire("h"); expect(ch.sent.at(-1)).toEqual({ type: "calib", cmd: { kind: "boardhighlight", boardToProj: [10, 0, 100, 0, 10, 100, 0, 0, 1], projW: 1920, projH: 1080, head: 2 } });
+    fire("g"); expect(ch.sent.at(-1)).toEqual({ type: "calib", cmd: { kind: "boardgrid", boardToProj: [10, 0, 100, 0, 10, 100, 0, 0, 1], projW: 1920, projH: 1080, head: 2 } });
+    fire("g"); expect(ch.sent.at(-1)).toEqual({ type: "calib", cmd: { kind: "end" } });
+  });
 });

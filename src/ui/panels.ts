@@ -551,19 +551,81 @@ export class WorldPanel {
     const frusta = this.toggle("Projector frusta", viewSettings().display.frusta, (v) => { setDisplay({ frusta: v }); if (this._view) this._view.showFrusta = v; });
     const proj = this.toggle("Projected content", false, (v) => { this.showProjection = v; if (this._view) { this._view.showProjection = v; this._view.setMapping(this.cfg); } });
     const extras = this.toggle("Room and people", false, (v) => this.view.setExtras(v));
+    const setOutline = (v: boolean) => { bus.outline = v; const inp = outline.querySelector("input"); if (inp) inp.checked = v; this.status.textContent = v ? "Board outline enabled." : "Board outline hidden."; };
+    const outline = this.toggle("Outline board", bus.outline, setOutline);
+    outline.dataset.tipKeys = "O"; outline.dataset.tipBody = "Draws a glowing frame around the board in the 3D view and live projector output.";
+    let highlightOn = false, gridOn = false;
+    const syncModeButtons = () => { highlightBoard.classList.toggle("on", highlightOn); tableGrid.classList.toggle("on", gridOn); };
+    const highlightBoard = withIcon(el("button", "", "Highlight board"), "sun");
+    highlightBoard.dataset.tip = "Highlight board"; highlightBoard.dataset.tipKeys = "H";
+    highlightBoard.dataset.tipBody = "Illuminates the detected board in white (or the table projector if uncalibrated).";
+    highlightBoard.onclick = () => {
+      highlightOn = !highlightOn; if (highlightOn) gridOn = false; syncModeButtons();
+      if (!highlightOn) { this.calib({ kind: "end" }); this.status.textContent = "Returned projectors to live scene."; return; }
+      let sent = 0;
+      this.cfg.projectors.forEach((p, i) => {
+        const cal = this.cfg.calibration[p.id];
+        if (cal?.boardToProj?.length === 9) {
+          const ps = cal.projSize ?? this.projSize.get(i) ?? { w: 1280, h: 720 };
+          this.calib({ kind: "boardhighlight", boardToProj: cal.boardToProj, projW: ps.w, projH: ps.h, head: i });
+          sent++;
+        }
+      });
+      if (!sent) {
+        const tableIdx = this.cfg.projectors.findIndex(p => p.id === "table");
+        this.calib(tableIdx >= 0 ? { kind: "white", head: tableIdx } : { kind: "white" });
+        this.status.textContent = "Highlighting board (white light; run Auto-calibrate to mask strictly to the board).";
+      } else this.status.textContent = `Highlighting detected board on ${sent} projector${sent > 1 ? "s" : ""}.`;
+    };
+    const tableGrid = withIcon(el("button", "", "Detected table (grid)"), "grid");
+    tableGrid.dataset.tip = "Show detected table (grid)"; tableGrid.dataset.tipKeys = "G";
+    tableGrid.dataset.tipBody = "Projects the detected 8x8 board/table grid onto calibrated projectors.";
+    tableGrid.onclick = () => {
+      gridOn = !gridOn; if (gridOn) highlightOn = false;
+      if (!gridOn) { syncModeButtons(); this.calib({ kind: "end" }); this.status.textContent = "Returned projectors to live scene."; return; }
+      let sent = 0;
+      this.cfg.projectors.forEach((p, i) => {
+        const cal = this.cfg.calibration[p.id];
+        if (cal?.boardToProj?.length === 9) {
+          const ps = cal.projSize ?? this.projSize.get(i) ?? { w: 1280, h: 720 };
+          this.calib({ kind: "boardgrid", boardToProj: cal.boardToProj, projW: ps.w, projH: ps.h, head: i });
+          sent++;
+        }
+      });
+      if (!sent) {
+        gridOn = false; syncModeButtons();
+        this.status.textContent = "No detected table grid yet. Run Auto-calibrate and apply board corners first.";
+      } else {
+        syncModeButtons();
+        this.status.textContent = `Showing detected table grid on ${sent} projector${sent > 1 ? "s" : ""}.`;
+      }
+    };
     const scan = withIcon(el("label", "btn", "Import room scan (.glb/.obj)"), "open"); scan.dataset.tip = "Import room scan"; scan.dataset.tipBody = "Loads a 3D scan of the room, finds the flat surfaces (table, walls, floor) and maps the projectors onto them."; scan.dataset.tipTag = "file .glb · .obj"; const file = el("input"); file.type = "file"; file.accept = ".glb,.gltf,.obj"; file.hidden = true; scan.append(file);
     file.onchange = () => file.files?.[0] && void this.importScan(file.files[0]);
     const reset = withIcon(el("button", "", "Default room"), "room"); reset.dataset.tip = "Default room"; reset.dataset.tipBody = "Forgets the imported scan and projector poses and goes back to the built-in room."; reset.dataset.tipTag = "resets mapping"; reset.onclick = () => { this.cfg = defaultMapping(); this.apply(); };
-    const blackout = withIcon(el("button", "", "Blackout"), "pause"); blackout.dataset.tip = "Blackout"; blackout.dataset.tipBody = "Puts every projector on black so the room can go dark without closing the windows."; blackout.onclick = () => this.calib({ kind: "black" });
-    const allLive = withIcon(el("button", "", "All live"), "live"); allLive.dataset.tip = "All live"; allLive.dataset.tipBody = "Clears test patterns and shows the scene on every projector."; allLive.onclick = () => this.calib({ kind: "end" });
+    const blackout = withIcon(el("button", "", "Blackout"), "pause"); blackout.dataset.tip = "Blackout"; blackout.dataset.tipBody = "Puts every projector on black so the room can go dark without closing the windows."; blackout.onclick = () => { highlightOn = false; gridOn = false; syncModeButtons(); this.calib({ kind: "black" }); };
+    const allLive = withIcon(el("button", "", "All live"), "live"); allLive.dataset.tip = "All live"; allLive.dataset.tipBody = "Clears test patterns and shows the scene on every projector."; allLive.onclick = () => { highlightOn = false; gridOn = false; syncModeButtons(); this.calib({ kind: "end" }); };
     const simulate = withIcon(el("button", "", "Simulate calibration"), "target");
     simulate.dataset.tip = "Run projector calibration on a simulated table and camera";
     simulate.onclick = () => void this.simulateCalibration(simulate);
     const displays = withIcon(el("button", "", "Identify projector displays"), "projector");
     displays.onclick = () => void this.displays.discover();
-    bar.append(frusta, proj, extras, scan, reset, blackout, allLive, simulate, displays);
+    bar.append(frusta, proj, extras, outline, highlightBoard, tableGrid, scan, reset, blackout, allLive, simulate, displays);
     const rig = el("div", "rig");
     this.root.append(bar, this.displays.root, rig, this.cv, this.status);
+    const onKey = (e: KeyboardEvent) => {
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      const t = e.target as HTMLElement | null;
+      if (t?.closest?.("input,select,textarea,[contenteditable]")) return;
+      if (document.querySelector(".projector-calibration, dialog[open], .halo-backdrop, .bk")) return;
+      if (!this.root.contains(t) && (!this.root.isConnected || this.root.hidden || this.root.closest("[hidden],[inert]"))) return;
+      const k = e.key.toLowerCase();
+      if (k === "o") { e.preventDefault(); setOutline(!bus.outline); }
+      else if (k === "h") { e.preventDefault(); highlightBoard.click(); }
+      else if (k === "g") { e.preventDefault(); tableGrid.click(); }
+    };
+    window.addEventListener("keydown", onKey);
+    this.root.addEventListener("keydown", (e) => { if (!this.root.isConnected) onKey(e); });
     registerContextMenu(this.cv, () => viewMenu([
       { kind: "action", label: "Reset camera", run: () => this.view.resetCamera() },
       { kind: "action", label: "Default room", run: () => { this.cfg = defaultMapping(); this.apply(); } },

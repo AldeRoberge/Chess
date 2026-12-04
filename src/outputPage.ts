@@ -4,7 +4,7 @@ import type { InMsg, OutMsg } from "./ui/channel";
 import { openChannel } from "./ui/channel";
 import { FxEngine } from "./fx/engine";
 import { ProjectorOutput } from "./world/output";
-import { drawProjectedBoardGrid } from "./mapping/drawBoardGrid";
+import { drawProjectedBoardGrid, drawProjectedBoardHighlight } from "./mapping/drawBoardGrid";
 
 /** Runs in the projector window: ?output=<projector index>. Fullscreen on dblclick. */
 export function startOutputPage(index: number) {
@@ -53,6 +53,8 @@ export function startOutputPage(index: number) {
         for (let r = 0; r < n; r++) for (let col = 0; col < n; col++) { c.fillStyle = (r + col) % 2 ? "#fff" : "#111"; c.fillRect(col * cw, r * ch, cw + 1, ch + 1); }
       } else if (calibCmd.kind === "boardgrid") {
         drawProjectedBoardGrid(c, w, h, calibCmd.boardToProj, { w: pw, h: ph });
+      } else if (calibCmd.kind === "boardhighlight") {
+        drawProjectedBoardHighlight(c, w, h, calibCmd.boardToProj, { w: pw, h: ph });
       } else if (calibCmd.kind === "lines") {
         c.fillStyle = "#000"; c.fillRect(0, 0, w, h); c.strokeStyle = "#00ffff"; c.lineWidth = Math.max(2, w / 640);
         for (let n = 0; n <= 4; n++) {
