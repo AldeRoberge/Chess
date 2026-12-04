@@ -15,6 +15,8 @@ export async function grabSettledFrame(read: () => GrayFrame | null, cancelled: 
   await sleep(settleMs);
   if (cancelled()) throw new Error("Calibration cancelled");
   let previous = read(), stable = 0, fresh = false;
+  let bestFrame: GrayFrame | null = null;
+  let bestScore = Infinity;
   const started = performance.now();
   while (performance.now() - started < timeoutMs) {
     await sleep(100);
@@ -26,8 +28,14 @@ export async function grabSettledFrame(read: () => GrayFrame | null, cancelled: 
       const d = difference(previous, frame);
       stable = d.mean <= 2.5 && d.pixel <= 8 ? stable + 1 : 0;
       if (stable >= stableFrames) return frame;
+      const score = d.mean * 2 + d.pixel;
+      if (d.mean <= 6 && d.pixel <= 15 && score < bestScore) {
+        bestScore = score;
+        bestFrame = frame;
+      }
     }
     previous = frame;
   }
+  if (bestFrame) return bestFrame;
   throw new Error(fresh ? "Camera exposure did not settle. Keep the scene still and check camera auto exposure." : "No fresh camera frame after the projector settled. Check that the camera is producing live frames.");
 }

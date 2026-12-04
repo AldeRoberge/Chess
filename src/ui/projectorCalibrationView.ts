@@ -4,6 +4,7 @@ import { squareToQuad } from "./quadMap";
 import { drawProjectedBoardGrid, drawProjectedBoardOverlay } from "../mapping/drawBoardGrid";
 import { checkCameraSignal } from "../vision/chessboardDetector";
 import { detectArucoMarkers } from "../vision/aruco";
+import { WorldPreview, type WorldPreviewState } from "./worldPreview";
 
 export interface CameraOption {
   id: string;
@@ -42,6 +43,9 @@ export class ProjectorCalibrationView {
   private onCellPick: ((sq: number) => void) | null = null;
   private keyed = document.createElement("canvas");
   private geometry = document.createElement("canvas");
+  private worldCanvas = document.createElement("canvas");
+  private worldPreview: WorldPreview;
+  private onInputsChanged: (() => void) | null = null;
   private details = document.createElement("ol");
   private logBox = document.createElement("details");
   private logPre = document.createElement("pre");
@@ -63,7 +67,9 @@ export class ProjectorCalibrationView {
     const title = document.createElement("h2"); title.textContent = `Calibrate ${projector}`;
     const lenses = document.createElement("div"); lenses.className = "projector-calibration-lenses";
     for (const [label, input, value] of [["Cam FOV°", this.cameraFov, "60"], ["Proj FOV°", this.projectorFov, "40"]] as const) {
-      const l = document.createElement("label"); l.textContent = label + " "; input.type = "number"; input.min = "10"; input.max = "170"; input.value = value; l.append(input); lenses.append(l);
+      const l = document.createElement("label"); l.textContent = label + " "; input.type = "number"; input.min = "10"; input.max = "170"; input.value = value;
+      input.addEventListener("input", () => this.onInputsChanged?.());
+      l.append(input); lenses.append(l);
     }
     head.append(title, lenses);
 
@@ -74,21 +80,17 @@ export class ProjectorCalibrationView {
     this.camera.width = 640; this.camera.height = 480; this.camera.setAttribute("aria-label", "Live camera preview");
     this.keyed.width = 640; this.keyed.height = 480;
     this.geometry.width = 640; this.geometry.height = 480; this.geometry.setAttribute("aria-label", "Calibration result and board grid");
-    for (const [label, canvas] of [["Camera (click a8 → h8 → h1 → a1)", this.camera], ["Calibration / Board Grid", this.geometry]] as const) {
+    this.worldCanvas.width = 640; this.worldCanvas.height = 480; this.worldCanvas.setAttribute("aria-label", "3D world space preview");
+    this.worldPreview = new WorldPreview(this.worldCanvas);
+    for (const [label, canvas] of [
+      ["Camera (auto-detects board)", this.camera],
+      ["Calibration / Board Grid", this.geometry],
+      ["3D World Space (Table / Projector / Camera)", this.worldCanvas],
+    ] as const) {
       const pane = document.createElement("div"), caption = document.createElement("strong"); caption.textContent = label; pane.append(caption, canvas); previews.append(pane);
     }
 
-    this.camera.style.cursor = "crosshair";
-    this.camera.addEventListener("click", (event) => {
-      const rect = this.camera.getBoundingClientRect(); if (!this.lastFrame || !rect.width || !rect.height) return;
-      const scale = Math.min(rect.width / this.camera.width, rect.height / this.camera.height);
-      const x = (event.clientX - rect.left - (rect.width - this.camera.width * scale) / 2) / scale;
-      const y = (event.clientY - rect.top - (rect.height - this.camera.height * scale) / 2) / scale;
-      if (x < 0 || y < 0 || x > this.camera.width || y > this.camera.height) return;
-      if (this.boardCorners.length === 4) this.boardCorners = [];
-      this.boardCorners.push({ x, y });
-      this.setStatus(`Board corners marked: ${this.boardCorners.length}/4.`);
-    });
+    this.camera.style.cursor = "default";
     this.geometry.style.cursor = "pointer";
     this.geometry.addEventListener("click", (event) => {
       if (!this.onCellPick || this.boardCorners.length !== 4) return;
@@ -338,6 +340,9 @@ export class ProjectorCalibrationView {
   }
   setCoverage(quad: Pt[] | null) { this.coverageQuad = quad; }
   setCellPickHandler(cb: ((sq: number) => void) | null) { this.onCellPick = cb; }
+  setWorldState(state: WorldPreviewState) { this.worldPreview.setState(state); }
+  getWorldState(): WorldPreviewState { return this.worldPreview.getState(); }
+  setInputsChangedHandler(cb: (() => void) | null) { this.onInputsChanged = cb; }
   showBoard(frame: GrayFrame, corners: Pt[]) {
     if (corners.length !== 4) return;
     this.boardCorners = corners.map(c => ({ ...c }));
@@ -397,5 +402,5 @@ export class ProjectorCalibrationView {
       }
     }
   }
-  dispose() { clearInterval(this.timer); this.root.remove(); }
+  dispose() { clearInterval(this.timer); this.worldPreview.dispose(); this.root.remove(); }
 }

@@ -72,12 +72,12 @@ export function colorSquareFrames(projW: number, projH: number): ColorSquareSpec
 
 function colorScore(color: SquareColor, dr: number, dg: number, db: number): number {
   switch (color) {
-    case "red": return dr - 0.5 * (dg + db);
-    case "green": return dg - 0.5 * (dr + db);
-    case "blue": return db - 0.5 * (dr + dg);
-    case "yellow": return Math.min(dr, dg) - db;
-    case "cyan": return Math.min(dg, db) - dr;
-    case "magenta": return Math.min(dr, db) - dg;
+    case "red": return dr - Math.max(dg, db);
+    case "green": return dg - Math.max(dr, db);
+    case "blue": return db - Math.max(dr, dg);
+    case "yellow": return Math.min(dr, dg) - db - 0.5 * Math.abs(dr - dg);
+    case "cyan": return Math.min(dg, db) - dr - 0.5 * Math.abs(dg - db);
+    case "magenta": return Math.min(dr, db) - dg - 0.5 * Math.abs(dr - db);
   }
 }
 

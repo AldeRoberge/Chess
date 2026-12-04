@@ -685,7 +685,7 @@ body.simple .simple-input{display:block;flex:none;border:1px solid var(--border,
 .projector-calibration-cam-status{margin-right:auto;color:var(--text)}
 .projector-calibration-cam[data-tone="warn"] .projector-calibration-cam-status{color:#ffd080}
 .projector-calibration-cam select,.projector-calibration-cam button{font-size:var(--t-xs,12px);padding:3px 8px}
-.projector-calibration-previews{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin:6px 0}
+.projector-calibration-previews{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:6px 0}
 .projector-calibration-previews>div{min-width:0}
 .projector-calibration-previews strong{display:block;font-size:var(--t-xs);color:var(--text-dim);margin-bottom:2px}
 .projector-calibration-previews canvas{display:block;width:100%;height:auto;aspect-ratio:4/3;object-fit:contain;background:#05080b;border:1px solid var(--line);border-radius:var(--radius)}
