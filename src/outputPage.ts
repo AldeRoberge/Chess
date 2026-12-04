@@ -4,6 +4,7 @@ import type { InMsg, OutMsg } from "./ui/channel";
 import { openChannel } from "./ui/channel";
 import { FxEngine } from "./fx/engine";
 import { ProjectorOutput } from "./world/output";
+import { drawProjectedBoardGrid } from "./mapping/drawBoardGrid";
 
 /** Runs in the projector window: ?output=<projector index>. Fullscreen on dblclick. */
 export function startOutputPage(index: number) {
@@ -48,6 +49,8 @@ export function startOutputPage(index: number) {
       if (calibCmd.kind === "grid") {
         const n = 8, cw = w / n, ch = h / n;
         for (let r = 0; r < n; r++) for (let col = 0; col < n; col++) { c.fillStyle = (r + col) % 2 ? "#fff" : "#111"; c.fillRect(col * cw, r * ch, cw + 1, ch + 1); }
+      } else if (calibCmd.kind === "boardgrid") {
+        drawProjectedBoardGrid(c, w, h, calibCmd.boardToProj);
       } else if (calibCmd.kind === "lines") {
         c.fillStyle = "#000"; c.fillRect(0, 0, w, h); c.strokeStyle = "#00ffff"; c.lineWidth = Math.max(2, w / 640);
         for (let n = 0; n <= 4; n++) {
@@ -62,6 +65,7 @@ export function startOutputPage(index: number) {
         for (const x of [0.4, 0.6]) c.fillRect(x * w - side / 2, h / 2 - side / 2, side, side);
       } else {
         c.fillStyle = calibCmd.kind === "white" ? "#fff" : "#000"; c.fillRect(0, 0, w, h);
+        if (calibCmd.kind === "square") { c.fillStyle = "#fff"; c.fillRect((calibCmd.x - calibCmd.size / 2) * w / 1280, (calibCmd.y - calibCmd.size / 2) * h / 720, calibCmd.size * w / 1280, calibCmd.size * h / 720); }
         if (calibCmd.kind === "dot") { c.fillStyle = "#fff"; c.beginPath(); c.arc(calibCmd.x * (w / 1280), calibCmd.y * (h / 720), Math.max(6, w / 120), 0, 7); c.fill(); }
       }
     } else { if (calibShown !== false) { calib.style.display = "none"; calibShown = false; } out.render(scene, renderOverlay, t); }

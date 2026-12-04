@@ -12,17 +12,23 @@ export function dotGrid(w: number, h: number, cols = 5, rows = 4, inset = 0.1): 
 
 /** Locate a single compact bright component in the keyed image. Broad exposure changes and
  * disconnected highlights must not pull the dot centroid across the whole frame. */
-export function detectDot(dark: GrayFrame, lit: GrayFrame, minDelta = 40): { pt: Pt; strength: number } | null {
+export function detectDot(dark: GrayFrame, lit: GrayFrame, minDelta = 20): { pt: Pt; strength: number } | null {
   if (dark.width !== lit.width || dark.height !== lit.height) return null;
   const { width: w, height: h } = lit, size = w * h;
+  // Remove a uniform exposure drift before thresholding; a projected dot affects only
+  // a small part of the image, so the median difference estimates the background.
+  const histogram = new Uint32Array(511);
+  for (let i = 0; i < size; i++) histogram[lit.data[i] - dark.data[i] + 255]++;
+  let count = 0, offset = 0;
+  for (let i = 0; i < histogram.length; i++) { count += histogram[i]; if (count > size / 2) { offset = i - 255; break; } }
   const mask = new Uint8Array(size), queue = new Int32Array(size);
-  for (let i = 0; i < size; i++) if (lit.data[i] - dark.data[i] > minDelta) mask[i] = 1;
+  for (let i = 0; i < size; i++) if (lit.data[i] - dark.data[i] - offset > minDelta) mask[i] = 1;
   let best: { pt: Pt; strength: number; weight: number } | null = null;
   for (let start = 0; start < size; start++) {
     if (!mask[start]) continue;
     let head = 0, tail = 0, sx = 0, sy = 0, sw = 0; queue[tail++] = start; mask[start] = 0;
     while (head < tail) {
-      const i = queue[head++], x = i % w, y = Math.floor(i / w), d = lit.data[i] - dark.data[i];
+      const i = queue[head++], x = i % w, y = Math.floor(i / w), d = lit.data[i] - dark.data[i] - offset;
       sx += x * d; sy += y * d; sw += d;
       const add = (j: number) => { if (mask[j]) { mask[j] = 0; queue[tail++] = j; } };
       if (x > 0) add(i - 1); if (x + 1 < w) add(i + 1); if (y > 0) add(i - w); if (y + 1 < h) add(i + w);

@@ -54,6 +54,13 @@ describe("projector auto-calibration", () => {
     expect(detectDot(dark, lit)!.pt.x).toBeCloseTo(25, 0);
     expect(detectDot(dark, frame(100, 100, () => 180))).toBeNull();
   });
+  it("detects a dim dot despite camera exposure drift", () => {
+    const dark = frame(100, 100, () => 30);
+    const lit = frame(100, 100, (x, y) => Math.hypot(x - 25, y - 30) < 5 ? 85 : 55);
+    const dot = detectDot(dark, lit);
+    expect(dot?.pt.x).toBeCloseTo(25, 0);
+    expect(dot?.pt.y).toBeCloseTo(30, 0);
+  });
   it("finds the lit table quad", () => {
     const dark = frame(100, 100, () => 0);
     const lit = frame(100, 100, (x, y) => (x > 20 && x < 80 && y > 30 && y < 70 ? 200 : 0));

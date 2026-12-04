@@ -10,7 +10,7 @@ function difference(a: GrayFrame, b: GrayFrame): { mean: number; pixel: number }
 }
 
 /** Wait for output latency, then require consecutive fresh, visually stable camera frames. */
-export async function grabSettledFrame(read: () => GrayFrame | null, cancelled: () => boolean, settleMs = 1500, timeoutMs = 8000): Promise<GrayFrame> {
+export async function grabSettledFrame(read: () => GrayFrame | null, cancelled: () => boolean, settleMs = 400, timeoutMs = 4000, stableFrames = 2): Promise<GrayFrame> {
   const sleep = (ms: number) => new Promise<void>(resolve => setTimeout(resolve, ms));
   await sleep(settleMs);
   if (cancelled()) throw new Error("Calibration cancelled");
@@ -25,7 +25,7 @@ export async function grabSettledFrame(read: () => GrayFrame | null, cancelled: 
     if (previous) {
       const d = difference(previous, frame);
       stable = d.mean <= 1.5 && d.pixel <= 5 ? stable + 1 : 0;
-      if (stable >= 3) return frame;
+      if (stable >= stableFrames) return frame;
     }
     previous = frame;
   }

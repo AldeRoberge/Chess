@@ -3,9 +3,9 @@ import { Chess } from "chess.js";
 import type { Graph } from "../core/graph";
 import { bus } from "../core/bus";
 import { extractSurfaces } from "../mapping/planes";
-import { runCalibration, usableCalibration } from "../mapping/calibrator";
+import { runCalibration } from "../mapping/calibrator";
+import { runSquareCalibration, type SquarePattern } from "../mapping/squareCalibration";
 import { grabSettledFrame } from "../mapping/settledCapture";
-import { runLightSurvey } from "../mapping/lightSurvey";
 import { loadMapping, saveMapping, defaultMapping, type MappingConfig } from "../mapping/store";
 import { virtualTable } from "../sim/virtualTable";
 import { createCalibrationScene, SIM_PROJECTOR_SIZE } from "../sim/calibrationScene";
@@ -15,7 +15,6 @@ import { AutoAligner } from "./autoAlign";
 import { applyH } from "../vision/homography";
 import { boardProjection } from "../mapping/boardProjection";
 import { boardSeedForCamera } from "../mapping/boardSeed";
-import { rotatedCameraFrame } from "../mapping/rotateCameraFrame";
 import { SQUARE } from "../world/coords";
 import { sqIndex, sqName } from "../vision/types";
 import { WorldView } from "../world/view";
@@ -647,97 +646,84 @@ export class WorldPanel {
     let closed = false;
     const show = (cmd: CalibCmd) => { view.showPattern(cmd); this.ch.postMessage({ type: "calib", cmd: { ...cmd, head: i } }); };
     view.lines.onclick = () => { show({ kind: "lines" }); view.setStatus("Showing the sampled projector region. These lines are not yet aligned to a measured table or board."); };
+    view.illuminate.onclick = () => { show({ kind: "white" }); view.setStatus("White light is on. Mark the four board corners in the camera view in order a8, h8, h1, a1."); };
+    view.applyBoard.onclick = () => {
+      const input = view.getPoseInputs(), calibration = this.cfg.calibration[p.id], frame = this.graph.outputs.get(camId)?.frame;
+      if (!calibration || !Number.isFinite(calibration.rms) || calibration.rms > 5) { view.setStatus("Run a successful camera-to-projector calibration first."); return; }
+      if (!frame || input.corners.length !== 4 || input.width !== frame.width || input.height !== frame.height) { view.setStatus("Mark all four board corners in the live camera view first, in order a8, h8, h1, a1."); return; }
+      try {
+        const h = boardProjection(input.corners, calibration.camToProj), points = input.corners.map(c => applyH(calibration.camToProj, c.x, c.y));
+        calibration.boardToProj = h; calibration.board = { cameraCorners: input.corners, projectorCorners: points, width: frame.width, height: frame.height, confidence: 1 };
+        this.apply(); view.showBoard(frame, input.corners); show({ kind: "boardgrid", boardToProj: h });
+        view.setStatus("Board corners applied. Check that the cyan projected grid matches the physical board; select Live to return to content.");
+      } catch (error) { view.setStatus(`Could not use those board corners: ${error instanceof Error ? error.message : String(error)}`); }
+    };
     view.grid.onclick = () => { show({ kind: "grid" }); view.setStatus("Focus grid displayed. Adjust the projector lens while watching the camera preview."); };
     view.close.onclick = () => { closed = true; show({ kind: "end" }); view.dispose(); };
     const previous = this.cfg.calibration[p.id];
     if (previous && (!Number.isFinite(previous.rms) || previous.rms > 5)) view.setStatus(`Previous result is unreliable (RMS ${previous.rms.toFixed(1)} px). Focus the grid and run calibration again.`);
     view.start.onclick = async () => {
-      view.start.disabled = true; view.grid.disabled = true; view.lines.disabled = true; view.clearDetails();
+      view.start.disabled = true; view.grid.disabled = true; view.lines.disabled = true; view.illuminate.disabled = true; view.applyBoard.disabled = true; view.clearDetails();
       const io = {
-        show: (cmd: { kind: "black" } | { kind: "white" } | { kind: "dot"; x: number; y: number }) => show(cmd),
-        grab: () => grabSettledFrame(() => this.graph.outputs.get(camId)?.frame ?? null, () => closed),
+        show: (cmd: { kind: "black" } | SquarePattern) => show(cmd),
+        grab: () => grabSettledFrame(() => this.graph.outputs.get(camId)?.frame ?? null, () => closed, 1500, 8000, 3),
       };
       this.status.textContent = `Calibrating ${p.id}…`;
       view.setStatus("Capturing reference frames; allowing the projector and camera to settle after each pattern…");
       try {
-        show({ kind: "black" });
-        view.setStatus("Finding the chessboard with the projector dark…");
+        show({ kind: "white" });
+        view.setStatus("Illuminating the board and waiting for camera exposure to settle…");
         let boardFrame = await io.grab();
-        const findBoard = async (frame: typeof boardFrame) => {
-          const boardSeed = boardSeedForCamera(this.graph, camId, frame);
-          if (boardSeed) view.addDetail("Using the connected board reader’s corners as a starting point for board detection.");
-          const candidate = new AutoAligner(frame, boardSeed, 0);
-          while (!candidate.done && !closed) { candidate.step(8); view.setStatus(`Finding chessboard: ${candidate.label}`); await new Promise<void>(resolve => setTimeout(resolve, 0)); }
-          return candidate;
-        };
-        let board = await findBoard(boardFrame);
+        const boardSeed = boardSeedForCamera(this.graph, camId, boardFrame);
+        const board = new AutoAligner(boardFrame, boardSeed, 0, undefined, [], true);
+        // Board finding is helpful, but must not hold the projector scan hostage.
+        const searchDeadline = performance.now() + 1000;
+        while (!board.done && !closed && performance.now() < searchDeadline) {
+          board.step(8); view.setStatus(`Finding chessboard: ${board.label}`);
+          await new Promise<void>(resolve => setTimeout(resolve, 0));
+        }
         if (closed) return;
-        let boardFound = board.phase === "done" && board.corners.length === 4 && board.confidence >= 0.45;
-        if (!boardFound) {
-          view.addDetail("Dark-frame board search was inconclusive; trying again with the projector white after exposure settles.");
-          show({ kind: "white" }); boardFrame = await io.grab(); board = await findBoard(boardFrame);
-          if (closed) return;
-          boardFound = board.phase === "done" && board.corners.length === 4 && board.confidence >= 0.45;
-        }
-        let boardCorners = board.corners;
-        if (!boardFound) {
-          // The existing checker finder favors horizontal/vertical square edges. Try a rotated image
-          // for a diagonally viewed board, then transform all results back into the original pixels.
-          for (const angle of [-45, 45]) {
-            view.addDetail(`Trying board detection with the camera image rotated ${angle}°.`);
-            const rotated = rotatedCameraFrame(boardFrame, angle);
-            const candidate = new AutoAligner(rotated.frame, null, 0);
-            while (!candidate.done && !closed) { candidate.step(8); view.setStatus(`Finding rotated board: ${candidate.label}`); await new Promise<void>(resolve => setTimeout(resolve, 0)); }
-            if (closed) return;
-            if (candidate.phase === "done" && candidate.corners.length === 4 && candidate.confidence >= 0.45) {
-              board = candidate; boardCorners = candidate.corners.map(rotated.toOriginal); boardFound = true; break;
-            }
-          }
-        }
-        if (boardFound) { view.showBoard(boardFrame, boardCorners); view.addDetail(`Chessboard fit: ${Math.round(board.confidence * 100)}% confidence. Verify the grid and orientation.`); }
-        else view.addDetail("Chessboard not reliably detected in either lighting condition. Check the camera view and retry.");
-        view.setStatus("Light survey: capturing black reference…");
-        await runLightSurvey({ show, grab: io.grab }, (reading, step, total) => {
-          const line = `${reading.name}: mean change ${reading.meanChange.toFixed(1)}/255, ${reading.changedPercent.toFixed(1)}% of pixels changed, ${reading.clippedPercent.toFixed(1)}% clipped`;
-          view.addDetail(line); view.setStatus(`Light survey ${step}/${total} · ${line}`);
+        const boardFound = board.phase === "done" && board.corners.length === 4 && board.confidence >= 0.45;
+        const boardCorners = boardFound ? board.corners : [];
+        if (boardCorners.length === 4) {
+          view.showBoard(boardFrame, boardCorners);
+          view.addDetail(boardFound ? `Chessboard fit: ${Math.round(board.confidence * 100)}% confidence. Verify the grid and orientation.` : "Using the connected board reader's corners. Verify the grid and orientation.");
+        } else view.addDetail("Board not found quickly. Mark its corners in the camera preview to map the board.");
+        view.addDetail("Measuring three growing squares; the offset last square independently checks the fit.");
+        const out = await runSquareCalibration(io, { w: 1280, h: 720 }, (step, total, observation, dark, frame) => {
+          view.showDifference(dark, frame, null);
+          const message = `Square ${step}/${total}: ${observation ? "four corners detected" : "not fully visible or not reliably detected"}`;
+          view.addDetail(message); view.setStatus(message); this.status.textContent = message;
         });
-        view.addDetail("Light survey complete. Measuring projector-to-camera mapping with central dots.");
-        const out = await runCalibration(io, { w: 1280, h: 720 }, (pr, stats) => {
-          const message = pr === 1 ? `Checking four independent dots… ${stats.hits} detected · ${stats.missed} missed in the scan` : `Calibrating ${p.id}… ${Math.round(pr * 100)}% · ${stats.hits} dots detected · ${stats.missed} missed`;
-          this.status.textContent = message; view.setStatus(message);
-        }, (dark, frame, detected) => view.showDifference(dark, frame, detected), { cols: 5, rows: 5, inset: 0.25 });
         if (closed) return;
-        view.addDetail(`Dot scan: ${out.hits} detected, ${out.missed} missed${out.result ? `; ${out.result.used} fit inliers, ${out.result.rmsError.toFixed(2)}px RMS` : ""}.`);
-        if (out.validation) view.addDetail(`Independent check: ${out.validation.detected}/4 detected; ${out.validation.rms.toFixed(2)}px RMS.`);
-        if (!out.result) {
-          this.status.textContent = `Calibration failed: saw ${out.hits} dots (need 6). Reduce ambient light or aim the camera at the projection.`;
-        } else if (!usableCalibration(out.result, out.hits)) {
-          this.status.textContent = `Calibration rejected: RMS ${out.result.rmsError.toFixed(2)}px, ${out.result.used}/${out.hits} dots used. Focus the projector, check the camera view and try again.`;
-        } else if (!out.validation || out.validation.detected < 3 || out.validation.rms > 8) {
-          this.status.textContent = `Calibration rejected by independent checks: ${out.validation?.detected ?? 0}/4 dots seen, RMS ${out.validation?.rms.toFixed(2) ?? "unavailable"}px. Try again with the projected area visible to the camera.`;
+        if (!out || !Number.isFinite(out.rms) || !Number.isFinite(out.validationRms) || out.rms > 10 || out.validationRms > 12) {
+          this.status.textContent = out
+            ? `Square calibration rejected: fit ${out.rms.toFixed(2)}px, independent check ${out.validationRms.toFixed(2)}px. Existing calibration retained.`
+            : "Square calibration could not locate every complete square. Check camera coverage and exposure; existing calibration retained.";
         } else {
+          view.addDetail(`Square fit ${out.rms.toFixed(2)}px RMS; independent square ${out.validationRms.toFixed(2)}px RMS.`);
           const input = view.getPoseInputs();
           const manual = input.corners.length === 4 && input.width === boardFrame.width && input.height === boardFrame.height;
-          const corners = manual ? input.corners : boardFound ? boardCorners : [];
-          const projectedCorners = corners.map(c => applyH(out.result!.camToProj, c.x, c.y));
+          const corners = manual ? input.corners : boardCorners;
+          const projectedCorners = corners.map(c => applyH(out.camToProj, c.x, c.y));
           let boardToProj: number[] | undefined;
-          try { if (corners.length === 4) boardToProj = boardProjection(corners, out.result.camToProj); } catch { /* invalid board quadrilateral */ }
+          try { if (corners.length === 4) boardToProj = boardProjection(corners, out.camToProj); } catch { /* invalid board quadrilateral */ }
           const boardMapping = boardToProj && projectedCorners.every(c => Number.isFinite(c.x) && Number.isFinite(c.y))
             ? { cameraCorners: corners.map(c => ({ ...c })), projectorCorners: projectedCorners, width: boardFrame.width, height: boardFrame.height, confidence: manual ? 1 : board.confidence } : undefined;
           if (manual && boardMapping) { view.showBoard(boardFrame, corners); view.addDetail("Using the four manually marked board corners for projected placement."); }
           let poses: ReturnType<typeof estimateCalibrationPoses> | undefined;
           let poseStatus: string;
-          try { poses = estimateCalibrationPoses(input.corners, input.width, input.height, out.result.camToProj, input.cameraFov, input.projectorFov); poseStatus = "Estimated camera and projector positions are shown in 3D."; }
+          try { poses = estimateCalibrationPoses(corners, boardFrame.width, boardFrame.height, out.camToProj, input.cameraFov, input.projectorFov); poseStatus = "Estimated camera and projector positions are shown in 3D."; }
           catch (error) { poseStatus = `3D positions unavailable: ${error instanceof Error ? error.message : String(error)}`; }
-          this.cfg.calibration[p.id] = { camToProj: out.result.camToProj, rms: out.result.rmsError, board: boardMapping, boardToProj: boardMapping ? boardToProj : undefined, poses };
+          this.cfg.calibration[p.id] = { camToProj: out.camToProj, rms: out.rms, board: boardMapping, boardToProj, poses };
           this.apply(); if (poses) this.view.showCalibrationPositions(); this.renderRig(this.root.querySelector(".rig")!);
-          this.status.textContent = `${p.id} calibrated: ${out.hits} dots, RMS ${out.result.rmsError.toFixed(2)}px${out.footprint ? ", footprint found" : ""}; independent check ${out.validation.rms.toFixed(2)}px (${out.validation.detected}/4 dots). ${boardMapping ? "Chessboard mapped; verify its orientation." : "Chessboard not found; retry with the board visible."} ${poseStatus}`;
+          this.status.textContent = `${p.id} calibrated: square fit ${out.rms.toFixed(2)}px RMS; independent square ${out.validationRms.toFixed(2)}px. ${boardMapping ? "Chessboard mapped; verify its orientation." : "Chessboard not found; projector mapping saved without board placement."} ${poseStatus}`;
         }
         view.setStatus(this.status.textContent);
       } catch (error) {
         if (!closed) { this.status.textContent = `Calibration failed: ${error instanceof Error ? error.message : String(error)}`; view.setStatus(this.status.textContent); }
       } finally {
-        if (!closed) { show({ kind: "end" }); view.start.disabled = false; view.grid.disabled = false; view.lines.disabled = false; }
+        if (!closed) { show({ kind: "end" }); view.start.disabled = false; view.grid.disabled = false; view.lines.disabled = false; view.illuminate.disabled = false; view.applyBoard.disabled = false; }
       }
     };
   }

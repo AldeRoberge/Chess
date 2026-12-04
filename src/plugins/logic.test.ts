@@ -11,6 +11,7 @@ import { createEngine } from "../chess/engine";
 import { DEFAULT_RULES } from "../scene/cues";
 import { startAudio } from "./scene";
 import { speakLine } from "./narration";
+import { setSpeechReady } from "../narrator/voice";
 import { SCENARIOS } from "../sim/scenarios";
 
 vi.mock("../chess/engine", async (orig) => ({ ...(await orig<typeof import("../chess/engine")>()), createEngine: vi.fn() }));
@@ -183,9 +184,11 @@ describe("narration nodes", () => {
     const fetchMock = vi.fn(async (_input: RequestInfo | URL) => new Response("unauthorized", { status: 401 }));
     vi.stubGlobal("fetch", fetchMock);
     vi.spyOn(console, "error").mockImplementation(() => {});
+    setSpeechReady(true);
     speakLine("Bonjour", "A", 0.5, true);
     await vi.waitFor(() => expect(fetchMock.mock.calls.some((args) => String(args[0]).includes("text-to-speech"))).toBe(true));
     expect(synth.speak).not.toHaveBeenCalled();
+    setSpeechReady(false);
   });
 });
 

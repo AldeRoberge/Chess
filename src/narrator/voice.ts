@@ -31,11 +31,50 @@ const elevenId = (who: Speaker, s: VoiceSettings) =>
 let current: HTMLAudioElement | null = null;
 let chain: Promise<void> = Promise.resolve();
 let epoch = 0;
+let speechReady = false;
+let finishCurrent: (() => void) | null = null;
+let sharedAudio: HTMLAudioElement | null = null;
+let playbackToken = 0;
+const SILENCE = "data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQAAAAA=";
+
+/** Prime the same element that will play fetched speech, synchronously from a user gesture. */
+export function unlockSpeechAudio() {
+  if (typeof Audio === "undefined" || sharedAudio) return;
+  const a = new Audio(SILENCE); sharedAudio = a;
+  const attempt = a.play();
+  attempt?.then(() => { if (a.src === SILENCE) { a.pause(); a.currentTime = 0; } }).catch(() => { if (sharedAudio === a) sharedAudio = null; });
+}
+
+/** Automatic speech stays quiet until the board has been set up and synchronized. */
+export function setSpeechReady(ready: boolean) {
+  if (speechReady && !ready) stopSpeaking();
+  speechReady = ready;
+}
+
+async function playBlob(blob: Blob, volume: number): Promise<void> {
+  const url = URL.createObjectURL(blob);
+  const token = ++playbackToken;
+  const a = sharedAudio ?? new Audio(); sharedAudio = a; current = a;
+  a.src = url; a.volume = Math.max(0, Math.min(1, volume));
+  try {
+    await new Promise<void>((resolve, reject) => {
+      finishCurrent = resolve;
+      a.onended = () => resolve();
+      a.onerror = () => reject(new Error("Audio playback failed"));
+      const playing = a.play();
+      playing?.catch(reject);
+    });
+  } finally {
+    if (token === playbackToken && current === a) { current = null; finishCurrent = null; a.onended = null; a.onerror = null; }
+    URL.revokeObjectURL(url);
+  }
+}
 
 function stopSpeaking() {
   epoch++;
+  playbackToken++;
   if (typeof speechSynthesis !== "undefined") speechSynthesis.cancel();
-  if (current) { current.pause(); current = null; }
+  if (current) { const done = finishCurrent; current.pause(); current = null; finishCurrent = null; done?.(); }
   chain = Promise.resolve();
 }
 
@@ -81,8 +120,7 @@ export async function previewEleven(text: string, who: Speaker, s: VoiceSettings
   const id = elevenId(who, s);
   const blob = await fetchEleven(text, id, s);
   stopSpeaking();
-  const url = URL.createObjectURL(blob), a = new Audio(url); a.volume = s.volume; current = a;
-  try { await new Promise<void>((res, rej) => { a.onended = () => res(); a.onerror = () => rej(new Error("playback failed")); a.play().catch(rej); }); } finally { URL.revokeObjectURL(url); }
+  await playBlob(blob, s.volume);
 }
 
 function speakEleven(text: string, who: Speaker, s: VoiceSettings) {
@@ -94,10 +132,7 @@ function speakEleven(text: string, who: Speaker, s: VoiceSettings) {
     try {
       const blob = await pending;
       if (my !== epoch) return;
-      const url = URL.createObjectURL(blob);
-      const a = new Audio(url); a.volume = s.volume; current = a;
-      await new Promise<void>((res) => { a.onended = a.onerror = () => res(); a.play().catch(() => res()); });
-      URL.revokeObjectURL(url);
+      await playBlob(blob, s.volume);
     } catch (error) {
       if (my === epoch) console.error("ElevenLabs speech failed:", error);
     }
@@ -130,6 +165,7 @@ export const ELEVENLABS_PROVIDER: TtsProvider = {
 export const TTS_PROVIDERS: TtsProvider[] = [BROWSER_PROVIDER, ELEVENLABS_PROVIDER];
 
 export function speak(text: string, who: Speaker, s: VoiceSettings, interrupt = false) {
+  if (!speechReady) return;
   if (interrupt) stopSpeaking();
   const p = ELEVENLABS_PROVIDER;
   // the mixer's narration bus (and master, and mute) scales the voice level

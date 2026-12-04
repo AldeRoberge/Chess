@@ -50,7 +50,9 @@ aside{position:relative;display:flex;flex-direction:column;border-left:1px solid
 .panel{padding:12px;display:flex;flex-direction:column;gap:10px}
 .panel .bar{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
 .panel canvas{width:100%;border-radius:var(--radius);background:var(--ink-0);border:1px solid var(--line)}
-.world-cv{aspect-ratio:4/3;height:auto}
+/* Keep the room preview in view; the panel itself scrolls for projector controls. */
+.panel.world .world-cv{display:block;align-self:center;flex:none;width:min(100%, 900px, 70vh * 4 / 3);height:auto;aspect-ratio:4/3}
+.panel.world .calibration-sim-preview{display:block;align-self:center;flex:none;width:min(100%, 640px, 45vh * 4 / 3);height:auto;aspect-ratio:4/3}
 .muted{color:var(--text-dim);font-size:var(--t-xs)}
 .table .muted{font-family:var(--font-ui)}
 .play-status{padding:8px 10px;border:1px solid var(--line);border-radius:var(--radius);background:var(--ink-2)}
@@ -71,7 +73,7 @@ aside{position:relative;display:flex;flex-direction:column;border-left:1px solid
 .bar button.on{border-color:var(--signal);color:var(--signal-hi)}
 .chk{display:flex;gap:6px;align-items:center;color:var(--text-dim)}
 .chk input{accent-color:var(--signal)}
-.rig-row{display:flex;gap:8px;align-items:center;margin:3px 0}.rig-row b{min-width:64px;font-weight:600}
+.rig-row{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:3px 0}.rig-row b{min-width:64px;font-weight:600}
 h4{margin:10px 0 2px;color:var(--text-dim);font:600 var(--t-xs)/1.4 var(--font-ui);letter-spacing:.04em}
 .lines .ln{padding:5px 10px;border-left:2px solid var(--line-hi);margin:4px 0;background:var(--ink-2);border-radius:0 var(--radius) var(--radius) 0}
 .ln.A{border-color:var(--signal)}.ln.B{border-color:var(--amber)}.ln.C{border-color:#b6f37a}
@@ -561,7 +563,7 @@ body.simple .cc-side{display:flex;flex-direction:column;gap:6px;flex:1 1 auto;mi
 body.simple .cc-side .moves{max-height:none;flex:1 1 auto;min-height:60px}
 @container dock (min-width:720px){
   body.simple .panel.table{flex-direction:row;justify-content:center;align-items:stretch;gap:20px;padding:12px 16px}
-  body.simple .cc-board{align-self:flex-start;width:min(max(220px,100cqh - 140px),100cqw - 392px,1000px)}
+  body.simple .cc-board{align-self:flex-start;width:min(max(220px,75cqh - 80px),100cqw - 392px,720px)}
   body.simple .cc-side{flex:0 1 360px;min-width:260px}
 }
 
@@ -654,7 +656,7 @@ body.simple .simple-input{display:block;flex:none;border:1px solid var(--border,
   /* table: board on the left as tall as the dock, everything else in a scrolling column on the right */
   body.simple .panel.table{display:grid;grid-template-columns:auto minmax(0,1fr);grid-auto-rows:min-content;align-content:start;gap:6px 14px;overflow-y:auto;padding:8px 10px}
   body.simple .cc-board,body.simple .cc-side{display:contents}
-  body.simple .panel.table>.cc-board>.cc-cv{grid-column:1;grid-row:1/span 30;align-self:start;height:calc(100cqh - 16px);width:auto}
+  body.simple .panel.table>.cc-board>.cc-cv{grid-column:1;grid-row:1/span 30;align-self:start;height:min(75cqh, 720px);max-width:100%;width:auto}
   body.simple .panel.table>*>*:not(.cc-cv){grid-column:2;min-width:0}
   body.simple .cc-seat{min-height:44px}
   body.simple .cc-side .moves{max-height:none}
@@ -669,7 +671,7 @@ body.simple .simple-input{display:block;flex:none;border:1px solid var(--border,
 
 .projector-calibration{position:fixed;z-index:1000;inset:5vh auto auto 50%;transform:translateX(-50%);width:min(1050px,94vw);max-height:90vh;overflow:auto;padding:20px;background:var(--panel, #132129);color:var(--text, #e7f0f5);border:1px solid var(--line);box-shadow:0 12px 70px #000c;border-radius:8px}
 .projector-calibration h2{margin:0 0 8px}.projector-calibration p{line-height:1.45}
-.projector-calibration-previews{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}.projector-calibration-previews canvas{display:block;width:100%;height:auto;aspect-ratio:4/3;object-fit:contain;background:#05080b;margin-top:6px}.projector-calibration-actions{display:flex;gap:8px;flex-wrap:wrap}
+.projector-calibration-previews{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}.projector-calibration-previews canvas{display:block;width:min(100%, 40vh * 4 / 3);height:auto;aspect-ratio:4/3;object-fit:contain;background:#05080b;margin-top:6px}.projector-calibration-actions{display:flex;gap:8px;flex-wrap:wrap}
 @media(max-width:650px){.projector-calibration-previews{grid-template-columns:1fr}}
 
 .projector-calibration-details{padding-left:22px;font-size:0.9em;line-height:1.5;max-height:150px;overflow:auto}.projector-calibration-details li{margin:3px 0}

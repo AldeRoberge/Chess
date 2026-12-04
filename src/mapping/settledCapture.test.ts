@@ -4,7 +4,7 @@ import type { GrayFrame } from "../vision/types";
 const frame = (t: number, value: number): GrayFrame => ({ width: 1, height: 1, data: new Uint8ClampedArray([value]), t });
 afterEach(() => { vi.useRealTimers(); });
 describe("settled projector capture", () => {
-  it("waits through output latency and iris adjustment until three fresh frames stabilize", async () => {
+  it("waits through output latency and iris adjustment until fresh frames stabilize", async () => {
     vi.useFakeTimers(); let current = frame(1, 0);
     for (const [time, t, value] of [[450, 2, 0], [900, 3, 100], [1700, 4, 145], [2000, 5, 180], [2300, 6, 200], [2600, 7, 200], [2900, 8, 200], [3200, 9, 200]] as const) setTimeout(() => { current = frame(t, value); }, time);
     const pending = grabSettledFrame(() => current, () => false);

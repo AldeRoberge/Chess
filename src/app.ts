@@ -1,3 +1,5 @@
+import { setSpeechReady, unlockSpeechAudio } from "./narrator/voice";
+import { calibrationRuntime } from "./vision/calibration";
 import { Calibrate, renderCalibration } from "./ui/calibrate";
 import "./style.css";
 import { chipIcons, chipTone } from "./ui/chipIcons";
@@ -592,7 +594,20 @@ export function boot(root: HTMLElement): Boot {
         { kind: "action", icon: "refresh", label: "Reload page", run: () => location.reload() }],
     });
   }
+  let boardReadySince: number | null = null;
+  let boardReady = false;
+  document.addEventListener("pointerdown", unlockSpeechAudio, { capture: true });
+  document.addEventListener("keydown", unlockSpeechAudio, { capture: true });
   const step = (now: number) => {
+    const blocked = !!wiz || !loadSetup()?.completed || calibrationDialog.open || calibrationRuntime.active || bus.calibration?.phase === "running";
+    if (blocked) { boardReady = false; boardReadySince = null; }
+    else if (!boardReady) {
+      const stable = !!bus.board && bus.board.cams > 0 && bus.board.settled && !bus.board.handOver && bus.game?.status === "synced";
+      if (!stable) boardReadySince = null;
+      else if (boardReadySince === null) boardReadySince = now;
+      else if (now - boardReadySince >= 1000) boardReady = true;
+    }
+    setSpeechReady(boardReady && !blocked);
     remote.tick(now);
     if (bus.splitReaders) { bus.splitReaders = false; const g = splitBoardReaders(graph.toJSON()); if (g.nodes.length) { graph.load(g); editor.rebuild(); editor.organize(); persist(); } } // the Board Reader's "Split" button
     if (lastFrame) { const d = now - lastFrame; if (d < 1000) { frameMs += (d - frameMs) * 0.1; worstMs = Math.max(worstMs, d); } }

@@ -1,6 +1,7 @@
 import type { GrayFrame, Pt } from "../vision/types";
 import type { CalibCmd } from "./channel";
 import { squareToQuad } from "./quadMap";
+import { drawProjectedBoardGrid } from "../mapping/drawBoardGrid";
 
 /** Monitoring panel for a single projector calibration; it never acquires a camera itself. */
 export class ProjectorCalibrationView {
@@ -9,6 +10,8 @@ export class ProjectorCalibrationView {
   readonly close = document.createElement("button");
   readonly grid = document.createElement("button");
   readonly lines = document.createElement("button");
+  readonly illuminate = document.createElement("button");
+  readonly applyBoard = document.createElement("button");
   private status = document.createElement("p");
   private pattern = document.createElement("canvas");
   private camera = document.createElement("canvas");
@@ -32,7 +35,7 @@ export class ProjectorCalibrationView {
     for (const [label, canvas] of [["Projector pattern (commanded)", this.pattern], ["Camera input (live, grayscale)", this.camera], ["Detected light (difference from black)", this.keyed], ["Detected chessboard grid in camera view", this.geometry]] as const) {
       const pane = document.createElement("div"), caption = document.createElement("strong"); caption.textContent = label; pane.append(caption, canvas); previews.append(pane);
     }
-    const poseHelp = document.createElement("p"); poseHelp.textContent = "For estimated 3D positions, click the board corners in the live camera image in order: a8, h8, h1, a1. Enter the vertical fields of view in degrees. The projected dots must fall on the board plane. Click again after four corners to start over.";
+    const poseHelp = document.createElement("p"); poseHelp.textContent = "For estimated 3D positions, click the board corners in the live camera image in order: a8, h8, h1, a1. Enter the vertical fields of view in degrees. The projected squares must fall on the board plane. Click again after four corners to start over.";
     const lenses = document.createElement("div");
     for (const [label, input, value] of [["Camera vertical FOV (degrees)", this.cameraFov, "60"], ["Projector vertical FOV (degrees)", this.projectorFov, "40"]] as const) {
       const l = document.createElement("label"); l.textContent = label + " "; input.type = "number"; input.min = "10"; input.max = "170"; input.value = value; l.append(input); lenses.append(l);
@@ -49,9 +52,9 @@ export class ProjectorCalibrationView {
       this.setStatus(`Board corners marked: ${this.boardCorners.length}/4.`);
     });
     this.status.setAttribute("role", "status"); this.status.textContent = "Ready. Check the camera view and focus the grid before starting.";
-    this.start.textContent = "Start calibration"; this.grid.textContent = "Show focus grid"; this.lines.textContent = "Show mapping lines"; this.close.textContent = "Close";
-    const actions = document.createElement("div"); actions.className = "projector-calibration-actions"; actions.append(this.grid, this.lines, this.start, this.close);
-    const note = document.createElement("p"); note.className = "muted"; note.textContent = "Light readings are relative grayscale camera responses, not absolute surface reflectivity. The fitted grid shows the detected chessboard in camera pixels. Check its alignment and board orientation before use.";
+    this.start.textContent = "Start calibration"; this.grid.textContent = "Show focus grid"; this.lines.textContent = "Show mapping lines"; this.illuminate.textContent = "Illuminate board"; this.applyBoard.textContent = "Apply marked board corners"; this.close.textContent = "Close";
+    const actions = document.createElement("div"); actions.className = "projector-calibration-actions"; actions.append(this.grid, this.lines, this.illuminate, this.applyBoard, this.start, this.close);
+    const note = document.createElement("p"); note.className = "muted"; note.textContent = "The fitted grid shows the detected chessboard in camera pixels. Check its alignment and board orientation before use.";
     this.details.className = "projector-calibration-details"; this.details.setAttribute("aria-label", "Calibration measurements");
     this.root.append(title, help, poseHelp, lenses, previews, this.status, actions, note, this.details);
     this.showPattern({ kind: "black" }); this.refreshCamera();
@@ -65,6 +68,7 @@ export class ProjectorCalibrationView {
     const ctx = this.pattern.getContext("2d"); if (!ctx) return;
     const w = this.pattern.width, h = this.pattern.height;
     ctx.fillStyle = cmd.kind === "white" ? "#fff" : "#000"; ctx.fillRect(0, 0, w, h);
+    if (cmd.kind === "boardgrid") drawProjectedBoardGrid(ctx, w, h, cmd.boardToProj);
     if (cmd.kind === "lines") {
       ctx.strokeStyle = "#00ffff"; ctx.lineWidth = 2;
       for (let n = 0; n <= 4; n++) { const v = 0.25 + n * 0.125;
@@ -77,6 +81,7 @@ export class ProjectorCalibrationView {
       for (const x of [0.4, 0.6]) ctx.fillRect(x * w - side / 2, h / 2 - side / 2, side, side);
     }
     if (cmd.kind === "grid") for (let y = 0; y < 8; y++) for (let x = 0; x < 8; x++) { ctx.fillStyle = (x + y) % 2 ? "#fff" : "#111"; ctx.fillRect(x * w / 8, y * h / 8, w / 8, h / 8); }
+    if (cmd.kind === "square") { ctx.fillStyle = "#fff"; ctx.fillRect((cmd.x-cmd.size/2)*w/1280, (cmd.y-cmd.size/2)*h/720, cmd.size*w/1280, cmd.size*h/720); }
     if (cmd.kind === "dot") { ctx.fillStyle = "#fff"; ctx.beginPath(); ctx.arc(cmd.x * w / 1280, cmd.y * h / 720, Math.max(3, w / 120), 0, 2 * Math.PI); ctx.fill(); }
   }
   showDifference(dark: GrayFrame, lit: GrayFrame, detected: Pt | null) {

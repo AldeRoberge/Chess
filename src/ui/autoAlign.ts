@@ -239,7 +239,7 @@ export class AutoAligner implements AlignStatus {
   /** Corner guesses read from the letters and digits printed round the board, and whether they are still being read. */
   private labels: Pt[][] = []; private reading = false;
   /** `paceMs` is how long each merge step takes on screen; 0 runs it flat out (tests). */
-  constructor(private f: GrayFrame, private start: Pt[] | null, private paceMs = 140, private now: () => number = () => performance.now(), private prior: Pt[][] = []) {
+  constructor(private f: GrayFrame, private start: Pt[] | null, private paceMs = 140, private now: () => number = () => performance.now(), private prior: Pt[][] = [], private centreOverride?: boolean) {
     this.corners = start ?? [];
     this.gen = this.run();
   }
@@ -274,7 +274,7 @@ export class AutoAligner implements AlignStatus {
       }
     }
     this.phase = "find"; this.label = "Looking for the board…"; yield;
-    const cands = candidateLayouts(f, this.start, this.prior, [], this.found, alignPrefs().centre);
+    const cands = candidateLayouts(f, this.start, this.prior, [], this.found, this.centreOverride ?? alignPrefs().centre);
     // with nothing else to go on, the letters are all there is: wait for them
     while (!cands.length && this.reading) yield;
     let usedLabels = false;

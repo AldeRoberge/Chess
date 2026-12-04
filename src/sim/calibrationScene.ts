@@ -4,7 +4,7 @@ import { projectToProjector, type ProjectorDef } from "../mapping/projector";
 import { SQUARE, TABLE_Y } from "../world/coords";
 import type { GrayFrame } from "../vision/types";
 
-export type SimPattern = { kind: "black" } | { kind: "white" } | { kind: "dot"; x: number; y: number };
+export type SimPattern = { kind: "black" } | { kind: "white" } | { kind: "dot"; x: number; y: number } | { kind: "square"; x: number; y: number; size: number };
 export const SIM_PROJECTOR_SIZE = { w: 640, h: 480 };
 
 /** A self-contained optical scene. Only show() and captured pixels cross the calibration boundary. */
@@ -35,7 +35,7 @@ export function createCalibrationScene() {
       const data = new Uint8ClampedArray(base);
       for (let i = 0; i < data.length; i++) {
         if (px[i] < 0) continue;
-        const lit = pattern.kind === "white" || (pattern.kind === "dot" && Math.hypot(px[i] - pattern.x, py[i] - pattern.y) < 12);
+        const lit = pattern.kind === "white" || (pattern.kind === "dot" && Math.hypot(px[i] - pattern.x, py[i] - pattern.y) < 12) || (pattern.kind === "square" && Math.abs(px[i]-pattern.x) <= pattern.size/2 && Math.abs(py[i]-pattern.y) <= pattern.size/2);
         if (lit) data[i] += 90;
       }
       return { width, height, data, t: Date.now(), source: "virtual calibration camera" };
