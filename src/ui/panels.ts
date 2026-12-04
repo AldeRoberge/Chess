@@ -5,6 +5,7 @@ import { bus } from "../core/bus";
 import { extractSurfaces } from "../mapping/planes";
 import { runCalibration } from "../mapping/calibrator";
 import { runCircleCalibration, type CircleCalibPattern } from "../mapping/circleCalibration";
+import { createSpatialTransform, projectorCoverageInCamera, validateAlignmentMm } from "../mapping/spatialMapping";
 import { grabSettledFrame } from "../mapping/settledCapture";
 import { loadMapping, saveMapping, defaultMapping, type MappingConfig } from "../mapping/store";
 import { virtualTable } from "../sim/virtualTable";
@@ -720,7 +721,7 @@ export class WorldPanel {
     let closed = false;
     const projSize = this.projSize.get(i) ?? { w: 1280, h: 720 };
     const show = (cmd: CalibCmd) => {
-      const full = cmd.kind === "square" || cmd.kind === "circle" || cmd.kind === "triangle" || cmd.kind === "boardgrid"
+      const full = cmd.kind === "square" || cmd.kind === "circle" || cmd.kind === "triangle" || cmd.kind === "boardgrid" || cmd.kind === "cell"
         ? { ...cmd, projW: cmd.projW ?? projSize.w, projH: cmd.projH ?? projSize.h, head: i }
         : { ...cmd, head: i };
       view.showPattern(full);
@@ -805,6 +806,8 @@ export class WorldPanel {
             : "Calibration could not locate enough projected circles/triangles. Check camera coverage and exposure; existing calibration retained.";
         } else {
           view.addDetail(`Circle fit ${out.rms.toFixed(2)}px RMS (${out.circles} circles); triangle check ${out.validationRms.toFixed(2)}px RMS (${out.triangles} triangles).`);
+          view.addDetail(`Accepted ${out.accepted}/${out.accepted + out.rejected} correspondences in ${(out.durationMs / 1000).toFixed(2)}s · confidence ${Math.round(out.confidence * 100)}%.`);
+          view.setCoverage(projectorCoverageInCamera(out.camToProj, projSize.w, projSize.h));
           const input = view.getPoseInputs();
           const manual = input.corners.length === 4 && input.width === boardFrame.width && input.height === boardFrame.height;
           const corners = manual ? input.corners : boardCorners;
@@ -814,6 +817,20 @@ export class WorldPanel {
           const boardMapping = boardToProj && projectedCorners.every(c => Number.isFinite(c.x) && Number.isFinite(c.y))
             ? { cameraCorners: corners.map(c => ({ ...c })), projectorCorners: projectedCorners, width: boardFrame.width, height: boardFrame.height, confidence: manual ? 1 : board.confidence } : undefined;
           if (manual && boardMapping) { view.showBoard(boardFrame, corners); view.addDetail("Using the four manually marked board corners for projected placement."); }
+          if (corners.length === 4) {
+            try {
+              const spatial = createSpatialTransform(corners, out.camToProj);
+              const err = validateAlignmentMm(spatial, out.validationPairs, 2.0);
+              if (err.count > 0) view.addDetail(`Board alignment error: mean ${err.meanMm.toFixed(2)}mm, RMS ${err.rmsMm.toFixed(2)}mm, max ${err.maxMm.toFixed(2)}mm.`);
+            } catch { /* degenerate board transform */ }
+          }
+          if (boardToProj) {
+            const b2p = boardToProj;
+            view.setCellPickHandler(sq => {
+              show({ kind: "cell", boardToProj: b2p, sq, color: "#00ffaa" });
+              view.setStatus(`Highlighting square ${sqName(sq)} on the physical board.`);
+            });
+          }
           let poses: ReturnType<typeof estimateCalibrationPoses> | undefined;
           let poseStatus: string;
           try { poses = estimateCalibrationPoses(corners, boardFrame.width, boardFrame.height, out.camToProj, input.cameraFov, input.projectorFov, projSize); poseStatus = "Estimated camera and projector positions are shown in 3D."; }

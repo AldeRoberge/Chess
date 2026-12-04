@@ -18,6 +18,8 @@ export class ProjectorCalibrationView {
   readonly cameraFov = document.createElement("input");
   readonly projectorFov = document.createElement("input");
   private boardCorners: Pt[] = [];
+  private coverageQuad: Pt[] | null = null;
+  private onCellPick: ((sq: number) => void) | null = null;
   private keyed = document.createElement("canvas");
   private geometry = document.createElement("canvas");
   private details = document.createElement("ol");
@@ -51,6 +53,23 @@ export class ProjectorCalibrationView {
       this.boardCorners.push({ x, y });
       this.setStatus(`Board corners marked: ${this.boardCorners.length}/4.`);
     });
+    this.geometry.style.cursor = "pointer";
+    this.geometry.addEventListener("click", (event) => {
+      if (!this.onCellPick || this.boardCorners.length !== 4) return;
+      const rect = this.geometry.getBoundingClientRect(); if (!rect.width || !rect.height) return;
+      const scale = Math.min(rect.width / this.geometry.width, rect.height / this.geometry.height);
+      const x = (event.clientX - rect.left - (rect.width - this.geometry.width * scale) / 2) / scale;
+      const y = (event.clientY - rect.top - (rect.height - this.geometry.height * scale) / 2) / scale;
+      const at = squareToQuad(this.boardCorners);
+      // Find closest square center in [0..63]
+      let bestSq = -1, bestD = Infinity;
+      for (let sq = 0; sq < 64; sq++) {
+        const p = at(((sq % 8) + 0.5) / 8, (Math.floor(sq / 8) + 0.5) / 8);
+        const d = Math.hypot(p.x - x, p.y - y);
+        if (d < bestD) { bestD = d; bestSq = sq; }
+      }
+      if (bestSq >= 0) this.onCellPick(bestSq);
+    });
     this.status.setAttribute("role", "status"); this.status.textContent = "Ready. Check the camera view and focus the grid before starting.";
     this.start.textContent = "Start calibration"; this.grid.textContent = "Show focus grid"; this.lines.textContent = "Show mapping lines"; this.illuminate.textContent = "Illuminate board"; this.applyBoard.textContent = "Apply marked board corners"; this.close.textContent = "Close";
     const actions = document.createElement("div"); actions.className = "projector-calibration-actions"; actions.append(this.grid, this.lines, this.illuminate, this.applyBoard, this.start, this.close);
@@ -69,6 +88,18 @@ export class ProjectorCalibrationView {
     const w = this.pattern.width, h = this.pattern.height;
     ctx.fillStyle = cmd.kind === "white" ? "#fff" : "#000"; ctx.fillRect(0, 0, w, h);
     if (cmd.kind === "boardgrid") drawProjectedBoardGrid(ctx, w, h, cmd.boardToProj);
+    if (cmd.kind === "cell") {
+      const pw = cmd.projW ?? 1280, ph = cmd.projH ?? 720, col = cmd.sq % 8, row = Math.floor(cmd.sq / 8);
+      const pts = [[col, row], [col + 1, row], [col + 1, row + 1], [col, row + 1]].map(([u, v]) => {
+        const a = cmd.boardToProj, d = a[6] * u + a[7] * v + a[8];
+        return { x: ((a[0] * u + a[1] * v + a[2]) / d) * w / pw, y: ((a[3] * u + a[4] * v + a[5]) / d) * h / ph };
+      });
+      if (pts.every(p => Number.isFinite(p.x) && Number.isFinite(p.y))) {
+        ctx.fillStyle = cmd.color ?? "#00ffaa"; ctx.beginPath();
+        pts.forEach((p, idx) => idx ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y));
+        ctx.closePath(); ctx.fill();
+      }
+    }
     if (cmd.kind === "lines") {
       ctx.strokeStyle = "#00ffff"; ctx.lineWidth = 2;
       for (let n = 0; n <= 4; n++) { const v = 0.25 + n * 0.125;
@@ -106,8 +137,11 @@ export class ProjectorCalibrationView {
     ctx.putImageData(image, 0, 0);
     if (detected) { ctx.strokeStyle = "#00ffff"; ctx.lineWidth = Math.max(2, lit.width / 300); ctx.beginPath(); ctx.arc(detected.x, detected.y, Math.max(8, lit.width / 50), 0, 2 * Math.PI); ctx.stroke(); }
   }
+  setCoverage(quad: Pt[] | null) { this.coverageQuad = quad; }
+  setCellPickHandler(cb: ((sq: number) => void) | null) { this.onCellPick = cb; }
   showBoard(frame: GrayFrame, corners: Pt[]) {
     if (corners.length !== 4) return;
+    this.boardCorners = corners.map(c => ({ ...c }));
     this.geometry.width = frame.width; this.geometry.height = frame.height;
     const ctx = this.geometry.getContext("2d"); if (!ctx) return;
     const image = ctx.createImageData(frame.width, frame.height);
@@ -127,6 +161,12 @@ export class ProjectorCalibrationView {
     const img = ctx.createImageData(frame.width, frame.height);
     for (let i = 0; i < frame.data.length; i++) { img.data[4*i] = img.data[4*i+1] = img.data[4*i+2] = frame.data[i]; img.data[4*i+3] = 255; }
     ctx.putImageData(img, 0, 0);
+    if (this.coverageQuad?.length === 4) {
+      ctx.strokeStyle = "#ffb347"; ctx.lineWidth = 2; ctx.setLineDash([6, 4]);
+      ctx.beginPath();
+      this.coverageQuad.forEach((p, i) => i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y));
+      ctx.closePath(); ctx.stroke(); ctx.setLineDash([]);
+    }
     ctx.fillStyle = "#00ffff"; ctx.font = "bold 18px sans-serif";
     this.boardCorners.forEach((p, i) => { ctx.beginPath(); ctx.arc(p.x, p.y, 5, 0, 2 * Math.PI); ctx.fill(); ctx.fillText(["a8", "h8", "h1", "a1"][i], p.x + 7, p.y - 7); });
   }

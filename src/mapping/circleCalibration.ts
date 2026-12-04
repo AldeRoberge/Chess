@@ -32,7 +32,12 @@ export interface CircleCalibResult {
   validationRms: number;
   circles: number;
   triangles: number;
+  accepted: number;
+  rejected: number;
+  durationMs: number;
+  confidence: number;
   center: ShapeDetection | null;
+  validationPairs: { proj: Pt; cam: Pt }[];
 }
 
 /**
@@ -168,6 +173,7 @@ export async function runCircleCalibration(
   size: { w: number; h: number },
   onStep: (step: CircleCalibStep) => void = () => {},
 ): Promise<CircleCalibResult | null> {
+  const startedAt = performance.now();
   io.show({ kind: "black" });
   const dark = await io.grab();
   if (!dark) return null;
@@ -232,6 +238,7 @@ export async function runCircleCalibration(
       const rms = rmsOf(camToProj, circleHits);
       const validationRms = triHits.length > 0 ? rmsOf(camToProj, triHits) : rms;
       if (Number.isFinite(rms) && Number.isFinite(validationRms) && rms <= 15 && validationRms <= 20) {
+        const confidence = Math.max(0, Math.min(1, 1 - Math.max(rms, validationRms) / 20));
         return {
           camToProj,
           projToCam,
@@ -239,7 +246,12 @@ export async function runCircleCalibration(
           validationRms,
           circles: circleHits.length,
           triangles: triHits.length,
+          accepted: circleHits.length + triHits.length,
+          rejected: total - (circleHits.length + triHits.length),
+          durationMs: performance.now() - startedAt,
+          confidence,
           center: centerDet,
+          validationPairs: triHits,
         };
       }
     } catch { /* fall through to RANSAC over all hits */ }
@@ -251,6 +263,7 @@ export async function runCircleCalibration(
     const res = calibrate(allHits, 6);
     if (res.camToProj.length === 9 && Number.isFinite(res.rmsError)) {
       const validationRms = triHits.length > 0 ? rmsOf(res.camToProj, triHits) : res.rmsError;
+      const confidence = Math.max(0, Math.min(1, (res.used / total) * (1 - Math.min(1, res.rmsError / 20))));
       return {
         camToProj: res.camToProj,
         projToCam: res.projToCam,
@@ -258,7 +271,12 @@ export async function runCircleCalibration(
         validationRms,
         circles: circleHits.length,
         triangles: triHits.length,
+        accepted: res.used,
+        rejected: total - res.used,
+        durationMs: performance.now() - startedAt,
+        confidence,
         center: centerDet,
+        validationPairs: triHits,
       };
     }
   }
@@ -268,14 +286,20 @@ export async function runCircleCalibration(
     const projToCam = fitHomography(allHits.map(p => p.proj), allHits.map(p => p.cam));
     const rms = rmsOf(camToProj, allHits);
     if (!Number.isFinite(rms)) return null;
+    const validationRms = triHits.length > 0 ? rmsOf(camToProj, triHits) : rms;
     return {
       camToProj,
       projToCam,
       rms,
-      validationRms: triHits.length > 0 ? rmsOf(camToProj, triHits) : rms,
+      validationRms,
       circles: circleHits.length,
       triangles: triHits.length,
+      accepted: allHits.length,
+      rejected: total - allHits.length,
+      durationMs: performance.now() - startedAt,
+      confidence: Math.max(0, Math.min(1, 1 - rms / 20)),
       center: centerDet,
+      validationPairs: triHits,
     };
   } catch {
     return null;

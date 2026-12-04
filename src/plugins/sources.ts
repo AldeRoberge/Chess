@@ -8,7 +8,7 @@ import { drawFrame, withDetail } from "./shared";
 import { frameHover } from "./hover";
 import { openStream } from "../setup/devices";
 
-interface WebcamState { video: HTMLVideoElement | null; canvas: HTMLCanvasElement | null; stream: MediaStream | null; starting: boolean; last: number; frame: GrayFrame | null; err: string; frozenUntil: number; res: string; status: string; debug: string; frames: number; dev?: string; wantDev?: string }
+interface WebcamState { video: HTMLVideoElement | null; canvas: HTMLCanvasElement | null; stream: MediaStream | null; starting: boolean; last: number; frame: GrayFrame | null; err: string; frozenUntil: number; res: string; status: string; debug: string; frames: number; dev?: string; wantDev?: string; hasVfc?: boolean; newVideoFrame?: boolean }
 const webcamStatus = (s: WebcamState) => s.err ? "Error" : s.starting || (s.stream && !s.frame) ? "Loading" : s.frame ? "Live" : "Offline";
 /** Capture sizes. The picture is kept at this size (or the camera's own size when that is smaller). The board reader averages it down to 480×360 to sample the squares. */
 const RESOLUTIONS: Record<string, [number, number]> = { "640x480": [640, 480], "960x720": [960, 720], "1280x960": [1280, 960] };
@@ -129,6 +129,17 @@ const webcam: NodeSpec<WebcamState> = {
           const v = document.createElement("video"); v.setAttribute("playsinline", ""); v.playsInline = true; v.srcObject = stream; v.muted = true; await v.play();
           void refreshDevices(); // names are only known once the camera is allowed
           state.stream = stream; state.video = v; state.res = String(params.resolution); state.canvas = document.createElement("canvas"); state.err = "";
+          const vfc = (v as HTMLVideoElement & { requestVideoFrameCallback?: (cb: () => void) => number }).requestVideoFrameCallback;
+          state.hasVfc = typeof vfc === "function";
+          state.newVideoFrame = !state.hasVfc;
+          if (state.hasVfc && vfc) {
+            const onFrame = () => {
+              if (state.video !== v) return;
+              state.newVideoFrame = true;
+              vfc.call(v, onFrame);
+            };
+            vfc.call(v, onFrame);
+          }
           state.status = "Waiting for first frame";
           state.debug = `Video playback started; capture scheduled at ${params.fps} FPS`;
           stream.getVideoTracks()[0].onended = () => { stop(); state.status = "Camera track ended"; state.debug = "Device unplugged or stream ended; will attempt to reopen"; };
@@ -136,8 +147,9 @@ const webcam: NodeSpec<WebcamState> = {
         state.starting = false;
       })();
     }
-    if (state.video && now - state.last >= 1000 / Number(params.fps)) {
+    if (state.video && now - state.last >= 1000 / Number(params.fps) && (!state.hasVfc || state.newVideoFrame || state.frames === 0)) {
       state.last = now;
+      state.newVideoFrame = false;
       if (now < state.frozenUntil) { state.status = "Simulated freeze"; state.debug = `Holding last frame for ${Math.ceil(state.frozenUntil - now)} ms`; }
       else if (params.freeze && Math.random() * 100 < Number(params.freezePct)) { state.frozenUntil = now + Number(params.freezeMs); state.status = "Simulated freeze"; state.debug = `Holding last frame for ${params.freezeMs} ms`; }
       else if (params.drop && Math.random() * 100 < Number(params.dropPct)) { state.status = "Simulated dropped frame"; state.debug = "Capture skipped; retaining previous frame"; }

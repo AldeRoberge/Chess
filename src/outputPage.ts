@@ -5,6 +5,7 @@ import { openChannel } from "./ui/channel";
 import { FxEngine } from "./fx/engine";
 import { ProjectorOutput } from "./world/output";
 import { drawProjectedBoardGrid, drawProjectedBoardHighlight } from "./mapping/drawBoardGrid";
+import { applyH } from "./vision/homography";
 
 /** Runs in the projector window: ?output=<projector index>. Fullscreen on dblclick. */
 export function startOutputPage(index: number) {
@@ -59,6 +60,16 @@ export function startOutputPage(index: number) {
         drawProjectedBoardGrid(c, w, h, calibCmd.boardToProj, { w: pw, h: ph });
       } else if (calibCmd.kind === "boardhighlight") {
         drawProjectedBoardHighlight(c, w, h, calibCmd.boardToProj, { w: pw, h: ph });
+      } else if (calibCmd.kind === "cell") {
+        c.fillStyle = "#000"; c.fillRect(0, 0, w, h);
+        const col = calibCmd.sq % 8, row = Math.floor(calibCmd.sq / 8);
+        const corners = [[col, row], [col + 1, row], [col + 1, row + 1], [col, row + 1]].map(([u, v]) => applyH(calibCmd.boardToProj, u, v));
+        if (corners.every(p => Number.isFinite(p.x) && Number.isFinite(p.y))) {
+          c.fillStyle = calibCmd.color ?? "#00ffaa";
+          c.beginPath();
+          corners.forEach((p, idx) => { const x = p.x * w / pw, y = p.y * h / ph; idx ? c.lineTo(x, y) : c.moveTo(x, y); });
+          c.closePath(); c.fill();
+        }
       } else if (calibCmd.kind === "lines") {
         c.fillStyle = "#000"; c.fillRect(0, 0, w, h); c.strokeStyle = "#00ffff"; c.lineWidth = Math.max(2, w / 640);
         for (let n = 0; n <= 4; n++) {
