@@ -8,4 +8,4 @@
 - [x] Audit unused source files, exports, assets, dependencies and stale docs
 - [x] Post the plan in the thread, grouped by risk
 - [x] Remove the safe items, run typecheck and tests
-- [ ] Commit to main (staged by name), pull and push, report what was removed
+- [x] Commit to main (staged by name), pull and push, report what was removed
