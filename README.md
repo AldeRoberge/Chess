@@ -25,6 +25,21 @@ A webcam watches your game, and your table comes alive with voices, weather and 
   <img src="docs/screenshots/table.png" width="820" alt="The Game tab: a live board read from the cameras, the move list and the commentator's line">
 </p>
 
+## See it in action
+
+<table>
+  <tr>
+    <td width="33%"><img src="docs/images/room-projector.jpg" width="260" alt="The room: a projector beams the board and the Move Tracker onto the table"></td>
+    <td width="33%"><img src="docs/images/board-grid.jpg" width="260" alt="The board with a green projected grid around the pieces"></td>
+    <td width="33%"><img src="docs/images/move-tracker.jpg" width="260" alt="The Move Tracker panel showing the detected position and the next move"></td>
+  </tr>
+  <tr>
+    <td align="center"><sub>The projector lights the table with the live board and Move Tracker.</sub></td>
+    <td align="center"><sub>The projected grid follows the board as you play.</sub></td>
+    <td align="center"><sub>Move Tracker: the position read from the camera and the next move.</sub></td>
+  </tr>
+</table>
+
 ## Get started
 
 ```sh

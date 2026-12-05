@@ -25,6 +25,21 @@ Une webcam suit votre partie, et votre table prend vie avec des voix, de la mét
   <img src="docs/screenshots/table.png" width="820" alt="L'onglet Partie : l'échiquier lu par les caméras, la liste des coups et la réplique du commentateur">
 </p>
 
+## En action
+
+<table>
+  <tr>
+    <td width="33%"><img src="docs/images/room-projector.jpg" width="260" alt="La pièce : un projecteur diffuse l'échiquier et le Move Tracker sur la table"></td>
+    <td width="33%"><img src="docs/images/board-grid.jpg" width="260" alt="L'échiquier avec une grille verte projetée autour des pièces"></td>
+    <td width="33%"><img src="docs/images/move-tracker.jpg" width="260" alt="Le panneau Move Tracker affichant la position détectée et le prochain coup"></td>
+  </tr>
+  <tr>
+    <td align="center"><sub>Le projecteur éclaire la table avec l'échiquier en direct et le Move Tracker.</sub></td>
+    <td align="center"><sub>La grille projetée suit l'échiquier pendant la partie.</sub></td>
+    <td align="center"><sub>Move Tracker : la position lue par la caméra et le prochain coup.</sub></td>
+  </tr>
+</table>
+
 ## Pour commencer
 
 ```sh
