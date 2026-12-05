@@ -72,37 +72,6 @@ export function arucoMarkerSvg(id: number, sizePx = 180, label?: string): string
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${sizePx}" height="${totalH}" viewBox="0 0 ${sizePx} ${totalH}">${rects.join("")}${caption}</svg>`;
 }
 
-/** Open a clean printable HTML sheet with the 4 chessboard corner ArUco markers (a8, h8, h1, a1). */
-export function openArucoPrintSheet(): void {
-  const win = window.open("", "_blank", "width=820,height=900");
-  if (!win) return;
-  const cards = [
-    { id: 0, label: "ID 0 — a8 (Top-Left)" },
-    { id: 1, label: "ID 1 — h8 (Top-Right)" },
-    { id: 2, label: "ID 2 — h1 (Bottom-Right)" },
-    { id: 3, label: "ID 3 — a1 (Bottom-Left)" },
-  ]
-    .map(
-      (m) =>
-        `<div class="card">${arucoMarkerSvg(m.id, 220, m.label)}</div>`,
-    )
-    .join("");
-  win.document.write(`<!doctype html><html><head><title>Chessboard ArUco Markers</title>
-<style>
-  body{font-family:sans-serif;margin:24px;background:#fff;color:#111}
-  h1{font-size:18px;margin:0 0 8px}
-  p{font-size:13px;color:#444;margin:0 0 20px}
-  .grid{display:grid;grid-template-columns:1fr 1fr;gap:32px;max-width:540px}
-  .card{border:1px dashed #999;padding:18px;display:grid;place-items:center}
-  @media print{button{display:none}}
-</style></head><body>
-<h1>Chessboard Corner ArUco Markers (DICT_4X4_50)</h1>
-<p>Print and place each marker next to its corresponding board corner (white pieces on ranks 1–2, black on 7–8).</p>
-<div class="grid">${cards}</div>
-<p style="margin-top:20px"><button onclick="window.print()">Print markers</button></p>
-</body></html>`);
-  win.document.close();
-}
 
 /** Compute adaptive binary mask (1 = dark pixel, 0 = bright pixel) using an integral image. */
 function adaptiveDarkMask(frame: GrayFrame, halfWin = 11, bias = 8): Uint8Array {

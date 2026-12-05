@@ -1,7 +1,6 @@
 import { fitNormalizedHomography } from "../vision/chessboardDetector";
 import { applyH, invertH } from "../vision/homography";
 import type { GrayFrame, Pt } from "../vision/types";
-import { grabSettledFrame } from "./settledCapture";
 
 export type DotCalibPattern =
   | { kind: "black" }
@@ -383,28 +382,6 @@ export function fitHomographyRansac(
   };
 }
 
-/**
- * Create a `DotCalibIO` adapter from a pattern sender and a live frame reader,
- * waiting for projector + camera exposure stabilization after each pattern.
- */
-export function createSettledDotIO(
-  send: (cmd: DotCalibPattern) => void,
-  readFrame: () => GrayFrame | null,
-  cancelled: () => boolean,
-  opts: { settleMs?: number; timeoutMs?: number; stableFrames?: number } = {},
-): DotCalibIO {
-  return {
-    show: send,
-    grab: () =>
-      grabSettledFrame(
-        readFrame,
-        cancelled,
-        opts.settleMs ?? 400,
-        opts.timeoutMs ?? 4000,
-        opts.stableFrames ?? 2,
-      ),
-  };
-}
 
 /**
  * Run automatic projector calibration via sequential structured-light dot projection:
