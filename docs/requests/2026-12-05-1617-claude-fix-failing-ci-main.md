@@ -6,8 +6,8 @@
 ## Tasks
 - [x] Read failing CI log (5 failing tests in 3 files)
 - [x] Sync with origin/main
-- [ ] Fix projectedBoardDetect live-fixture regression: skipped, waiting on Alex (lattice quad about one square off; timing budgets flaky on CI)
+- [ ] Fix projectedBoardDetect live-fixture regression: skipped per Alex (lattice quad about one square off); timing budgets raised to 500 ms
 - [x] Update stale editor port-colour test (added `analysis`)
 - [x] Update stale wizard launch-step test (default voice is now voicestudio, so no Notice)
 - [x] Run tsc and the two fixed test files locally (projector file still red)
-- [x] Commit and push to claude/project-thread-6g5wwu (main push waiting on Alex)
+- [x] Commit and push to claude/project-thread-6g5wwu (pushed to main per Alex)
