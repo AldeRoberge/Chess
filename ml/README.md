@@ -79,7 +79,7 @@ assembled pieces receive ivory/dark wood materials. Other packs keep their textu
 ```powershell
 python -m venv --system-site-packages ml/.venv-render
 ml/.venv-render/Scripts/python.exe -m pip install -r ml/requirements-render.txt
-python ml/import_chess_assets.py --source C:/Users/rotmg/Desktop
+python ml/import_chess_assets.py --source <folder-with-the-downloaded-asset-zips>
 
 # Quick visual check: one PNG and labeled frame from each of the three sets.
 ml/.venv-render/Scripts/python.exe ml/render_gltf.py --count 3 --samples 24 --out ml/renders/preview

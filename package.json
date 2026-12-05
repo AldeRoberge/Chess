@@ -4,6 +4,15 @@
   "version": "0.1.0",
   "type": "module",
   "description": "Nodal real-time chess table: multi-camera vision, narrator, scenes, projection mapping.",
+  "license": "MIT",
+  "homepage": "https://alderoberge.com/chess/",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/AldeRoberge/Chess.git"
+  },
+  "bugs": {
+    "url": "https://github.com/AldeRoberge/Chess/issues"
+  },
   "scripts": {
     "dev": "vite",
     "preview": "vite preview",
