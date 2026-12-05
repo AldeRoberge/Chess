@@ -41,6 +41,8 @@ const PREVIEW_BUDGET_MS = 6;
 const PREVIEW_CHEAP_MS = 1.5;
 /** A hidden preview is painted for real now and then so its cost is measured again (and it returns once it is cheap). */
 const PREVIEW_PROBE_MS = 2000;
+/** Smallest zoom the canvas allows; big left-to-right patches need to fit in one screen. */
+const MIN_ZOOM = 0.1;
 /** A preview the pointer touched stays visible this long after the pointer leaves. */
 const PREVIEW_HOLD_MS = 30000;
 /** Hiding fades the picture out over about this long. */
@@ -88,10 +90,11 @@ export class NodeEditor {
   private heat = false;
   private sections = new Map<string, boolean>();
   onChange: () => void = () => {};
+  illuminateBoardDetection?: () => () => void;
   /** Called after the user pans or zooms, so the view can be remembered. */
   onView: () => void = () => {};
   getView(): View { return { ...this.view }; }
-  setView(v: View) { this.view = { x: v.x, y: v.y, k: Math.min(1.6, Math.max(0.3, v.k)) }; this.applyView(); this.dirty = true; }
+  setView(v: View) { this.view = { x: v.x, y: v.y, k: Math.min(1.6, Math.max(MIN_ZOOM, v.k)) }; this.applyView(); this.dirty = true; }
 
   /** Titled, coloured sections behind the nodes. */
   private layer: GroupLayer;
@@ -100,8 +103,8 @@ export class NodeEditor {
     const r = this.root.getBoundingClientRect();
     return this.layer.add([...this.selected], { x: (r.width / 2 - this.view.x) / this.view.k, y: (r.height / 2 - this.view.y) / this.view.k });
   }
-  /** Re-lay the patch out in role bands with a section each (input, analysis, game, output). */
-  organize() { this.layer.organize(); }
+  /** Chain the sections left to right and frame the whole patch. */
+  organize() { this.layer.organize(); this.resetView(); }
 
   constructor(private graph: Graph) {
     this.layer = new GroupLayer({
@@ -356,6 +359,7 @@ export class NodeEditor {
       openQuadEditor({
         title: `${this.spec(n).title} — ${p.label}`, value: toView(String(n.params[p.id])), names: q.names, grid: q.grid,
         frame: live,
+        illuminateBoardDetection: this.illuminateBoardDetection,
         change: (v) => apply(toStored(v)), done: () => {},
       });
     };
@@ -544,15 +548,22 @@ export class NodeEditor {
     return n;
   }
 
+  /** Frame the whole patch: every node and section, with a little breathing room. */
   private resetView() {
     cancelAnimationFrame(this.fling); this.fling = 0;
-    const n = this.graph.nodes.values().next().value;
-    const el = n && this.views.get(n.id)?.el;
-    this.view = n ? {
-      x: this.root.clientWidth / 2 - (n.x + (el?.offsetWidth || n.w || NODE_W) / 2) * 0.85,
-      y: this.root.clientHeight / 2 - (n.y + (el?.offsetHeight || n.h || NODE_H) / 2) * 0.85,
-      k: 0.85,
-    } : { x: 40, y: 30, k: 0.85 };
+    const width = this.root.clientWidth, height = this.root.clientHeight;
+    const boxes: { x: number; y: number; w: number; h: number }[] = [];
+    for (const n of this.graph.nodes.values()) {
+      const el = this.views.get(n.id)?.el;
+      boxes.push({ x: n.x, y: n.y, w: n.w ?? (el?.offsetWidth || NODE_W), h: n.h ?? (el?.offsetHeight || NODE_H) });
+    }
+    for (const s of this.graph.groups) boxes.push({ x: s.x, y: s.y, w: s.w, h: s.h });
+    if (!width || !height || !boxes.length) { this.view = { x: 40, y: 30, k: 0.85 }; this.applyView(); this.dirty = true; this.onView(); return; }
+    const x0 = Math.min(...boxes.map((b) => b.x)), y0 = Math.min(...boxes.map((b) => b.y));
+    const x1 = Math.max(...boxes.map((b) => b.x + b.w)), y1 = Math.max(...boxes.map((b) => b.y + b.h));
+    const pad = 48;
+    const k = Math.max(MIN_ZOOM, Math.min(0.85, (width - pad * 2) / Math.max(1, x1 - x0), (height - pad * 2) / Math.max(1, y1 - y0)));
+    this.view = { x: width / 2 - ((x0 + x1) / 2) * k, y: height / 2 - ((y0 + y1) / 2) * k, k };
     this.applyView(); this.dirty = true; this.onView();
   }
 
@@ -579,7 +590,7 @@ export class NodeEditor {
   private setMoving(on: boolean) { this.moving = Math.max(0, this.moving + (on ? 1 : -1)); this.root.classList.toggle("moving", this.moving > 0); }
   /** Zoom by `f` around a point in canvas pixels, keeping that point still. */
   private zoomAt(mx: number, my: number, f: number) {
-    const k = Math.min(1.6, Math.max(0.3, this.view.k * f));
+    const k = Math.min(1.6, Math.max(MIN_ZOOM, this.view.k * f));
     this.view.x = mx - ((mx - this.view.x) * k) / this.view.k; this.view.y = my - ((my - this.view.y) * k) / this.view.k; this.view.k = k;
   }
   private fling = 0;
@@ -634,7 +645,7 @@ export class NodeEditor {
       t.x = e.clientX; t.y = e.clientY;
       const p = this.pinch; if (!p || this.touches.size < 2) return;
       e.stopPropagation();
-      const s = spread(), k = Math.min(1.6, Math.max(0.3, p.k * s.d / p.d));
+      const s = spread(), k = Math.min(1.6, Math.max(MIN_ZOOM, p.k * s.d / p.d));
       const wx = (p.mx - p.left - p.x) / p.k, wy = (p.my - p.top - p.y) / p.k; // the map point first under the fingers stays under them
       this.view.k = k; this.view.x = s.mx - p.left - wx * k; this.view.y = s.my - p.top - wy * k;
       this.scheduleView();

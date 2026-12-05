@@ -238,6 +238,14 @@ describe("source.webcam", () => {
     expect(() => node("source.webcam").dispose()).not.toThrow();
   });
   it("paints the live image once it has a frame", async () => { setup(); const n = node("source.webcam", { fps: 30 }); n.run({}, 0); await tick(); n.run({}, 1000); n.paint(); });
+  it("requests 1280×920 by default and keeps every pixel when the camera provides it", async () => {
+    const { gum, size } = setup();
+    size(1280, 920);
+    const n = node("source.webcam", { fps: 30, sharpen: 0 });
+    n.run({}, 0); await tick();
+    expect(gum).toHaveBeenCalledWith({ video: { facingMode: { ideal: "environment" }, width: { ideal: 1280 }, height: { ideal: 920 } } });
+    expect(n.run({}, 1000)!.frame).toMatchObject({ width: 1280, height: 920 });
+  });
   it("keeps a 1280×960 camera picture instead of averaging it down to 480×360", async () => {
     const { size } = setup(); size(1280, 960);
     const n = node("source.webcam", { fps: 30, resolution: "1280x960" });

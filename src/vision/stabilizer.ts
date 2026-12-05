@@ -1,3 +1,4 @@
+import { rescaleTypes } from "./readings";
 import { clamp, logit, type BoardBelief } from "./types";
 
 interface StabilizerConfig {
@@ -70,12 +71,20 @@ export class Stabilizer {
     let fid = 0;
     for (let sq = 0; sq < 64; sq++) {
       occ[sq] = this.occ[sq];
-      white[sq] = this.white[sq];
-      conf[sq] = clamp(Math.abs(this.accOcc[sq]) / 6, 0, 1);
+      const occupancyEvidence = this.accOcc[sq] * (occ[sq] ? 1 : -1);
+      const colourSign = this.white[sq] ? 1 : -1;
+      const colourConfidence = clamp(this.accWhite[sq] * colourSign / 6, 0, 1);
+      white[sq] = occ[sq] ? 0.5 + colourSign * colourConfidence * 0.5 : this.white[sq];
+      // A stable classification can still have weak evidence. For occupied
+      // squares, both presence and colour must support the published reading.
+      const occupancyConfidence = clamp(occupancyEvidence / 6, 0, 1);
+      conf[sq] = occ[sq] ? Math.min(occupancyConfidence, colourConfidence) : occupancyConfidence;
       fid += conf[sq];
     }
     return {
       t: b.t, occ, white, conf,
+      // Keep the fused type opinions, but line them up with the latched occupancy and colour.
+      types: b.types ? rescaleTypes(b.types, occ, white) : undefined,
       fidelity: Math.min(b.fidelity, fid / 64),
       handOver: b.handOver,
       settled: !b.handOver && b.cams > 0 && b.t - this.lastChange >= this.cfg.settleMs,

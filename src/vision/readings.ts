@@ -1,4 +1,4 @@
-import { clamp, logit, sigmoid, type GrayFrame, type Pt } from "./types";
+import { CLASS_NAMES, clamp, logit, sigmoid, type GrayFrame, type Pt } from "./types";
 
 /** The board flattened to one upright picture (see boardImage.ts), with what made it: the camera picture and the corners used. */
 export interface FlatBoard {
@@ -18,9 +18,10 @@ export interface FlatBoard {
 }
 
 /**
- * One detector's opinion of the 64 squares: is a piece there, and is it white. No piece types: from above and in grey
- * they are not reliable, and the game tracker works them out from the moves.
- * The picture-level figures come from the detectors that watch for motion (the brightness reader); others leave them out.
+ * One detector's opinion of the 64 squares: is a piece there, is it white, and — when the detector can tell — what type
+ * of piece it is. Piece types are optional: from above and in grey they are not reliable, and the game tracker still
+ * works the pieces out from the moves. The picture-level figures come from the detectors that watch for motion (the
+ * brightness reader); others leave them out.
  */
 export interface Reading {
   cam: string;
@@ -75,6 +76,59 @@ export function squareConf(r: { occ: ArrayLike<number>; white: ArrayLike<number>
   return o > 0.5 ? Math.min(o, w > 0.5 ? w : 1 - w) : 1 - o;
 }
 
+/**
+ * Class probabilities from bare presence and colour beliefs: the empty class gets the empty share, and the piece share is
+ * split evenly between the six piece types of the colour the square looks. A detector that cannot tell a knight from a
+ * bishop still says how sure it is that there is a white piece — it just leaves the type open.
+ */
+export function typesFromPresence(occ: ArrayLike<number>, white: ArrayLike<number>): Float32Array {
+  const out = new Float32Array(64 * 13);
+  for (let sq = 0; sq < 64; sq++) {
+    const o = clamp(occ[sq], 0, 1), w = clamp(white[sq], 0, 1), base = sq * 13;
+    out[base] = 1 - o;
+    const wp = (o * w) / 6, bp = (o * (1 - w)) / 6;
+    for (let k = 0; k < 6; k++) { out[base + 1 + k] = wp; out[base + 7 + k] = bp; }
+  }
+  return out;
+}
+
+export interface PieceClass { index: number; name: string; p: number }
+/** The most likely piece classes on one square ("empty" excluded), highest first. */
+export function topPieceClasses(types: ArrayLike<number>, sq: number, n = 3): PieceClass[] {
+  const cand: PieceClass[] = [];
+  for (let c = 1; c < 13; c++) cand.push({ index: c, name: CLASS_NAMES[c], p: types[sq * 13 + c] });
+  cand.sort((a, b) => b.p - a.p);
+  return cand.slice(0, n);
+}
+
+/**
+ * True when the top piece classes are practically tied, so the detector is only guessing the type (a flat prior over the
+ * types of one colour, as the brightness reader gives). The colour may still be certain.
+ */
+export function typeFlat(types: ArrayLike<number>, sq: number): boolean {
+  const top = topPieceClasses(types, sq, 2);
+  return top.length < 2 || top[0].p <= 1e-6 || top[0].p - top[1].p <= top[0].p * 0.1;
+}
+
+/**
+ * Keeps a class distribution's type opinions but makes it agree with a different presence/colour belief: the empty share
+ * follows `occ`, and each colour's type shares are scaled to `occ * white` / `occ * (1 - white)`.
+ */
+export function rescaleTypes(types: ArrayLike<number>, occ: ArrayLike<number>, white: ArrayLike<number>): Float32Array {
+  const out = new Float32Array(64 * 13);
+  for (let sq = 0; sq < 64; sq++) {
+    const base = sq * 13, o = clamp(occ[sq], 0, 1), w = clamp(white[sq], 0, 1);
+    let sw = 0, sb = 0;
+    for (let k = 0; k < 6; k++) { sw += types[base + 1 + k]; sb += types[base + 7 + k]; }
+    out[base] = 1 - o;
+    for (let k = 0; k < 6; k++) {
+      out[base + 1 + k] = sw > 1e-6 ? (o * w * types[base + 1 + k]) / sw : (o * w) / 6;
+      out[base + 7 + k] = sb > 1e-6 ? (o * (1 - w) * types[base + 7 + k]) / sb : (o * (1 - w)) / 6;
+    }
+  }
+  return out;
+}
+
 /** How much two readings agree: the share of squares where both say the same thing (empty, white piece or black piece). */
 export function agreement(a: Reading, b: Reading): number {
   let same = 0;
@@ -122,7 +176,8 @@ export function blendReadings(inputs: BlendInput[], guard = true): BlendResult {
   const parts = live.filter((x) => used[x.i]);
   if (!parts.length) return { reading: null, used, why, disagree };
   const typed = parts.filter((x) => x.r!.types);
-  const occ = new Float32Array(64), white = new Float32Array(64), types = typed.length > 0 ? new Float32Array(64 * 13) : undefined, sum = parts.reduce((a, x) => a + x.w, 0);
+  let types: Float32Array | undefined = typed.length > 0 ? new Float32Array(64 * 13) : undefined;
+  const occ = new Float32Array(64), white = new Float32Array(64), sum = parts.reduce((a, x) => a + x.w, 0);
   for (let sq = 0; sq < 64; sq++) {
     let zo = 0, zw = 0, seen = 0, whites = 0, blacks = 0;
     for (const x of parts) {
@@ -140,6 +195,8 @@ export function blendReadings(inputs: BlendInput[], guard = true): BlendResult {
       types[sq * 13] = 1 - occ[sq];
     }
   }
+  // The mixed type shares can disagree with the mixed colour when the detectors split; line them up.
+  if (types) types = rescaleTypes(types, occ, white);
   const first = parts.find((x) => x.r!.quality !== undefined)?.r ?? present.find((x) => x.r!.quality !== undefined)?.r;
   return {
     reading: { cam: parts[0].r!.cam, t: parts[0].r!.t, source: "blend", occ, white, quality: first?.quality, motion: first?.motion, handSquares: first?.handSquares, types },

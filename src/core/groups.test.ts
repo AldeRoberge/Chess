@@ -15,7 +15,8 @@ describe("organize", () => {
     for (const c of cams) expect(merge.x).toBeGreaterThanOrEqual(c.x + c.w); // merge reads to the right of every camera
     const rest = json.groups!.filter((s) => !s.title.startsWith("Camera") && s !== merge);
     expect(rest.map((s) => s.title)).toEqual(["Demo & input", "Analysis", "Game & experience", "Output: sound & narration"].filter((t) => rest.some((s) => s.title === t)));
-    for (let i = 1; i < rest.length; i++) expect(rest[i].y).toBeGreaterThan(rest[i - 1].y + rest[i - 1].h - 1);
+    expect(rest[0].x).toBeGreaterThanOrEqual(merge.x + merge.w); // the rest of the chain continues to the right of the merge
+    for (let i = 1; i < rest.length; i++) expect(rest[i].x).toBeGreaterThan(rest[i - 1].x + rest[i - 1].w - 1); // chained left to right
     const owner = new Map<string, string[]>();
     for (const s of json.groups!) for (const id of nodesInside(json, s)) owner.set(id, [...(owner.get(id) ?? []), s.title]);
     expect(owner.size).toBe(json.nodes.length);

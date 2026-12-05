@@ -1,6 +1,7 @@
 import type { HoverInfo } from "../core/types";
 import type { TipRow } from "../ui/tooltip";
-import { sqName, type BoardBelief, type GrayFrame } from "../vision/types";
+import { CLASS_NAMES, sqName, type BoardBelief, type GrayFrame } from "../vision/types";
+import { typeFlat, topPieceClasses } from "../vision/readings";
 import { detailLayout, fenPieces, fitRect } from "./shared";
 
 /** Helpers for the "what is under the mouse" cards on node previews. */
@@ -11,6 +12,23 @@ export const tone = (v: number): "ok" | "warn" | "bad" => (v > 0.8 ? "ok" : v > 
 const PIECE: Record<string, string> = { p: "pawn", n: "knight", b: "bishop", r: "rook", q: "queen", k: "king" };
 export const pieceLabel = (ch: string | null | undefined) => (ch ? `${ch === ch.toUpperCase() ? "white" : "black"} ${PIECE[ch.toLowerCase()]}` : "empty");
 export const isLightSquare = (sq: number) => ((sq % 8) + Math.floor(sq / 8)) % 2 === 0;
+
+/**
+ * Card rows for the likely piece classes on one square, e.g. "white knight 54% / black knight 21%".
+ * A flat prior over one colour's six types (the brightness reader) is reported as "not distinguishable".
+ */
+export function classRows(types: ArrayLike<number> | null | undefined, sq: number, max = 3): TipRow[] {
+  if (!types || types.length < 64 * 13) return [];
+  const top = topPieceClasses(types, sq, max);
+  if (!top.length || top[0].p <= 0.01) return [];
+  if (typeFlat(types, sq)) return [{ label: "Piece type", value: "not distinguishable", tone: "warn" }];
+  return top.filter((c) => c.p >= 0.02).map((c) => ({
+    label: c.name.charAt(0).toUpperCase() + c.name.slice(1),
+    value: pct(c.p),
+    bar: Math.min(1, c.p),
+    tone: c === top[0] ? "ok" as const : "warn" as const,
+  }));
+}
 
 /** The part of a `withDetail` preview that holds the visual (the rest of the canvas lists rows). */
 export function visualSize(w: number, h: number, base: [number, number]) {
@@ -63,6 +81,7 @@ export function boardHover(p: P, w: number, h: number, b: BoardBelief | null | u
     const occ = b.occ[sq], seenPiece = occ > 0.5, white = b.white[sq];
     rows.push({ label: "Piece seen", value: `${pct(seenPiece ? occ : 1 - occ)} ${seenPiece ? "occupied" : "empty"}`, bar: seenPiece ? occ : 1 - occ, tone: tone(Math.abs(occ * 2 - 1)) });
     if (seenPiece) rows.push({ label: "Colour", value: `${white > 0.5 ? "white" : "black"} ${pct(white > 0.5 ? white : 1 - white)}`, bar: white > 0.5 ? white : 1 - white, tone: tone(Math.abs(white * 2 - 1)) });
+    if (seenPiece) rows.push(...classRows(b.types, sq));
     rows.push({ label: "Certainty", value: pct(b.conf[sq]), bar: b.conf[sq], tone: tone(b.conf[sq]) });
     if (o.fen) {
       const agree = (piece !== null) === seenPiece && (!piece || !seenPiece || (piece === piece.toUpperCase()) === white > 0.5);

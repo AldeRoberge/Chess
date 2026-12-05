@@ -185,6 +185,7 @@ export class PositionTracker {
 
   observe(b: BoardBelief): TrackResult {
     const events: ExperienceEvent[] = [];
+    const exp = gridOf(this.game);
     const obsGrid = Array.from({ length: 64 }, (_, i) => (b.occ[i] > 0.5 ? (b.white[i] > 0.5 ? "w" : "b") : ""));
     // A square the cameras firmly see occupied but cannot colour (a black piece on a dark square, a hand's shadow) is not
     // evidence of a colour: whichever side the move under test puts there, it agrees. Without this the first-guess colour
@@ -193,7 +194,9 @@ export class PositionTracker {
     for (let i = 0; i < 64; i++) {
       if (b.occ[i] > 0.5 && Math.abs(b.occ[i] * 2 - 1) >= this.cfg.minConf && Math.abs(b.white[i] * 2 - 1) < this.cfg.minConf) wild.add(i);
     }
-    const resolve = (g: string[]) => (wild.size ? g.map((v, i) => (v && wild.has(i) ? v : obsGrid[i])) : obsGrid);
+    // Unreadable colour can explain a piece arriving on an empty square. A capture on
+    // an already occupied square needs positive evidence that its colour changed.
+    const resolve = (g: string[]) => (wild.size ? g.map((v, i) => (v && wild.has(i) ? (exp[i] || v) : obsGrid[i])) : obsGrid);
     // A provisional guess can be replaced by a repeatedly observed exact legal alternative,
     // only until another move has been played.
     const pending = this.provisional;
@@ -217,7 +220,6 @@ export class PositionTracker {
         return this.base("moved", [], events, b.fidelity);
       }
     }
-    const exp = gridOf(this.game);
     // Retain only unchanged extra blobs on empty squares. Never learn a newly appearing
     // hand here, or hide a missing piece, a colour change, or a real occupied square.
     for (const [i, color] of this.acceptedExtras) {

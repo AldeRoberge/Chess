@@ -3,7 +3,7 @@ import { Chess } from "chess.js";
 import { VirtualTable } from "../sim/virtualTable";
 import { RIGS, rigCorners } from "../sim/rigs";
 import { node, shoot, tick } from "../test/helpers";
-import { agreement, blendReadings, pieceCount, type Reading } from "../vision/readings";
+import { agreement, blendReadings, pieceCount, typeFlat, type Reading } from "../vision/readings";
 import { fmtCorners } from "./shared";
 import { pieceLetter } from "./pipeline";
 import { legalLetters } from "../vision/readings";
@@ -59,6 +59,21 @@ describe("blend with piece types", () => {
 });
 
 describe("detection pipeline nodes", () => {
+  it("keeps native HD detail and resets frame averaging when processing size changes", () => {
+    const clean = node("vision.clean", { clean: false });
+    const frame = { width: 1280, height: 920, data: new Uint8ClampedArray(1280 * 920).fill(100), t: 1 };
+    expect(clean.run({ frame })!.frame).toMatchObject({ width: 1280, height: 920 });
+
+    const fullHd = { width: 1920, height: 1080, data: new Uint8ClampedArray(1920 * 1080).fill(100), t: 2 };
+    expect(clean.run({ frame: fullHd })!.frame).toMatchObject({ width: 1920, height: 1080 });
+
+    clean.params.resolution = "standard";
+    const next = clean.run({ frame: { ...frame, t: 3 } })!.frame;
+    expect(next).toMatchObject({ width: 480, height: 360 });
+    expect(next.data[0]).toBe(100);
+    clean.dispose();
+  });
+
   it("every node paints, hovers and tolerates having no input", () => {
     for (const t of ["vision.clean", "vision.flatten", "vision.brightness", "vision.neuralBoard", "vision.neuralSquares", "vision.blend", "vision.observe"]) {
       const n = node(t);
@@ -278,6 +293,21 @@ describe("what a camera remembers", () => {
     expect(recallCorners("Test cam")).toBe(mine);
     const second = node("vision.flatten", { cam: "A" }); second.run({ frame }); // fresh node with the default corners: picks up the memory
     expect(second.params.corners).toBe(mine);
+  });
+  it("Brightness Reader gives piece-class probabilities, with the type left open", () => {
+    const table = new VirtualTable(), corners = fmtCorners(rigCorners(RIGS.A)), flat = node("vision.flatten", { cam: "A", corners }), bright = node("vision.brightness"), cam = node("vision.observe");
+    let reading: Reading | null = null;
+    for (let i = 0; i < 4 && !reading; i++) reading = bright.run({ flat: flat.run({ frame: shoot(table, "A", i * 100, 6, i + 1) }, i * 100)!.flat }, i * 100)!.reading as Reading | null;
+    expect(reading?.types).toHaveLength(64 * 13);
+    const sq = 52; // e2, a white pawn at the start
+    expect(reading!.occ[sq]).toBeGreaterThan(0.5);
+    let total = 0;
+    for (let c = 0; c < 13; c++) total += reading!.types![sq * 13 + c];
+    expect(total).toBeCloseTo(1, 4);
+    expect(reading!.types![sq * 13]).toBeCloseTo(1 - reading!.occ[sq], 4);
+    expect(typeFlat(reading!.types!, sq)).toBe(true); // the rule reader cannot tell a pawn from a queen
+    const obs = cam.run({ reading }, 1000)!.obs!;
+    expect(obs.types).toBe(reading!.types); // carried into Multi-Camera Fusion
   });
   it("Brightness Reader keeps trying to learn the empty squares until the start position is on the board", () => {
     const table = new VirtualTable(), frame = shoot(table, "A"), flat = node("vision.flatten", { corners: fmtCorners(rigCorners(RIGS.A)) }), bright = node("vision.brightness");

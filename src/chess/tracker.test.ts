@@ -17,6 +17,47 @@ const settled = (g: Chess, flip?: number[]): BoardBelief => {
 };
 
 describe("PositionTracker", () => {
+  it("keeps weak colour readings on d1 and g1 from blocking a clearly detected move", () => {
+    const tracker = new PositionTracker(), filter = new Stabilizer();
+    const game = new Chess();
+    const feed = (t: number) => {
+      const b = settled(game);
+      b.t = t;
+      b.white[59] = b.white[62] = 0.4;
+      const stable = filter.step(b);
+      expect(stable.occ[59]).toBe(1);
+      expect(stable.conf[59]).toBeLessThan(0.5);
+      return tracker.observe(stable);
+    };
+    for (let t = 0; t < 2000; t += 100) expect(feed(t).status).toBe("synced");
+    game.move("e4");
+    for (let t = 2000; t < 4000; t += 100) feed(t);
+    expect(tracker.snapshot().history).toEqual(["e4"]);
+  });
+
+  it("requires a colour change on an occupied square to record a capture", () => {
+    const game = new Chess();
+    const tracker = new PositionTracker();
+    tracker.play("e2", "e4", undefined, 0);
+    tracker.play("d7", "d5", undefined, 0);
+    game.move("e4");
+    game.move("d5");
+    const lifted = settled(game);
+    lifted.occ[36] = 0; // e4
+    lifted.white[27] = 0.55; // d5 is occupied, but its colour is weak
+    lifted.conf[27] = 0.1;
+    for (const t of [100, 1000, 5200, 6000]) {
+      lifted.t = t;
+      expect(tracker.observe(lifted).history).toEqual(["e4", "d5"]);
+    }
+    game.move("exd5");
+    const capture = settled(game);
+    capture.t = 6100;
+    tracker.observe(capture);
+    capture.t = 6200;
+    expect(tracker.observe(capture).history).toEqual(["e4", "d5", "exd5"]);
+  });
+
   it.each([0.45, 0.55])("accepts a move whose destination is firmly occupied but its colour unreadable (white=%s)", (w) => {
     const tracker = new PositionTracker();
     const game = new Chess();

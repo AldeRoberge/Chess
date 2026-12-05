@@ -23,6 +23,7 @@ import { createRegistry } from "./plugins";
 import { startAudio } from "./plugins/scene";
 import { startFxAudio } from "./plugins/fx";
 import { AudioEngine } from "./scene/audio";
+import { initialSceneState } from "./scene/types";
 import { mixer, type Bus, type MixState } from "./scene/mixer";
 import { speakLine } from "./plugins/narration";
 import { buildGraphFromConfig, clearSetup, defaultSetup, loadSetup, saveSetup, withDefaults, type SetupConfig } from "./setup/config";
@@ -36,7 +37,7 @@ import { alignAllBoards } from "./ui/alignAll";
 import { AlignProgressPanel } from "./ui/alignProgress";
 import { migrateCameraBot } from "./workflows/cameraBot";
 import { splitBoardReaders } from "./workflows/splitReader";
-import { buildModularBot } from "./workflows/modular";
+import { buildModularBot, withModularAnalysis } from "./workflows/modular";
 import { withDefaultProjection } from "./workflows/projection";
 import { alignConcurrency } from "./ui/autoAlign";
 import { editorTips } from "./ui/editorTips";
@@ -82,15 +83,16 @@ interface Boot { graph: Graph; editor: NodeEditor; go(r: Route): void; route(): 
 export function boot(root: HTMLElement): Boot {
   const registry = createRegistry();
   const graph = new Graph(registry);
+  const defaultScene = initialSceneState();
   const KEY = "cx.graph.v1";
   const crashed = openSession();
   let recovered: Backup | null = null;
-  let projectionUpgraded = false;
+  let workflowUpgraded = false;
   const restoreGraph = (saved: GraphJSON) => {
     const migrated = migrateCameraBot(saved);
-    const upgraded = withDefaultProjection(migrated);
+    const upgraded = withModularAnalysis(withDefaultProjection(migrated));
     graph.load(upgraded);
-    projectionUpgraded = upgraded !== migrated;
+    workflowUpgraded = upgraded !== migrated;
   };
   let savedRaw: string | null = null; try { savedRaw = localStorage.getItem(KEY); } catch { /* storage blocked */ }
   try { if (savedRaw) restoreGraph(JSON.parse(savedRaw) as GraphJSON); } catch {
@@ -115,7 +117,7 @@ export function boot(root: HTMLElement): Boot {
   const saveRaw = (raw: string) => { if (raw === lastWritten) return; try { localStorage.setItem(KEY, raw); lastWritten = raw; } catch { /* quota */ } };
   window.addEventListener("storage", (e) => { if (e.key === KEY || e.key === null) lastWritten = null; });
   const save = (json: GraphJSON = graph.toJSON()) => saveRaw(JSON.stringify(json));
-  if (projectionUpgraded) save();
+  if (workflowUpgraded) save();
   const edits = new History<GraphJSON>(graph.toJSON());
   let dirty = false;
   const sig = () => `${graph.nodes.size}:${graph.edges.length}:${graph.groups.length}`;
@@ -221,7 +223,7 @@ export function boot(root: HTMLElement): Boot {
   const tools = document.createElement("div"); tools.className = "ne-tools";
   const tool = (label: string, ic: string, tip: string, body: string, fn: () => void) => { const b = document.createElement("button"); b.type = "button"; b.textContent = label; b.setAttribute("aria-label", tip); withIcon(b, ic, 15); b.dataset.tip = tip; b.dataset.tipBody = body; b.onclick = fn; tools.append(b); return b; };
   tool("Section", "plus", "Add section", "Wrap the selected nodes (or the middle of the view) in a titled, coloured frame. Drag its title to move everything inside.", () => editor.addGroup());
-  tool("Organize", "grid", "Organize into sections", "Lay the workflow out in bands: demo & input, analysis, game & experience, output (sound & narration). Undo with Ctrl+Z.", () => editor.organize());
+  tool("Organize", "grid", "Organize into sections", "Chain the sections left to right: cameras into the game state, then demo & input, analysis, game & experience, output (sound & narration). Undo with Ctrl+Z.", () => editor.organize());
   document.getElementById("graph")!.append(tools);
 
   const table = new TablePanel(); tips.add(table.tips);
@@ -268,6 +270,7 @@ export function boot(root: HTMLElement): Boot {
   inputCam.addEventListener("focus", () => refreshInputCams(true)); // focus lands before the dropdown opens, so names are there
   navigator.mediaDevices?.addEventListener?.("devicechange", () => refreshInputCams());
   const world = new WorldPanel(graph), log = new LogPanel(); tips.add(log.tips);
+  editor.illuminateBoardDetection = () => world.illuminateBoardDetection();
   const perf = new PerfPanel(graph, { reveal: (id) => editor.reveal(id), setHeat: (on) => setHeat(on), heatOn: () => editor.heatOn });
   tips.add(perf.tips);
   // The assistant sees and changes the app only through this host (see assistant/appHost.ts)
@@ -380,7 +383,7 @@ export function boot(root: HTMLElement): Boot {
 
   // ---- undo / redo, backups, crash recovery
   /** Opening a workflow, file or backup tidies the nodes into sections first, so none overlap whatever layout it was saved with. */
-  const loadState = (g: GraphJSON) => { const m = migrateCameraBot(g); graph.load(m); editor.rebuild(); if (!m.groups?.length) editor.organize(); /* a workflow that brings its own sections keeps them */ save(); syncUndo(); };
+  const loadState = (g: GraphJSON) => { const m = withDefaultProjection(migrateCameraBot(g)); graph.load(m); editor.rebuild(); if (!m.groups?.length) editor.organize(); /* a workflow that brings its own sections keeps them */ save(); syncUndo(); };
   const stepState = (g: GraphJSON) => { graph.restore(g); editor.rebuild(); save(); dirty = true; syncUndo(); }; // in place: nothing restarts
   const undo = () => { const s = edits.undo(); if (s) stepState(s); };
   const redo = () => { const s = edits.redo(); if (s) stepState(s); };
@@ -504,6 +507,7 @@ export function boot(root: HTMLElement): Boot {
     return true;
   };
   let lastTick = 0, lastHud = 0, lastPost = 0, lastLine = "", lastFrame = 0, frameMs = 16.7, worstMs = 0;
+  let lastPostedBoardLighting = false;
   let lastBackup = 0, lastBeat = 0;
   let hudBarHtml = "", hudMenuHtml = "";
   let calShown: { el: Element | null; on: boolean } = { el: null, on: false };
@@ -670,10 +674,12 @@ export function boot(root: HTMLElement): Boot {
       else if (active === 2) log.frame();
       else if (active === 3) perf.frame(now);
     });
-    if (now - lastPost > 15 && bus.scene) { // one display frame at 60 Hz; a 33 ms gate here halved the 3D scene's update rate to 30 fps
+    const boardLighting = !!(bus.boardOutline || bus.boardLight);
+    if (now - lastPost > 15 && (bus.scene || boardLighting || lastPostedBoardLighting)) { // one display frame at 60 Hz
       lastPost = now;
+      lastPostedBoardLighting = boardLighting;
       const g = bus.game;
-      profiler.span("scene.post", () => world.post({ type: "state", scene: bus.scene, overlay: { game: g ? { last: g.last, lifted: g.lifted, diff: g.diff, status: g.status } : null, director: bus.director, hint: bus.engineHint, insight: bus.insight, clock: bus.clockView, pieces: bus.pieceView, players: bus.playersView, elo: bus.projectorElo, trackerPreview: bus.trackerPreview, pieceHighlight: bus.pieceHighlight, outline: bus.outline, reconcile: bus.reconcile }, fx: bus.fxSpawns.splice(0) }));
+      profiler.span("scene.post", () => world.post({ type: "state", scene: bus.scene ?? defaultScene, overlay: { game: g ? { last: g.last, lifted: g.lifted, diff: g.diff, status: g.status } : null, director: bus.director, hint: bus.engineHint, insight: bus.insight, clock: bus.clockView, pieces: bus.pieceView, players: bus.playersView, elo: bus.projectorElo, trackerPreview: bus.trackerPreview, pieceHighlight: bus.pieceHighlight, outline: bus.outline || !!bus.boardOutline, boardLight: bus.boardLight?.intensity, reconcile: bus.reconcile }, fx: bus.fxSpawns.splice(0) }));
     }
     if (now - lastHud > 250) {
       profiler.begin("hud");

@@ -13,6 +13,7 @@ import { AlignmentMeter, alignColor, drawDirection, drawEdgeIcons, drawMatrixGro
 import { BoardSampler } from "../vision/sampler";
 import { loadBoardCnn } from "../vision/boardModel";
 import { COACH_LABEL, drawPlacementMoves, placementMoves, type PieceMove } from "./pieceCoach";
+import { grabSettledFrame } from "../mapping/settledCapture";
 
 export { squareToQuad };
 
@@ -25,6 +26,7 @@ interface QuadEditorOpts {
   grid: number;
   /** Latest camera frame (called every repaint so the picture stays live). */
   frame: () => GrayFrame | null;
+  illuminateBoardDetection?: () => () => void;
   /** Called on every change while dragging. */
   change: (v: string) => void;
   done: () => void;
@@ -97,6 +99,14 @@ export function openQuadEditor(o: QuadEditorOpts) {
   opts.append(followBtn, matrixBtn, centreBtn, ocrBtn); followBtn.hidden = o.grid <= 1; matrixBtn.hidden = o.grid <= 1; centreBtn.hidden = o.grid <= 1; ocrBtn.hidden = o.grid <= 1;
   const follower = new AlignFollower();
   let aligner: AutoAligner | null = null, doneConf = 0, progress = 0, status = "";
+  let restoreProjector: (() => void) | undefined;
+  const stopAuto = () => {
+    aligner = null;
+    const restore = restoreProjector;
+    restoreProjector = undefined;
+    restore?.();
+    setLabel(auto, "Auto detect");
+  };
   /** What auto-detect has found so far, shown blinking so it can be seen working: the crossing of the empty middle, and the letters and digits the OCR read. */
   const scan: { frame: GrayFrame | null; centre: { x: number; y: number; quad: Pt[] } | null; centreAt: number; ocrState: string; ocrAt: number } = { frame: null, centre: null, centreAt: 0, ocrState: "", ocrAt: 0 };
   // Shown when the grid fits but white pieces stand where black ones should: one click turns the corner order half way.
@@ -174,9 +184,9 @@ export function openQuadEditor(o: QuadEditorOpts) {
           const pic = fr ?? o.frame();
           if (pic) { rememberLayout(pts, pic.width, pic.height); follower.lock(pic, pts); }
         }
-        aligner = null; setLabel(auto, "Auto detect");
+        stopAuto();
       }
-    } else if (o.grid > 1 && fr && follow) {
+    } else if (!restoreProjector && o.grid > 1 && fr && follow) {
       if (!follower.locked) { if (meter.good) follower.lock(fr, pts); }
       else {
         const fixed = follower.tick(fr, pts);
@@ -270,7 +280,7 @@ export function openQuadEditor(o: QuadEditorOpts) {
       const r = cv.getBoundingClientRect(), cx = ((e.clientX - r.left) / r.width) * W, cy = ((e.clientY - r.top) / r.height) * H, { c, h } = rotHandle();
       if (Math.hypot(cx - h.x, cy - h.y) <= ROT_R + 5) {
         cv.setPointerCapture(e.pointerId); cv.focus(); e.preventDefault();
-        aligner = null; setLabel(auto, "Auto detect"); follower.unlock(); status = "";
+        stopAuto(); follower.unlock(); status = "";
         // Turn the board as it lies on the table when the picture backs up its perspective; otherwise turn the grid flat in the picture.
         const pick = pickTurnBase(o.frame(), pts), base = pick.base.map((q) => ({ ...q })), inv = pick.mode === "3d" ? quadToSquare(base) : null;
         const boardAngle = (ev: { clientX: number; clientY: number }) => {
@@ -300,7 +310,7 @@ export function openQuadEditor(o: QuadEditorOpts) {
     const p = at(e); let best = 0, bd = Infinity;
     pts.forEach((q, i) => { const d = Math.hypot(q.x - p.x, q.y - p.y); if (d < bd) { bd = d; best = i; } });
     sel = best; cv.setPointerCapture(e.pointerId); cv.focus();
-    aligner = null; setLabel(auto, "Auto detect"); follower.unlock(); status = "";
+    stopAuto(); follower.unlock(); status = "";
     // A corner never criss-crosses the box or turns it upside down: past that point it turns the whole box instead.
     let last = clamp(p); pts = dragCorner(pts, sel, pts[sel], last, isBoard); emit();
     const move = (ev: PointerEvent) => { const to = clamp(at(ev)); pts = dragCorner(pts, sel, last, to, isBoard); last = to; emit(); };
@@ -309,6 +319,7 @@ export function openQuadEditor(o: QuadEditorOpts) {
   });
   const close = (keep: boolean) => {
     if (closed) return;
+    stopAuto();
     if (keep) { const pic = o.frame(); if (pic) rememberLayout(pts, pic.width, pic.height); }
     closed = true; cancelAnimationFrame(raf); back.remove(); document.removeEventListener("keydown", key, true); if (!keep) o.change(start); o.done();
   };
@@ -323,9 +334,9 @@ export function openQuadEditor(o: QuadEditorOpts) {
   back.addEventListener("pointerdown", (e) => { if (e.target === back) close(false); });
   ok.onclick = () => close(true); cancel.onclick = () => close(false);
   let autoTimer = 0;
-  const startAuto = () => {
-    const fr = o.frame();
-    if (fr && o.names.length === 4 && o.names[0] === "a8" && o.names[1] === "h8" && o.names[2] === "h1" && o.names[3] === "a1") {
+  const chess = o.names.join(",") === "a8,h8,h1,a1";
+  const startAuto = (fr = o.frame()) => {
+    if (fr && chess) {
       let seed: Pt[] | null = null;
       try { const q = findCheckerCorners(fr); seed = q ? orientBoardCorners(fr, q) : null; } catch { seed = null; }
       follower.unlock(); progress = 0; doneConf = 0;
@@ -336,11 +347,29 @@ export function openQuadEditor(o: QuadEditorOpts) {
     }
     legacyAuto();
   };
-  auto.onclick = () => { if (aligner) { aligner = null; status = "Stopped"; setLabel(auto, "Auto detect"); } else startAuto(); };
+  auto.onclick = async () => {
+    if (aligner || restoreProjector) { stopAuto(); status = "Stopped"; return; }
+    const frame = o.frame();
+    if (!chess || !frame || !o.illuminateBoardDetection) { startAuto(frame); return; }
+    const restore = o.illuminateBoardDetection();
+    restoreProjector = restore;
+    follower.unlock();
+    progress = 0;
+    status = "Waiting for the camera to settle under white light…";
+    setLabel(auto, "Stop");
+    try {
+      const litFrame = await grabSettledFrame(o.frame, () => restoreProjector !== restore, 550);
+      if (restoreProjector === restore) startAuto(litFrame);
+    } catch {
+      if (restoreProjector === restore) {
+        stopAuto();
+        status = "Could not capture a settled camera frame. Check the camera signal and try again.";
+      }
+    }
+  };
   const legacyAuto = () => {
     const fr = o.frame();
     // Board corners are a8, h8, h1, a1. A clock box is just a busy rectangle and keeps the older finder.
-    const chess = o.names.length === 4 && o.names[0] === "a8" && o.names[1] === "h8" && o.names[2] === "h1" && o.names[3] === "a1";
     let found: Pt[] | null = null;
     if (fr && chess) { const q = findCheckerCorners(fr); found = q ? orientBoardCorners(fr, q) : null; }
     else if (fr) found = findBoardCorners(fr);
@@ -348,6 +377,6 @@ export function openQuadEditor(o: QuadEditorOpts) {
     setLabel(auto, fr ? "No board found" : "No camera frame");
     clearTimeout(autoTimer); autoTimer = window.setTimeout(() => { setLabel(auto, "Auto detect"); }, 2000);
   };
-  reset.onclick = () => { pts = parseCorners(start) ?? pts; emit(); };
+  reset.onclick = () => { stopAuto(); status = ""; pts = parseCorners(start) ?? pts; emit(); };
   paint(); cv.focus();
 }

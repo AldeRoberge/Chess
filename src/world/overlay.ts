@@ -20,6 +20,7 @@ export interface OverlayInput {
   clock?: ClockOverlay | null;
   /** An outline round the board, and the square the human got wrong while moving the online bot's piece. */
   outline?: boolean; reconcile?: { from: string; to: string; wrong: string } | null;
+  boardLight?: number;
   /** Pieces projected onto the table (the piece-less game); null when the pieces are physical. */
   pieces?: PieceOverlay | null;
   /** Single piece highlight (2D board fallback; 3D projector & 3D world view render it in 3D). */
@@ -38,6 +39,24 @@ export interface OverlayInput {
   flip?: boolean;
 }
 
+function drawBoardLight(ctx: CanvasRenderingContext2D, px: number, intensity: number) {
+  const center = 4 * px;
+  const radius = Math.SQRT2 * center; // reach the board's corners
+  const falloff = 2 * px;
+  const outer = radius + falloff;
+  const color = (alpha: number) => `rgba(255,245,224,${alpha * intensity})`;
+
+  // A circular spotlight: full brightness out to the board's corners, then a soft round fade.
+  const gradient = ctx.createRadialGradient(center, center, 0, center, center, outer);
+  const edge = radius / outer;
+  [1, 0.84375, 0.5, 0.15625, 0].forEach((alpha, i) => {
+    gradient.addColorStop(edge + ((1 - edge) * i) / 4, color(alpha));
+  });
+
+  ctx.fillStyle = gradient;
+  ctx.fillRect(center - outer, center - outer, outer * 2, outer * 2);
+}
+
 /**
  * What the projector paints onto the physical board/table, drawn in board coordinates
  * (0..8 squares, plus a margin ring for the menu). Sized 1 unit = `px` pixels.
@@ -54,6 +73,8 @@ export function drawTableOverlay(ctx: CanvasRenderingContext2D, px: number, marg
   const at = (i: number) => { const j = o.flip ? 63 - i : i; return { x: (j % 8) * px, y: Math.floor(j / 8) * px }; };
   const sq = (name: string) => at(sqIndex(name));
   const fill = (name: string, c: string) => { const p = sq(name); ctx.fillStyle = c; ctx.fillRect(p.x, p.y, px, px); };
+
+  if (under && o.boardLight) drawBoardLight(ctx, px, o.boardLight);
 
   const g = o.game;
   if (under && g?.last && o.lastMove !== false) { fill(g.last.from, "rgba(80,160,255,.28)"); fill(g.last.to, "rgba(80,160,255,.45)"); }
@@ -75,8 +96,11 @@ export function drawTableOverlay(ctx: CanvasRenderingContext2D, px: number, marg
   }
   if (over && o.outline) { // frame round the board: calm while all is well, amber when asked to move the bot's piece, red while reconciling
     const col = o.reconcile ? "255,70,90" : o.hint ? "255,190,60" : "90,200,255", glow = 0.55 + 0.25 * Math.sin(t * (o.reconcile ? 8 : 3));
-    ctx.save(); ctx.strokeStyle = `rgba(${col},${glow})`; ctx.lineWidth = px * 0.12; ctx.shadowColor = `rgba(${col},.9)`; ctx.shadowBlur = px * 0.3;
-    ctx.strokeRect(-px * 0.08, -px * 0.08, px * 8.16, px * 8.16); ctx.restore();
+    const width = px * 0.24;
+    const offset = px * 0.25 + width / 2;
+    const frameSize = 8 * px + 2 * offset;
+    ctx.save(); ctx.strokeStyle = `rgba(${col},${glow})`; ctx.lineWidth = width; ctx.shadowColor = `rgba(${col},.9)`; ctx.shadowBlur = px * 0.3;
+    ctx.strokeRect(-offset, -offset, frameSize, frameSize); ctx.restore();
   }
 
   if (o.insight?.squares.length) { // a named idea: soft violet fill, a breathing outline, and its name on the first square

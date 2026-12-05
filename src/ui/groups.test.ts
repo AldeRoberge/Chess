@@ -18,7 +18,17 @@ describe("sections in the editor", () => {
     ed.organize();
     expect(sections().map((s) => s.querySelector(".ne-gname")!.textContent)).toEqual(["Demo & input", "Analysis", "Output: sound & narration"]);
     expect(sections()[1].style.getPropertyValue("--g")).toMatch(/^#/); expect(changed).toBe(1);
-    expect(g.nodes.get("a")!.y).toBeLessThan(g.nodes.get("b")!.y);
+    expect(g.nodes.get("a")!.x).toBeLessThan(g.nodes.get("b")!.x);
+  });
+  it("Organize frames the whole patch afterwards instead of zooming in on the first node", () => {
+    Object.defineProperties(ed.root, { clientWidth: { value: 800, configurable: true }, clientHeight: { value: 600, configurable: true } });
+    ed.organize();
+    const { x, y, k } = ed.getView();
+    expect(k).toBeLessThan(0.85); // the chain is wider than one screen, so it pulls back
+    for (const s of g.groups) {
+      expect(s.x * k + x).toBeGreaterThanOrEqual(-1); expect((s.x + s.w) * k + x).toBeLessThanOrEqual(801);
+      expect(s.y * k + y).toBeGreaterThanOrEqual(-1); expect((s.y + s.h) * k + y).toBeLessThanOrEqual(601);
+    }
   });
   it("Add section wraps the selected nodes, or the middle of the view, and starts renaming", () => {
     ed.addGroup(); expect(g.groups).toHaveLength(1); expect(document.querySelector(".ne-gedit")).toBeTruthy();

@@ -33,6 +33,8 @@ export const bus = {
   reconcile: null as { from: string; to: string; wrong: string } | null,
   /** Draw a light outline around the board (the human-versus-online-bot demo). */
   outline: false,
+  boardOutline: null as object | null,
+  boardLight: null as { intensity: number } | null,
   clock: null as ClockEstimate | null,
   /** What the projector should show of the clock; set by the Clock Overlay node. */
   clockView: null as ClockView | null,

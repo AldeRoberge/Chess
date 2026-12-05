@@ -96,6 +96,8 @@ describe("returning launch", () => {
     expect(from("projection.players", "game")).toBe(tracker.id);
     expect(from("projection.trackerPreview", "game")).toBe(tracker.id);
     expect(from("projection.pieceHighlight", "game")).toBe(tracker.id);
+    expect(from("projection.boardOutline", "game")).toBe(tracker.id);
+    expect(from("projection.boardLight", "game")).toBe(tracker.id);
     expect(from("projection.elo", "director")).toBe(director.id);
     expect(from("projection.timer", "clock")).toBe(find("clock.reader").id);
     expect(from("clock.reader", "game")).toBe(tracker.id);
@@ -184,7 +186,7 @@ describe("running", () => {
     finishSetup(); const app = quiet(boot(root)); const tabs = [...root.querySelectorAll<HTMLElement>("#tabs button")];
     app.step(1000); expect(root.querySelector("#dock .table")).toBeTruthy(); tabs[1].click(); expect(root.querySelector("#dock .world")).toBeTruthy(); app.step(1100); tabs[2].click(); expect(root.querySelector("#dock .log")).toBeTruthy(); app.step(1200);
     bus.scene = initialSceneState(); bus.game = { last: null, lifted: undefined, diff: [], status: "synced" } as any; app.step(2000); app.step(2050);
-    const sent = Chan.all.flatMap((c) => c.sent).filter((m) => m.type === "state"); expect(sent.length).toBeGreaterThanOrEqual(1); expect(sent[0].overlay.game).toMatchObject({ status: "synced" });
+    const sent = Chan.all.flatMap((c) => c.sent).filter((m) => m.type === "state"); expect(sent.at(-1)?.overlay.game).toMatchObject({ status: "synced" });
     bus.game = null; app.step(3000); expect(Chan.all.flatMap((c) => c.sent).filter((m) => m.type === "state").at(-1).overlay.game).toBeNull();
   });
   it("the Sit/stand control seats the virtual player in the patch", () => {
@@ -327,7 +329,9 @@ describe("workflows", () => {
     (document.getElementById("workflows") as HTMLButtonElement).click();
     expect(document.querySelectorAll(".wf-row")).toHaveLength(WORKFLOWS.length);
     [...document.querySelectorAll<HTMLElement>(".wf-row")].find((r) => r.querySelector("b")!.textContent === WORKFLOWS[0].name)!.querySelector("button")!.click(); // the modular demo is listed first, so pick by name
-    expect(app.graph.nodes.size).toBe(11); expect(listBackups()[0].reason).toContain("Before workflow");
+    expect(app.graph.nodes.size).toBe(13);
+    expect([...app.graph.nodes.values()].map((node) => node.type)).toEqual(expect.arrayContaining(["projection.boardOutline", "projection.boardLight"]));
+    expect(listBackups()[0].reason).toContain("Before workflow");
     window.dispatchEvent(new KeyboardEvent("keydown", { key: "z", ctrlKey: true })); expect(app.graph.nodes.size).toBe(before);
   });
   it("Open workflow file goes through the same import path", async () => {

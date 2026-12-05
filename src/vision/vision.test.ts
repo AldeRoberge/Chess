@@ -268,6 +268,13 @@ function boardPaint(corners: { x: number; y: number }[], colour: (sq: number, u:
 
 const obs = (cam: string, occ: number, white: number, extra: Partial<SquareObs> = {}): SquareObs => ({ cam, t: 1000, quality: 1, weight: 1, occ: new Float32Array(64).fill(occ), white: new Float32Array(64).fill(white), motion: 0, handSquares: new Uint8Array(64), ...extra });
 
+/** 13-class probabilities, the same on every square: `first` at `p`, then `second` at `p2`, the rest empty. */
+const typesFor = (first: number, p: number, second = -1, p2 = 0): Float32Array => {
+  const t = new Float32Array(64 * 13);
+  for (let sq = 0; sq < 64; sq++) { t[sq * 13] = Math.max(0, 1 - p - (second >= 0 ? p2 : 0)); t[sq * 13 + first] = p; if (second >= 0) t[sq * 13 + second] = p2; }
+  return t;
+};
+
 /** The start position as a camera reads it: black on the top two rows, white on the bottom two, `turned` for a camera whose corners are turned half way. */
 const startObs = (cam: string, turned = false): SquareObs => {
   const occ = new Float32Array(64), white = new Float32Array(64).fill(0.5);
@@ -345,6 +352,45 @@ describe("Fusion", () => {
     f.fuse([good, good2, obs("C", 0.05, 0.1, { motion: 0.9 })], 1000);
     expect(f.reliability.get("C")).toBe(before);
     expect(f.lastSeen.get("A")).toBe(1000);
+  });
+  it("fuses piece-type opinions and scales them to the fused occupancy and colour", () => {
+    const b = new Fusion().fuse([
+      obs("A", 0.97, 0.95, { types: typesFor(2, 0.7, 3, 0.2) }), // white knight, some bishop
+      obs("B", 0.95, 0.9, { types: typesFor(2, 0.6, 3, 0.3) }),
+    ], 1000);
+    expect(b.types).toHaveLength(64 * 13);
+    const t = b.types!, sq = 0;
+    expect(t[sq * 13]).toBeCloseTo(1 - b.occ[sq], 4);
+    let total = 0, whiteMass = 0;
+    for (let c = 0; c < 13; c++) total += t[sq * 13 + c];
+    for (let k = 0; k < 6; k++) whiteMass += t[sq * 13 + 1 + k];
+    expect(total).toBeCloseTo(1, 4);
+    expect(whiteMass).toBeCloseTo(b.occ[sq] * b.white[sq], 4);
+    expect(t[sq * 13 + 2]).toBeGreaterThan(t[sq * 13 + 3]); // both cameras prefer the knight
+    expect(t[sq * 13 + 2]).toBeGreaterThan(t[sq * 13 + 8]); // the white knight beats the black one
+  });
+  it("keeps rival type opinions from different cameras, such as a white and a black knight", () => {
+    const b = new Fusion().fuse([
+      obs("A", 0.98, 0.9, { types: typesFor(2, 0.9) }), // white knight
+      obs("B", 0.98, 0.1, { types: typesFor(8, 0.9) }), // black knight
+    ], 1000);
+    const t = b.types!, base = 0; // the colours are close to a tie, so both types stay visible
+    expect(t[base + 2]).toBeGreaterThan(0.2);
+    expect(t[base + 8]).toBeGreaterThan(0.2);
+  });
+  it("turns a camera's piece-type opinions with its squares", () => {
+    const fusion = new Fusion(), b = startObs("B", true);
+    b.types = new Float32Array(64 * 13); // only square 4 is typed: a white bishop
+    b.types[4 * 13] = 0.1; b.types[4 * 13 + 3] = 0.9;
+    const turned = fusion.orient([startObs("A"), b])[1];
+    expect(turned.types![59 * 13 + 3]).toBeCloseTo(0.9, 4); // square 4 ends up on 59
+    expect(turned.types![59 * 13]).toBeCloseTo(0.1, 4);
+    expect(turned.types![4 * 13 + 3]).toBe(0); // and nothing was left behind
+  });
+  it("leaves the type unknown when no camera reads piece types", () => {
+    expect(new Fusion().fuse([obs("A", 0.9, 0.9)], 1000).types).toBeUndefined();
+    const b = new Fusion().fuse([obs("A", 0.9, 0.9), obs("B", 0.9, 0.9, { types: typesFor(5, 0.8) })], 1000);
+    expect(b.types).toHaveLength(64 * 13); // one typed camera is enough
   });
 });
 

@@ -370,4 +370,34 @@ const trackerPreview: NodeSpec<{ game: TrackerPreview | null }> = {
   },
 };
 
-export const projectedPlugin: Plugin = { id: "projected", name: "Projected pieces", register: (r) => { r.register(hands); r.register(touch); r.register(virtual); r.register(dragDrop); r.register(pieces); r.register(players); r.register(pieceHighlight); r.register(elo); r.register(trackerPreview); } };
+const boardOutline: NodeSpec<object> = {
+  type: "projection.boardOutline", title: "Board Outline", category: "Output",
+  desc: "Outlines the tracked game board. The border changes color for move hints and corrections.",
+  inputs: [{ id: "game", type: "game" }], outputs: [],
+  params: [{ id: "enabled", kind: "bool", label: "Show board outline", value: true }],
+  init: () => ({}),
+  process({ game }, { params, state }) {
+    if (game && params.enabled) bus.boardOutline = state;
+    else if (bus.boardOutline === state) bus.boardOutline = null;
+  },
+  dispose(state) { if (bus.boardOutline === state) bus.boardOutline = null; },
+};
+
+const boardLight: NodeSpec<{ intensity: number }> = {
+  type: "projection.boardLight", title: "Board Highlight", category: "Output",
+  desc: "Lights the tracked board and surrounding table as a soft circle, fading out towards the table.",
+  inputs: [{ id: "game", type: "game" }], outputs: [],
+  params: [
+    { id: "enabled", kind: "bool", label: "Show soft light", value: true },
+    { id: "intensity", kind: "number", label: "Light intensity", min: 0, max: 1, step: 0.01, value: 0.18 },
+  ],
+  init: () => ({ intensity: 0 }),
+  process({ game }, { params, state }) {
+    state.intensity = Math.max(0, Math.min(1, Number(params.intensity))) || 0;
+    if (game && params.enabled && state.intensity > 0) bus.boardLight = state;
+    else if (bus.boardLight === state) bus.boardLight = null;
+  },
+  dispose(state) { if (bus.boardLight === state) bus.boardLight = null; },
+};
+
+export const projectedPlugin: Plugin = { id: "projected", name: "Projected pieces", register: (r) => { r.register(hands); r.register(touch); r.register(virtual); r.register(dragDrop); r.register(pieces); r.register(players); r.register(pieceHighlight); r.register(elo); r.register(trackerPreview); r.register(boardOutline); r.register(boardLight); } };

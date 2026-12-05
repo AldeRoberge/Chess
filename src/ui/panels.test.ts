@@ -257,6 +257,17 @@ describe("WorldPanel", () => {
   const make = (online = true) => { const { g, cam } = graphWith(online); const p = new WorldPanel(g); void p.view; return { p, g, cam, v: view.made[0], ch: FakeChannel.all[0], status: () => (p as any).status.textContent as string }; };
   const btn = (p: WorldPanel, text: string, nth = 0) => [...p.root.querySelectorAll<HTMLElement>("button, .btn")].filter((b) => b.textContent!.startsWith(text))[nth];
 
+  it("temporarily sends white to the table projector for board detection", () => {
+    const { p, ch, v } = make();
+    const head = v.cfg.projectors.findIndex((projector: { id: string }) => projector.id === "table");
+    expect(head).toBeGreaterThanOrEqual(0);
+    btn(p, "Blackout").click();
+    const restore = p.illuminateBoardDetection();
+    expect(ch.sent.at(-1)).toEqual({ type: "calib", cmd: { kind: "white", head } });
+    restore();
+    expect(ch.sent.at(-1)).toEqual({ type: "calib", cmd: { kind: "black", head } });
+  });
+
   it("builds the 3D view from the saved mapping and lists a rig row per projector", () => {
     const { p, v } = make(); expect(v.cfg.projectors).toHaveLength(3); expect(p.root.querySelectorAll(".rig-row")).toHaveLength(3); expect(p.root.querySelector(".rig-row b")!.textContent).toBe("wall-L");
     p.frame(123); expect(v.renders).toBe(1);

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { boardHover, boardSquareAt, cropFrame, frameHover } from "./hover";
+import { boardHover, boardSquareAt, classRows, cropFrame, frameHover } from "./hover";
 import type { BoardBelief } from "../vision/types";
 
 const START = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
@@ -29,6 +29,19 @@ describe("preview hover", () => {
     const b = belief(); b.occ[60] = 0.02; // e1 looks empty although the game has a king there
     const info = boardHover({ x: 45, y: 75 }, 80, 80, b, { title: "Fusion", fen: START })!;
     expect(info.rows!.find((r) => r.label === "Cameras vs. game")).toMatchObject({ value: "disagree", tone: "bad" });
+  });
+
+  it("shows the leading piece classes, and admits when only the colour is known", () => {
+    const b = belief(), sq = 60, types = new Float32Array(64 * 13); // e1, a white king
+    types[sq * 13] = 0.05; types[sq * 13 + 6] = 0.7; types[sq * 13 + 4] = 0.2;
+    b.types = types;
+    const info = boardHover({ x: 45, y: 75 }, 80, 80, b, { title: "Fusion", fen: START })!;
+    expect(info.rows!.find((r) => r.label === "White king")!.value).toBe("70%");
+    expect(info.rows!.find((r) => r.label === "White rook")!.value).toBe("20%");
+
+    const flat = new Float32Array(64 * 13);
+    for (let k = 0; k < 6; k++) flat[sq * 13 + 1 + k] = 0.1; // one white type is as likely as another
+    expect(classRows(flat, sq)).toMatchObject([{ label: "Piece type", value: "not distinguishable" }]);
   });
 
   it("reads the pixel under the pointer and crops around it", () => {

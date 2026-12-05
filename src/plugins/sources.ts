@@ -10,8 +10,12 @@ import { openStream } from "../setup/devices";
 
 interface WebcamState { video: HTMLVideoElement | null; canvas: HTMLCanvasElement | null; stream: MediaStream | null; starting: boolean; last: number; frame: GrayFrame | null; err: string; frozenUntil: number; res: string; status: string; debug: string; frames: number; dev?: string; wantDev?: string; hasVfc?: boolean; newVideoFrame?: boolean }
 const webcamStatus = (s: WebcamState) => s.err ? "Error" : s.starting || (s.stream && !s.frame) ? "Loading" : s.frame ? "Live" : "Offline";
-/** Capture sizes. The picture is kept at this size (or the camera's own size when that is smaller). The board reader averages it down to 480×360 to sample the squares. */
-const RESOLUTIONS: Record<string, [number, number]> = { "640x480": [640, 480], "960x720": [960, 720], "1280x960": [1280, 960] };
+/** Preferred stream sizes and pixel limits for captured frames. */
+const RESOLUTIONS: Record<string, [number, number]> = {
+  "640x480": [640, 480], "960x720": [960, 720], "1280x720": [1280, 720],
+  "1280x920": [1280, 920], "1280x960": [1280, 960], "1920x1080": [1920, 1080],
+};
+const DEFAULT_RESOLUTION = "1280x920";
 
 /** The Device dropdown's choices, edited in place: the editor rebuilds the list from these arrays each time it opens. */
 const deviceOptions: string[] = [""], deviceLabels: string[] = ["Default camera"];
@@ -83,7 +87,7 @@ const webcam: NodeSpec<WebcamState> = {
     { id: "device", kind: "select", label: "Device", options: deviceOptions, labels: deviceLabels, value: "" },
     { id: "channel", kind: "select", label: "Channel", options: ["luma", "red", "green", "blue"], value: "luma" },
     { id: "fps", kind: "number", label: "FPS", min: 1, max: 30, step: 1, value: 4 },
-    { id: "resolution", kind: "select", label: "Capture resolution", options: Object.keys(RESOLUTIONS), value: "1280x960" },
+    { id: "resolution", kind: "select", label: "Capture resolution", options: Object.keys(RESOLUTIONS), value: DEFAULT_RESOLUTION },
     { id: "sharpen", kind: "number", label: "Sharpen (0 = off)", min: 0, max: 3, step: 0.1, value: 1 },
     // Simulated faults, to test how the pipeline copes with a bad camera. All off by default.
     // Shown as a list: pick a fault from the "Add…" dropdown and it appears with its own sliders.
@@ -105,8 +109,9 @@ const webcam: NodeSpec<WebcamState> = {
     const stop = () => { claimed.delete(state); state.stream?.getTracks().forEach((t) => t.stop()); state.stream = null; state.video = null; state.frame = null; };
     if (!params.online) { if (state.stream) stop(); state.status = "Camera disabled"; state.debug = "Online is off; no frames requested"; setFidelity(null); return { frame: null }; }
     if (!navigator.mediaDevices) { state.err = "Camera API unavailable (requires HTTPS or localhost)"; state.status = "Cannot open camera"; state.debug = state.err; }
-    const [capW, capH] = RESOLUTIONS[String(params.resolution)] ?? RESOLUTIONS["640x480"];
-    if (state.stream && (state.res !== String(params.resolution) || state.wantDev !== String(params.device))) stop(); // a new capture size or device reopens the camera
+    const resolution = String(params.resolution);
+    const [capW, capH] = RESOLUTIONS[resolution] ?? RESOLUTIONS[DEFAULT_RESOLUTION];
+    if (state.stream && (state.res !== resolution || state.wantDev !== String(params.device))) stop(); // a new capture size or device reopens the camera
     if (!state.stream && !state.starting && navigator.mediaDevices) {
       state.starting = true;
       state.status = "Enumerating video devices";
@@ -123,12 +128,12 @@ const webcam: NodeSpec<WebcamState> = {
           state.dev = dev?.label || (want && !/^[0-9a-f]{20,}$/i.test(want) ? want : "") || "default camera";
           state.status = "Requesting camera stream";
           state.debug = `${devices.filter(d => d.kind === "videoinput").length} cameras; ${dev?.label || dev?.deviceId || "default device"}; ${capW}×${capH}. Awaiting getUserMedia (permission/device open; 6s timeout)`;
-          const stream = await openStream({ video: { ...(dev ? { deviceId: { exact: dev.deviceId } } : { facingMode: { ideal: "environment" } }), width: capW, height: capH } });
+          const stream = await openStream({ video: { ...(dev ? { deviceId: { exact: dev.deviceId } } : { facingMode: { ideal: "environment" } }), width: { ideal: capW }, height: { ideal: capH } } });
           state.status = "Starting video playback";
           state.debug = "Stream acquired; attaching srcObject and awaiting video.play()";
           const v = document.createElement("video"); v.setAttribute("playsinline", ""); v.playsInline = true; v.srcObject = stream; v.muted = true; await v.play();
           void refreshDevices(); // names are only known once the camera is allowed
-          state.stream = stream; state.video = v; state.res = String(params.resolution); state.canvas = document.createElement("canvas"); state.err = "";
+          state.stream = stream; state.video = v; state.res = resolution; state.canvas = document.createElement("canvas"); state.err = "";
           const vfc = (v as HTMLVideoElement & { requestVideoFrameCallback?: (cb: () => void) => number }).requestVideoFrameCallback;
           state.hasVfc = typeof vfc === "function";
           state.newVideoFrame = !state.hasVfc;
@@ -162,6 +167,7 @@ const webcam: NodeSpec<WebcamState> = {
         if (canvas.width !== tw || canvas.height !== th) { canvas.width = tw; canvas.height = th; }
         const ctx = canvas.getContext("2d", { willReadFrequently: true })!;
         ctx.imageSmoothingEnabled = tw !== vw || th !== vh;
+        if (ctx.imageSmoothingEnabled) ctx.imageSmoothingQuality = "high";
         const px = span("grab frame (read pixels)", () => { ctx.drawImage(video, 0, 0, tw, th); return ctx.getImageData(0, 0, tw, th).data; });
         const g = new Uint8ClampedArray(tw * th); // a fresh buffer per frame: consumers such as the auto-aligner keep frames across ticks
         // Fake IR reads the red plane (how IR often lands in a colour camera) and beats the channel menu; black and white forces brightness.

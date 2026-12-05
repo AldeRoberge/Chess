@@ -35,7 +35,7 @@ function depths(g: GraphJSON): Map<string, number> {
 
 /**
  * Lays the patch out left to right: each camera feed is its own row, stacked, merging into the game state on the right;
- * everything else sits in horizontal bands by role (input, analysis, game, output), each wrapped in a titled,
+ * every other section then chains on to the right of that (input, analysis, game, output), each wrapped in a titled,
  * coloured section. Moves nodes and replaces `g.groups`; wires and params are untouched.
  */
 export function organize(g: GraphJSON, size?: (id: string) => { w: number; h: number } | null): void {
@@ -75,29 +75,37 @@ export function organize(g: GraphJSON, size?: (id: string) => { w: number; h: nu
       if (chain.length) feeds.push(chain);
     }
   }
-  let y = 30;
+  // Sections chain left to right. The camera stack sets the vertical middle that the rest of the chain follows.
+  const top = 30;
+  let cursorX = 20;
+  let centerY: number | null = null;
   if (feeds.length) {
-    let right = 0, top = y;
+    let right = 20, bottom = top;
     feeds.forEach((chain, i) => {
-      const s = place(chain, feeds.length > 1 ? `Camera ${i + 1}` : "Camera", GROUP_COLORS[1], 20, y, chain.length);
-      right = Math.max(right, s.x + s.w); y += s.h + GAP / 2;
+      const s = place(chain, feeds.length > 1 ? `Camera ${i + 1}` : "Camera", GROUP_COLORS[1], 20, bottom, chain.length);
+      right = Math.max(right, s.x + s.w); bottom = s.y + s.h + GAP / 2;
     });
+    centerY = (top + bottom - GAP / 2) / 2;
     // ...then they merge into the game state, to the right of the cameras
     const merge = g.nodes.filter((x) => !claimed.has(x.id) && /^(vision\.(fuse|stabilize)|game\.tracker)$/.test(x.type));
     if (merge.length) {
       merge.forEach((x) => claimed.add(x.id));
-      const probe = place(merge, "Merge into game state", GROUP_COLORS[2], right + GAP, top, merge.length);
-      const dy = Math.max(0, Math.round((y - GAP / 2 - top - probe.h) / 2));
-      if (dy) { probe.y += dy; merge.forEach((x) => { x.y += dy; }); }
-    }
-    y += GAP / 2;
+      const s = place(merge, "Merge into game state", GROUP_COLORS[2], right + GAP, top, merge.length);
+      const dy = Math.round(centerY - (s.y + s.h / 2));
+      if (dy) { s.y += dy; merge.forEach((x) => { x.y += dy; }); }
+      cursorX = s.x + s.w + GAP;
+    } else cursorX = right + GAP;
   }
 
   for (const role of [...ROLES, OTHER]) {
     const nodes = g.nodes.filter((x) => !claimed.has(x.id) && roleOf(x.type) === role);
     if (!nodes.length) continue;
-    // left to right in pipeline order, wrapping into a new row after WRAP nodes
-    y += place(nodes, role.title, role.color, 20, y, WRAP).h + GAP;
+    // each section is a compact left-to-right block; the next one chains on to its right
+    const s = place(nodes, role.title, role.color, cursorX, top, WRAP);
+    if (centerY === null) centerY = s.y + s.h / 2; // no camera stack: the first section sets the line the rest follow
+    const dy = Math.round(centerY - (s.y + s.h / 2));
+    if (dy) { s.y += dy; nodes.forEach((node) => { node.y += dy; }); }
+    cursorX = s.x + s.w + GAP;
   }
   g.groups = groups;
 }

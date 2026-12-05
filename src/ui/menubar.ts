@@ -71,7 +71,7 @@ const MENUS: MenuDef[] = [
       { id: "selbypass", group: "sel", icon: "bypass", label: "Bypass", check: "box", tip: "Skip the selected nodes without deleting them. Choose it again to turn them back on." },
       { id: "seldel", group: "sel", icon: "trash", label: "Delete", danger: true, tip: "Remove the selected nodes and their wires." },
       { sep: true, group: "graph" },
-      { id: "organize", group: "graph", icon: "grid", label: "Organize workflow", tip: "Lay the workflow out in bands: input, analysis, game, output. Undo with Ctrl+Z." },
+      { id: "organize", group: "graph", icon: "grid", label: "Organize workflow", tip: "Chain the sections left to right: cameras into the game state, then input, analysis, game, output. Undo with Ctrl+Z." },
       { id: "addsec", group: "graph", icon: "frame", label: "Add section", tip: "Wrap the selected nodes (or the middle of the view) in a titled, coloured frame." },
     ],
   },

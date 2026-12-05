@@ -365,6 +365,7 @@ const fuse: NodeSpec<FuseState> = {
   preview: (ctx, w, h, s) => withDetail(ctx, w, h, [120, 120], (pw, ph) => drawBoard(ctx, pw, ph, s.board, { fen: bus.game?.fen }), () => [
     ["cameras", String(s.board?.cams ?? 0)], ...Array.from(s.fusion.turned).filter(([, t]) => t).map(([cam]): DetailRow => [`cam ${cam}`, "turned 180° (white was on top)"]), ["fidelity", s.board ? brief(s.board.fidelity) : "—"], ["hand over", brief(s.board?.handOver)], ["settled", brief(s.board?.settled)],
     ["pieces seen", s.board ? String(Array.from(s.board.occ).filter((v) => v > 0.5).length) : "—"],
+    ["piece types", s.board?.types ? "fused from the cameras that read them" : "not read by any camera"],
     ...(bus.cameras ?? []).map((c): DetailRow => [`cam ${c.id}`, `q ${brief(c.quality)} · rel ${brief(c.reliability)}`])]),
 };
 

@@ -2,7 +2,7 @@ import { averageFrames, enhance, noEnhance, resample } from "./enhance";
 import type { GrayFrame } from "./types";
 
 export interface CleanOptions {
-  /** analysis size the board reader samples (480×360) */
+  /** Output size used for board detection. */
   width: number; height: number;
   /** frames of a still board averaged together (1 = off) */
   keep: number;
@@ -23,7 +23,8 @@ export class FrameCleaner {
   run(frame: GrayFrame, o: CleanOptions): Cleaned {
     const analysis = resample(frame, o.width, o.height);
     const keep = Math.max(1, Math.round(o.keep || 1));
-    if (o.reset) this.recent = [];
+    const previous = this.recent[0];
+    if (o.reset || (previous && (previous.width !== analysis.width || previous.height !== analysis.height))) this.recent = [];
     this.recent.push(analysis);
     if (this.recent.length > keep) this.recent.splice(0, this.recent.length - keep);
     const mean = this.recent.length > 1 ? averageFrames(this.recent) : analysis;

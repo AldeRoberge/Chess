@@ -125,6 +125,22 @@ describe("ai settings", () => {
 });
 
 describe("modular detection demo", () => {
+  it("wires Stockfish Analysis in new and saved modular workflows without duplicating it", async () => {
+    const { buildModularBot, withModularAnalysis } = await import("./modular");
+    const { graph } = buildModularBot(null);
+    const analysis = graph.nodes.find((node) => node.type === "game.analysis")!;
+    const wire = graph.edges.find((edge) => edge.to.node === analysis.id)!;
+    expect(wire).toMatchObject({ from: { node: "tracker", port: "game" }, to: { node: analysis.id, port: "game" } });
+    const saved = {
+      ...graph,
+      nodes: graph.nodes.filter((node) => node !== analysis),
+      edges: graph.edges.filter((edge) => edge !== wire),
+    };
+    const upgraded = withModularAnalysis(saved);
+    expect(upgraded).toEqual(graph);
+    expect(withModularAnalysis(upgraded)).toBe(upgraded);
+  });
+
   it("keeps the rule-based reader in its own section, bypassed, and the neural reader on", async () => {
     const { modularBotGraph } = await import("./modular");
     const { webcamSetup } = await import("../setup/config");

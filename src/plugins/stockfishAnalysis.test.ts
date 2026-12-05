@@ -40,13 +40,14 @@ describe("Stockfish Analysis node", () => {
       principal_variation: [], elapsed_ms: 100,
     };
     searches[0]({ ...reply, fen: new Chess().fen() });
-    await Promise.resolve();
+    await analyze.mock.results[0].value;
     graph.tick(210);
     expect(result()).toBeNull();
     searches[1](reply);
-    await Promise.resolve();
-    graph.tick(280);
-    expect(result()).toEqual(reply);
+    await vi.waitFor(() => {
+      graph.tick(280);
+      expect(result()).toEqual(reply);
+    });
 
     node.params.rerun = true;
     graph.tick(350);

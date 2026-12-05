@@ -446,7 +446,7 @@ export class TablePanel {
     this.adoptTracked();
     this.paintFlip(); this.paintPlay(); this.paintCaption(); this.paintGame(); this.paintBoardAria();
     // The canvas repaints only when something it shows has changed. Time-based animations (dwell rings, the bot's pulse) still refresh every BOARD_HEARTBEAT_MS.
-    const sig: unknown[] = [bus.game, bus.director, bus.board, bus.engineHint, bus.insight, bus.clockView, bus.pieceView, bus.pieceHighlight, bus.playersView, bus.projectorElo, bus.outline, bus.reconcile, bus.botColor, virtualTable.game, virtualTable.hand, virtualTable.carried, virtualTable.pointer, virtualTable.busy, this.sel, this.cursor, this.over, this.drag, this.viewPly, this.pending, this.px, this.margin, disp, vs.render.scale, boardTheme(), flipped()];
+    const sig: unknown[] = [bus.game, bus.director, bus.board, bus.engineHint, bus.insight, bus.clockView, bus.pieceView, bus.pieceHighlight, bus.playersView, bus.projectorElo, bus.outline, bus.boardOutline, bus.boardLight?.intensity, bus.reconcile, bus.botColor, virtualTable.game, virtualTable.hand, virtualTable.carried, virtualTable.pointer, virtualTable.busy, this.sel, this.cursor, this.over, this.drag, this.viewPly, this.pending, this.px, this.margin, disp, vs.render.scale, boardTheme(), flipped()];
     const prev = this.boardSig;
     if (prev && prev.length === sig.length && sig.every((v, i) => v === prev[i]) && now - this.boardAt < BOARD_HEARTBEAT_MS) { this.paintInfo(); return; }
     this.boardSig = sig; this.boardAt = now;
@@ -462,7 +462,7 @@ export class TablePanel {
     if (live && this.sel !== null) { const v = visSq(this.sel); c.fillStyle = th.hi; c.fillRect((v % 8) * px, Math.floor(v / 8) * px, px, px); }
     if (this.cursor !== null) { const v = visSq(this.cursor); c.strokeStyle = "rgba(255,228,92,.95)"; c.lineWidth = 2; c.strokeRect((v % 8) * px + 2, Math.floor(v / 8) * px + 2, px - 4, px - 4); }
     c.restore();
-    const ov = { game: bus.game, director: bus.director, hint: bus.engineHint, insight: bus.insight, clock: bus.clockView, pieces: bus.pieceView, pieceHighlight: bus.pieceHighlight, players: bus.playersView, elo: bus.projectorElo, outline: bus.outline, reconcile: bus.reconcile, lastMove: disp.lastMove, hints: disp.hints, flip: disp.flip };
+    const ov = { game: bus.game, director: bus.director, hint: bus.engineHint, insight: bus.insight, clock: bus.clockView, pieces: bus.pieceView, pieceHighlight: bus.pieceHighlight, players: bus.playersView, elo: bus.projectorElo, outline: bus.outline || !!bus.boardOutline, boardLight: bus.boardLight?.intensity, reconcile: bus.reconcile, lastMove: disp.lastMove, hints: disp.hints, flip: disp.flip };
     drawTableOverlay(c, px, m, ov, now / 1000, false, "under"); // square tints sit under the pieces
     c.save(); c.translate(m * px, m * px);
     c.font = `700 ${px * 0.28}px Arial, sans-serif`; c.textBaseline = "top"; c.textAlign = "left"; c.lineWidth = Math.max(2, px * 0.06); c.strokeStyle = "rgba(0,0,0,.75)"; c.fillStyle = "#f7f4ee";
@@ -703,6 +703,21 @@ export class WorldPanel {
   private showProjection = false;
   private lastState: OutMsg | null = null;
   private lastCalib: CalibCmd | null = null;
+  illuminateBoardDetection() {
+    const table = this.cfg.projectors.findIndex((p) => p.id === "table");
+    const head = table >= 0 ? table : 0;
+    const previous = this.lastCalib;
+    const white: CalibCmd = { kind: "white", head };
+    this.calib(white);
+    return () => {
+      if (this.lastCalib !== white) return;
+      this.lastCalib = previous;
+      const cmd = previous && (previous.head == null || previous.head === head)
+        ? { ...previous, head }
+        : { kind: "end" as const, head };
+      this.ch.postMessage({ type: "calib", cmd });
+    };
+  }
   private apply() { saveMapping(this.cfg); this._view?.setMapping(this.cfg); this.ch.postMessage({ type: "mapping" }); }
   private calib(cmd: CalibCmd) {
     if (cmd.kind === "end") this.lastCalib = null;

@@ -75,6 +75,21 @@ describe("openQuadEditor", () => {
     nb.click(); expect(nb.textContent).toBe("No camera frame");
   });
 
+  it("lights the projector while waiting for board detection and restores it on stop or close", () => {
+    const restore = vi.fn();
+    const illuminateBoardDetection = vi.fn(() => restore);
+    open({ names: ["a8", "h8", "h1", "a1"], illuminateBoardDetection });
+    const auto = [...document.querySelectorAll<HTMLButtonElement>(".qe-btn")].find((b) => b.textContent === "Auto detect")!;
+    auto.click();
+    expect(illuminateBoardDetection).toHaveBeenCalledTimes(1);
+    expect(auto.textContent).toBe("Stop");
+    auto.click();
+    expect(restore).toHaveBeenCalledTimes(1);
+    auto.click();
+    key("Escape");
+    expect(restore).toHaveBeenCalledTimes(2);
+  });
+
   it("falls back to a 320x240 canvas without a frame and skips the grid when grid <= 1", () => {
     const { cv } = open({ frame: () => null, grid: 1 });
     expect(cv.height).toBe(540); raf.shift()!(0);

@@ -219,7 +219,7 @@ describe("pan and zoom", () => {
     ptr(ed.root, "pointermove", 500, 500); ed.frame(0); expect(world.style.transform).toContain("translate(70px, 80px)"); // no longer dragging
     ed.root.dispatchEvent(Object.assign(new Event("wheel", { cancelable: true, bubbles: true }), { deltaY: -100, clientX: 400, clientY: 300 })); ed.frame(0); expect(world.style.transform).toContain("scale(0.935)");
     for (let i = 0; i < 40; i++) ed.root.dispatchEvent(Object.assign(new Event("wheel", { cancelable: true, bubbles: true }), { deltaY: -100, clientX: 0, clientY: 0 })); ed.frame(0); expect(world.style.transform).toContain("scale(1.6)");
-    for (let i = 0; i < 80; i++) ed.root.dispatchEvent(Object.assign(new Event("wheel", { cancelable: true, bubbles: true }), { deltaY: 100, clientX: 0, clientY: 0 })); ed.frame(0); expect(world.style.transform).toContain("scale(0.3)");
+    for (let i = 0; i < 80; i++) ed.root.dispatchEvent(Object.assign(new Event("wheel", { cancelable: true, bubbles: true }), { deltaY: 100, clientX: 0, clientY: 0 })); ed.frame(0); expect(world.style.transform).toContain("scale(0.1)");
   });
   it("zooms in small steps for trackpad deltas and pinches with two fingers", () => {
     const { ed } = setup(); const world = ed.root.querySelector<HTMLElement>(".ne-world")!;

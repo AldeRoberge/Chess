@@ -11,7 +11,7 @@ import { collectFrame } from "../vision/collect";
 import { FrameCleaner, type Cleaned } from "../vision/cleaner";
 import { cleanPool } from "../vision/cleanPool";
 import { BoardSampler, defaultSamplerConfig } from "../vision/sampler";
-import { agreement, blendReadings, legalLetters, pieceCount, readingFromProbs, squareConf, type BlendResult, type FlatBoard, type Reading } from "../vision/readings";
+import { agreement, blendReadings, legalLetters, pieceCount, readingFromProbs, squareConf, typesFromPresence, type BlendResult, type FlatBoard, type Reading } from "../vision/readings";
 import { AutoAligner, evaluate } from "../ui/autoAlign";
 import { recallCorners, rememberCorners } from "../vision/cornerMemory";
 import { extractLocatedView, VIEW_SIDE, type BoardView } from "../vision/boardView";
@@ -25,7 +25,7 @@ import { autoCalibrate, stopCalibration } from "./vision";
 import { sqName, type GrayFrame, type SquareObs } from "../vision/types";
 import { FRAME_H, FRAME_W, RIGS, rigCorners } from "../sim/rigs";
 import { brief, confColor, drawFrame, fmtCorners, frameProbe, frameScale, looksLikeStartEither, parseCorners, probeChange, PROBE_CHANGED_PCT, withDetail, type DetailRow } from "./shared";
-import { boardSquareAt, isLightSquare, markSquares, pct, tone, visualSize } from "./hover";
+import { boardSquareAt, classRows, isLightSquare, markSquares, pct, tone, visualSize } from "./hover";
 
 /**
  * The camera-to-board pipeline as separate nodes, one idea each, every one showing what it does:
@@ -135,6 +135,7 @@ function squareHover(p: { x: number; y: number }, w: number, h: number, r: Readi
     { label: "Sure of it", value: pct(c), bar: c, tone: tone(c) },
     { label: "A piece is here", value: pct(occ), bar: occ },
     ...(occ > 0.5 ? [{ label: "Piece is white", value: pct(white), bar: white } as TipRow] : []),
+    ...(occ > 0.5 ? classRows(r.types, q) : []),
     ...(extra?.(q) ?? []),
   ];
   return { title: sqName(q), tag: title, color: "#35e0b4", body, rows, mark: (ctx) => markSquares(ctx, v.w, v.h, q) };
@@ -173,11 +174,13 @@ function boardStats(img: Float32Array): { quality: number; mean: Float32Array } 
 // ---------------------------------------------------------------- Clean Picture
 interface CleanState { cleaner: FrameCleaner; key: string; inflight: number; epoch: number; ready: Cleaned | null; raw: GrayFrame | null; out: GrayFrame | null; probe: number[] | null; motion: number; ms: number }
 let cleanSeq = 0;
+const CLEAN_HD_WIDTH = 1920, CLEAN_HD_HEIGHT = 1080;
 const clean: NodeSpec<CleanState> = {
   type: "vision.clean", title: "Clean Picture", category: "Vision",
-  desc: "Shrinks the camera picture to the size the readers use, removes sensor noise (median filter) and averages the last few frames of a still board. Averaging restarts whenever something moves.",
+  desc: "Keeps more detail from HD cameras, removes sensor noise and averages still frames. Averaging restarts whenever something moves.",
   inputs: [{ id: "frame", type: "frame" }], outputs: [{ id: "frame", type: "frame" }],
   params: [
+    { id: "resolution", kind: "select", label: "Processing resolution", options: ["detail", "standard"], labels: [`HD (up to ${CLEAN_HD_WIDTH}×${CLEAN_HD_HEIGHT})`, "Standard (480×360)"], value: "detail" },
     { id: "clean", kind: "bool", label: "Remove noise", value: true },
     { id: "average", kind: "number", label: "Average frames", min: 1, max: 8, step: 1, value: 4 },
   ],
@@ -189,7 +192,11 @@ const clean: NodeSpec<CleanState> = {
       // how much changed since the last picture, from a block-averaged sample: a hand or a moved piece must not be averaged into the still board
       const probe = frameProbe(frame), d = probeChange(state.probe, probe);
       state.probe = probe; state.motion = d; state.raw = frame;
-      const opts = { width: FRAME_W, height: FRAME_H, keep: Number(params.average), clean: !!params.clean, reset: d > PROBE_CHANGED_PCT };
+      const scale = Math.min(1, CLEAN_HD_WIDTH / frame.width, CLEAN_HD_HEIGHT / frame.height);
+      const high = params.resolution === "detail" && frame.width > FRAME_W && frame.height > FRAME_H;
+      const width = high ? Math.round(frame.width * scale) : FRAME_W;
+      const height = high ? Math.round(frame.height * scale) : FRAME_H;
+      const opts = { width, height, keep: Number(params.average), clean: !!params.clean, reset: d > PROBE_CHANGED_PCT };
       const pool = cleanPool(), t0 = performance.now();
       if (!pool.supported) { state.ready = state.cleaner.run(frame, opts); state.ms = performance.now() - t0; }
       else {
@@ -298,7 +305,7 @@ const flatten: NodeSpec<FlatState> = {
 interface BrightState { sampler: BoardSampler; of: GrayFrame | null; obs: SquareObs | null; reading: Reading | null; flat: FlatBoard | null; cornersKey: string; autoDone: boolean; calT: number; calTries: number; settings: string; ms: number }
 const brightness: NodeSpec<BrightState> = {
   type: "vision.brightness", title: "Brightness Reader", category: "Vision",
-  desc: "A hand-written rule reader, no learning. It compares each square's brightness and texture with what that square looks like empty, and with its own corners. It also watches for hands and moving pieces.",
+  desc: "A hand-written rule reader, no learning. It compares each square's brightness and texture with what that square looks like empty, and with its own corners. It also watches for hands and moving pieces. It reports how sure it is of a piece's colour, but leaves the type open.",
   inputs: [{ id: "flat", type: "flat" }], outputs: [{ id: "reading", type: "reading" }],
   params: [
     { id: "threshold", kind: "number", label: "Piece sensitivity", min: 0.15, max: 0.6, step: 0.01, value: 0.22 },
@@ -336,7 +343,7 @@ const brightness: NodeSpec<BrightState> = {
     if (img !== state.of || !state.obs) { const t0 = performance.now(); state.of = img; state.obs = s.read(img, 1); state.ms = performance.now() - t0; }
     const o = state.obs;
     // the reading only changes with a new picture: keep the same object so downstream nodes and previews can tell nothing changed
-    if (!state.reading || state.reading.occ !== o.occ || state.reading.t !== f.t) state.reading = { cam: f.cam, t: f.t, source: "brightness", occ: o.occ, white: o.white, quality: o.quality, motion: o.motion, handSquares: o.handSquares };
+    if (!state.reading || state.reading.occ !== o.occ || state.reading.t !== f.t) state.reading = { cam: f.cam, t: f.t, source: "brightness", occ: o.occ, white: o.white, types: typesFromPresence(o.occ, o.white), quality: o.quality, motion: o.motion, handSquares: o.handSquares };
     setFidelity(o.quality * (1 - Math.min(1, o.motion * 4)));
     return { reading: state.reading };
   },
@@ -666,7 +673,7 @@ const observe: NodeSpec<ObserveState> = {
     if (!r) { state.obs = null; state.reading = null; setFidelity(null); return { obs: null }; }
     const quality = r.quality ?? 0.8, motion = r.motion ?? 0;
     state.reading = r;
-    state.obs = { cam: r.cam, t: r.t, quality, weight: Number(params.weight), occ: r.occ, white: r.white, motion, handSquares: r.handSquares ?? new Uint8Array(64) };
+    state.obs = { cam: r.cam, t: r.t, quality, weight: Number(params.weight), occ: r.occ, white: r.white, types: r.types, motion, handSquares: r.handSquares ?? new Uint8Array(64) };
     setFidelity(quality * (1 - Math.min(1, motion * 4)));
     return { obs: state.obs };
   },

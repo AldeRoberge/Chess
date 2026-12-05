@@ -55,7 +55,32 @@ export function modularBotGraph(cameras: CameraSetup[], elo: number, color = "b"
   wire("e5", "session", "director", "engine", "director");
   groups.push({ id: "gb", title: "Board analysis", color: "#ffd35a", x: col(0) - 24, y: by - 64, w: STEP * 2 - 20, h: 520 });
   groups.push({ id: "gg", title: "Game", color: "#9a78e0", x: col(3) - 24, y: by - 64, w: STEP * 3 - 20, h: 520 });
-  return withDefaultProjection({ nodes, edges, groups });
+  return withModularAnalysis(withDefaultProjection({ nodes, edges, groups }));
+}
+
+/** Wire analysis into the modular workflow, including saves made before the node was added. */
+export function withModularAnalysis(graph: GraphJSON): GraphJSON {
+  const gameGroup = graph.groups?.find((group) => group.id === "gg" && group.title === "Game");
+  const tracker = graph.nodes.find((node) => node.id === "tracker" && node.type === "game.tracker");
+  const engine = graph.nodes.find((node) => node.id === "engine" && node.type === "game.engine");
+  if (!gameGroup || !tracker || !engine || graph.nodes.some((node) => node.type === "game.analysis")) return graph;
+  if (!graph.edges.some((edge) => edge.from.node === tracker.id && edge.from.port === "game" && edge.to.node === engine.id && edge.to.port === "game")) return graph;
+
+  const ids = new Set([...graph.nodes, ...graph.edges, ...(graph.groups ?? [])].map(({ id }) => id));
+  const uniqueId = (base: string) => {
+    let id = base;
+    for (let i = 2; ids.has(id); i++) id = `${base}-${i}`;
+    return id;
+  };
+  const y = tracker.y;
+  const rowNodes = graph.nodes.filter((node) => node.y < y + 240 && node.y + (node.h ?? 540) > y);
+  const x = Math.max(gameGroup.x + gameGroup.w, ...rowNodes.map((node) => node.x + (node.w ?? 300))) + 24;
+  const analysis: NodeInstance = { id: uniqueId("analysis"), type: "game.analysis", x, y, w: 300, params: {} };
+  return {
+    ...graph,
+    nodes: [...graph.nodes, analysis],
+    edges: [...graph.edges, { id: uniqueId("to-stockfish-analysis"), from: { node: tracker.id, port: "game" }, to: { node: analysis.id, port: "game" } }],
+  };
 }
 
 /** A physical camera per settings entry, each with its own detection chain; everything after that is shared. */

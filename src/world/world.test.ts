@@ -73,6 +73,15 @@ describe("table overlay", () => {
     drawTableOverlay(c, 40, 3, { game: null, director: null, hint: null }, 0); expect(clear).toHaveBeenCalled(); expect(fill).not.toHaveBeenCalled();
     clear.mockClear(); drawTableOverlay(c, 40, 3, { game: null, director: null, hint: null }, 0, false); expect(clear).not.toHaveBeenCalled();
   });
+  it("lights the board as a soft circle reaching its corners", () => {
+    const c = ctx(), fill = vi.spyOn(c, "fillRect");
+    const radial = vi.spyOn(c, "createRadialGradient"), edge = vi.spyOn(c, "createLinearGradient");
+    drawTableOverlay(c, 40, 3, { game: null, director: null, hint: null, boardLight: 0.18 }, 0);
+    const radius = Math.SQRT2 * 160, outer = radius + 80; // board centre 4 squares in, corners at 4√2 squares
+    expect(edge).not.toHaveBeenCalled();
+    expect(radial).toHaveBeenCalledWith(160, 160, 0, 160, 160, outer);
+    expect(fill).toHaveBeenCalledWith(160 - outer, 160 - outer, outer * 2, outer * 2);
+  });
   it("highlights the last move, a lifted piece, illegal squares (pulsing), and the engine's hint with an arrow", () => {
     const c = ctx(), fill = vi.spyOn(c, "fillRect"), stroke = vi.spyOn(c, "strokeRect"), line = vi.spyOn(c, "lineTo");
     drawTableOverlay(c, 40, 3, { game: game({ last: { from: "e2", to: "e4" } as any, lifted: "g1", status: "illegal", diff: [10, 20] }), director: null, hint: { from: "e7", to: "e5" } }, 1.3);
