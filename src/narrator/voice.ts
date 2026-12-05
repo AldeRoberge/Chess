@@ -217,7 +217,6 @@ export const VOICESTUDIO_PROVIDER: TtsProvider = {
     });
   },
 };
-export const TTS_PROVIDERS: TtsProvider[] = [BROWSER_PROVIDER, ELEVENLABS_PROVIDER, VOICESTUDIO_PROVIDER];
 
 export function speak(text: string, who: Speaker, s: VoiceSettings, interrupt = false) {
   if (!speechReady) return;
