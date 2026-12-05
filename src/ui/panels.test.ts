@@ -262,7 +262,7 @@ describe("WorldPanel", () => {
     p.frame(123); expect(v.renders).toBe(1);
   });
   it("toggles frusta and projected content on the view, and can restore the default room", () => {
-    const { p, v } = make(); const [frusta, content] = p.root.querySelectorAll<HTMLInputElement>(".chk input");
+    const { p, v } = make(); const [frusta, content] = p.root.querySelectorAll<HTMLInputElement>(".world-options input");
     frusta.checked = false; frusta.dispatchEvent(new Event("change")); expect(v.showFrusta).toBe(false);
     content.checked = false; content.dispatchEvent(new Event("change")); expect(v.showProjection).toBe(false); expect(v.mappings.length).toBe(1);
     btn(p, "Default room").click(); expect(v.mappings.length).toBe(2); expect(loadMapping().surfaces).toHaveLength(6); expect(FakeChannel.all[0].sent.at(-1)).toEqual({ type: "mapping" });
@@ -282,10 +282,19 @@ describe("WorldPanel", () => {
     btn(p, "Open output", 1).click(); expect(open).toHaveBeenCalledWith("?output=1", "cx-out-1", expect.stringContaining("popup")); p.post({ type: "state" }); expect(ch.sent.at(-1)).toEqual({ type: "state" });
     ch.onmessage!({ data: { type: "size", index: 1, w: 1280, h: 720 } }); ch.onmessage!({ data: { type: "other" } }); expect((p as any).projSize.get(1)).toEqual({ w: 1280, h: 720 });
   });
-  it("auto-calibration refuses without an open output window or without an online webcam", async () => {
+  it("shows the output prerequisite above the room preview", async () => {
     const { p, status } = make(); btn(p, "Auto-calibrate").click(); await tick(); expect(status()).toContain("Open the output window");
+    expect(p.root.querySelector('[role="status"]')?.nextElementSibling).toBe(p.root.querySelector(".world-cv"));
     vi.spyOn(window, "open").mockReturnValue({ closed: true } as any); btn(p, "Open output").click(); btn(p, "Auto-calibrate").click(); await tick(); expect(status()).toContain("Open the output window"); // closed window
-    const off = make(false); vi.spyOn(window, "open").mockReturnValue({ closed: false } as any); btn(off.p, "Open output").click(); btn(off.p, "Auto-calibrate").click(); await tick(); expect(off.status()).toContain("Webcam node Online");
+  });
+  it("opens calibration with an offline webcam and lets the user turn it online", () => {
+    const { p, cam, ch } = make(false);
+    ch.onmessage!({ data: { type: "size", index: 0, w: 1920, h: 1080 } });
+    btn(p, "Auto-calibrate").click();
+    expect(cam.params.online).toBe(false);
+    btn(p, "Turn online").click();
+    expect(cam.params.online).toBe(true);
+    btn(p, "Close").click();
   });
   it("recognizes an already-open output window over BroadcastChannel after a rebuild", async () => {
     const { p, ch } = make();
@@ -311,7 +320,8 @@ describe("WorldPanel", () => {
   });
   it("runs the 12-dot calibration sequence and stores a verified homography fit", async () => {
     vi.useFakeTimers(); vi.spyOn(window, "open").mockReturnValue({ closed: false } as any);
-    const { p, g, cam, ch, status } = make(); btn(p, "Open output").click();
+    const { p, g, ch, status } = make(); btn(p, "Open output").click();
+    const cam = g.addNode("source.webcam", 0, 0, { online: true });
     ch.onmessage!({ data: { type: "size", index: 0, w: 1920, h: 1080 } });
     const truth = solveHomography([{ x: 0, y: 0 }, { x: 1920, y: 0 }, { x: 1920, y: 1080 }, { x: 0, y: 1080 }], [{ x: 80, y: 60 }, { x: 560, y: 50 }, { x: 540, y: 400 }, { x: 100, y: 420 }]), inv = invertH(truth);
     const mk = (f: (x: number, y: number) => number) => { const d = new Uint8ClampedArray(640 * 480); for (let y = 0; y < 480; y++) for (let x = 0; x < 640; x++) d[y * 640 + x] = f(x, y); return { width: 640, height: 480, data: d, t: performance.now() }; };
@@ -325,11 +335,18 @@ describe("WorldPanel", () => {
           : mk(() => 4),
       });
     }, 250);
-    btn(p, "Auto-calibrate").click(); expect(p.root.querySelector('[aria-label="Live camera preview"]')).toBeTruthy(); btn(p, "Start calibration").click();
+    btn(p, "Auto-calibrate").click(); expect(p.root.querySelector('[aria-label="Live camera preview"]')).toBeTruthy();
+    expect(p.root.querySelector<HTMLSelectElement>('[aria-label="Calibration camera"]')?.value).toBe(cam.id);
+    btn(p, "Start calibration").click();
     await vi.advanceTimersByTimeAsync(3400 * 35);
     expect(status()).toMatch(/Calibrated \(Dots\): 12\/12/); expect(loadMapping().calibration["wall-L"].camToProj).toHaveLength(9);
     expect(loadMapping().calibration["wall-L"].projSize).toEqual({ w: 1920, h: 1080 });
     expect(ch.sent.filter(m => m.type === "calib" && m.cmd.kind === "dot").length).toBeGreaterThanOrEqual(12);
+    const log = p.root.querySelector(".projector-calibration pre")?.textContent;
+    expect(log).toMatch(/Output #\d+: sending dot/);
+    expect(log).toMatch(/Capture #\d+ \(white\): Stable frame.*fresh=/);
+    expect(log).toContain("Board detector: source=");
+    expect(log).toContain("Calibrated (Dots): 12/12");
     clearInterval(tracker); btn(p, "Close").click();
   });
   it("imports an OBJ room scan, recentres it on the floor, and maps its planes", async () => {
@@ -350,7 +367,7 @@ describe("WorldPanel", () => {
     gltf.scene = mesh([0, 0, 0, 1, 1, 1, 2, 0, 5]); await send("tiny.gltf"); await vi.waitFor(() => expect(status()).toContain("No planar surfaces"));
     gltf.scene = new THREE.Group(); await send("empty.glb");
   });
-  it("ignores a file input event with no file", () => { const { p, status } = make(); const input = p.root.querySelector<HTMLInputElement>("input[type=file]")!; Object.defineProperty(input, "files", { value: [], configurable: true }); input.dispatchEvent(new Event("change")); expect(status()).toContain("output window"); });
+  it("ignores a file input event with no file", () => { const { p, status } = make(); const before = status(); const input = p.root.querySelector<HTMLInputElement>("input[type=file]")!; Object.defineProperty(input, "files", { value: [], configurable: true }); input.dispatchEvent(new Event("change")); expect(status()).toBe(before); });
   it("uses a saved mapping when there is one", () => { const m = defaultMapping(); m.projectors = m.projectors.slice(0, 1); localStorage.setItem("cx.mapping.v1", JSON.stringify(m)); const { p } = make(); expect(p.root.querySelectorAll(".rig-row")).toHaveLength(1); });
   it("exposes the scene for completeness", () => { expect(initialSceneState().scene).toBe("cavern"); });
   it("provides shortcuts to outline board (O), highlight board (H), and show detected table grid (G)", () => {

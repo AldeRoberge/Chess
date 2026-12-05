@@ -1,5 +1,5 @@
 import { boardGain, pixel, TARGET_MEAN } from "./squareCrops";
-import { boardToImage } from "./homography";
+import { applyH, boardToImage } from "./homography";
 import type { GrayFrame, Pt } from "./types";
 
 /** What the Mask Board node hands on: the masked view and where it came from. */
@@ -7,6 +7,8 @@ export interface BoardView {
   cam: string;
   t: number;
   img: Float32Array;
+  /** Square centres in masked-view pixels, interleaved x/y with a8 first. */
+  centres: Float32Array;
   /** Picture-level quality (0..1) carried from the flattened board. */
   quality?: number;
   /** Fraction of squares that changed since the previous board (0..1). */
@@ -23,11 +25,11 @@ const VIEW_PAD = 0.75;
 /**
  * The board as the camera sees it, not straightened: the picture is turned in its own plane so the board's a8 -> h8 edge
  * runs left to right (so a camera on either side gives the same upright layout), cropped to the board's bounding box
- * plus padding, and everything outside the padded outline is set to black. The perspective stays, so a network reading it
- * has to learn the board from every angle. Exposure is normalised like the other readers (a typical pixel is about 0.5).
+ * plus padding, and everything outside the padded outline is set to black. Perspective remains in the crop. Calibrated
+ * square centres can be mapped into that same crop. Exposure is normalised like the other readers.
  * `corners` are a8, h8, h1, a1 in picture pixels. Row-major VIEW_SIDE x VIEW_SIDE; the picture is fitted without stretching.
  */
-export function extractView(frame: GrayFrame, corners: Pt[], out = new Float32Array(VIEW_SIDE * VIEW_SIDE)): Float32Array {
+export function extractView(frame: GrayFrame, corners: Pt[], out = new Float32Array(VIEW_SIDE * VIEW_SIDE), centres?: Float32Array): Float32Array {
   out.fill(0);
   const cx = (corners[0].x + corners[1].x + corners[2].x + corners[3].x) / 4, cy = (corners[0].y + corners[1].y + corners[2].y + corners[3].y) / 4;
   const ang = Math.atan2(corners[1].y - corners[0].y, corners[1].x - corners[0].x), ca = Math.cos(-ang), sa = Math.sin(-ang);
@@ -40,7 +42,13 @@ export function extractView(frame: GrayFrame, corners: Pt[], out = new Float32Ar
   let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
   for (const p of rp) { x0 = Math.min(x0, p.x); y0 = Math.min(y0, p.y); x1 = Math.max(x1, p.x); y1 = Math.max(y1, p.y); }
   const span = Math.max(x1 - x0, y1 - y0, 1e-6), scale = VIEW_SIDE / span, ox = (VIEW_SIDE - (x1 - x0) * scale) / 2, oy = (VIEW_SIDE - (y1 - y0) * scale) / 2;
-  const gain = boardGain(frame, boardToImage(corners)) / (2 * TARGET_MEAN);
+  const transform = boardToImage(corners);
+  const gain = boardGain(frame, transform) / (2 * TARGET_MEAN);
+  if (centres) for (let sq = 0; sq < 64; sq++) {
+    const p = rot(applyH(transform, sq % 8 + 0.5, Math.floor(sq / 8) + 0.5));
+    centres[2 * sq] = (p.x - x0) * scale + ox - 0.5;
+    centres[2 * sq + 1] = (p.y - y0) * scale + oy - 0.5;
+  }
   // point-in-convex-polygon in the rotated frame: all cross products share a sign
   const inside = (x: number, y: number) => {
     let sign = 0;
@@ -58,5 +66,10 @@ export function extractView(frame: GrayFrame, corners: Pt[], out = new Float32Ar
       out[j * VIEW_SIDE + i] = Number.isFinite(v) ? Math.min(2, v * gain) : 0;
     }
   return out;
+}
+
+export function extractLocatedView(frame: GrayFrame, corners: Pt[]) {
+  const centres = new Float32Array(128);
+  return { img: extractView(frame, corners, undefined, centres), centres };
 }
 

@@ -62,8 +62,8 @@ describe("clock.reader", () => {
 
 describe("clock.overlay", () => {
   const est = (conf: number): ClockEstimate => ({ t: 0, white: { ms: 125000, sigmaMs: 100, conf, src: "read" }, black: { ms: 40000, sigmaMs: 100, conf, src: "model" }, running: "w", control: { baseMs: 600000, incMs: 0, delayMs: 0, mode: "fischer" }, flagged: null, lastRead: 0 });
-  it("publishes what to project, and nothing when off or unwired", () => {
-    const n = node("clock.overlay", { mode: "circle" });
+  it.each(["clock.overlay", "projection.timer"])("%s publishes time and clears when off or unwired", (type) => {
+    const n = node(type, { mode: "circle" });
     n.run({ clock: est(0.9) }); expect(bus.clockView?.mode).toBe("circle");
     n.params.mode = "off"; n.run({ clock: est(0.9) }); expect(bus.clockView).toBeNull();
     n.params.mode = "square"; n.run({}); expect(bus.clockView).toBeNull();
@@ -78,10 +78,11 @@ describe("clock.overlay", () => {
     drawClockOverlay(ctx, 48, { mode, showCert: true, clock: est(conf) }, 0);
     return { text, dashes, arcs };
   };
-  it("shows digits, and hedges them when unsure", () => {
-    expect(draw("digits", 0.95).text).toContain("2:05");
-    const unsure = draw("digits", 0.5).text; expect(unsure).toContain("~2:05"); expect(unsure.some((t) => t.includes("%"))).toBe(true);
-    expect(draw("digits", 0.2).text).toContain("?2:05");
+  it.each(["digits", "circle", "square"] as const)("shows plain times in %s mode at every confidence", (mode) => {
+    for (const conf of [0.95, 0.5, 0.2]) {
+      expect(draw(mode, conf).text.slice(0, mode === "square" ? 2 : 1)).toEqual(mode === "square" ? ["2:05", "0:40"] : ["2:05"]);
+    }
+    if (mode !== "square") expect(draw(mode, 0.2).text).toContain("20% ±1s");
   });
   it("draws a depleting ring for the circle and a dashed line only for uncertain values", () => {
     expect(draw("circle", 0.95).arcs.length).toBeGreaterThan(0);

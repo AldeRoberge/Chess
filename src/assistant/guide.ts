@@ -12,7 +12,7 @@ export function guideLines(cameraCount: number): GuideLine[] {
     { say: `${cams} Open Setup, then Cameras, and switch on the webcam that can see the board. A high angle is the easiest. Say next when that picture is live.` },
     { say: "Open the Board step. Drag the four green handles onto the corners of the board, in this order: a8, h8, h1, a1. The outline should sit on the edge of the board, not on the table around it. Say next when it matches." },
     { say: "Set the pieces in the start position and press Learn now. You should see rings on the pieces, and the words start position assumed. Then move one piece. Its old square should fade and the new square should light up. Tell me here if a piece stays where it was." },
-    { say: "That's the alignment. I'll keep using the ElevenLabs voice from Setup when that engine is turned on. Reply here whenever a camera or a piece looks wrong." },
+    { say: "That's the alignment. I'll use the voice you chose in Setup. Reply here whenever a camera or a piece looks wrong." },
   ];
 }
 

@@ -8,6 +8,7 @@ import type { ExperienceEvent } from "./events";
 import type { PieceOverlay as PieceView } from "../world/pieceOverlay";
 import type { PieceHighlight } from "../world/pieceHighlight";
 import type { PlayerOverlay } from "../world/playerOverlay";
+import type { TrackerPreview } from "../world/trackerPreview";
 import type { FxCall } from "../fx/types";
 import type { CalibrationView } from "../vision/autoCalibrate";
 
@@ -41,6 +42,8 @@ export const bus = {
   pieceHighlight: null as PieceHighlight | null,
   /** Player names projected onto the board; set by the Players Projection node. */
   playersView: null as PlayerOverlay | null,
+  projectorElo: null as number | null,
+  trackerPreview: null as TrackerPreview | null,
   cameras: [] as { id: string; online: boolean; quality: number; reliability: number }[],
   /** Board effects started since the last post to the projector windows (drained by the app loop). */
   fxSpawns: [] as FxCall[],

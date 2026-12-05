@@ -36,6 +36,20 @@ beforeEach(() => {
 afterEach(() => { vi.restoreAllMocks(); });
 
 describe("NodeEditor rendering", () => {
+  it("leaves node action icons clickable without starting a header drag", () => {
+    const { ed, g, a, onChange } = setup();
+    const view = node(ed, a.id);
+    for (const action of ["byp", "del"]) {
+      const path = view.querySelector(`.ne-btn.${action} svg path`)!;
+      expect(ptr(path, "pointerdown", 0, 0, { button: 0 })).toBe(true);
+      path.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    }
+    expect(Element.prototype.setPointerCapture).not.toHaveBeenCalled();
+    expect(ed.selection()).toEqual([]);
+    expect(a.bypass).toBe(true);
+    expect(g.nodes.has(a.id)).toBe(false);
+    expect(onChange).toHaveBeenCalledTimes(2);
+  });
   it("offers reset when all nodes are off screen and brings a node back into view", () => {
     const { ed, g } = setup();
     Object.defineProperties(ed.root, { clientWidth: { value: 800 }, clientHeight: { value: 600 } });

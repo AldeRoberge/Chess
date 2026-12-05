@@ -6,6 +6,10 @@ import { drawClockOverlay, type ClockOverlay } from "./clockOverlay";
 import { drawPieceOverlay, type PieceOverlay } from "./pieceOverlay";
 import { drawBoardPieceHighlight, type PieceHighlight } from "./pieceHighlight";
 import { drawPlayerOverlay, type PlayerOverlay } from "./playerOverlay";
+import { drawTrackerPreview, TRACKER_GRID_TOP_RATIO, TRACKER_GRID_WIDTH_RATIO, type TrackerPreview } from "./trackerPreview";
+
+export const PROJECTED_OVERLAY_MARGIN = 10;
+export const PROJECTED_OVERLAY_SIZE = 8 + 2 * PROJECTED_OVERLAY_MARGIN;
 
 export interface OverlayInput {
   game: TrackResult | null;
@@ -24,6 +28,8 @@ export interface OverlayInput {
   pieceHighlight2d?: boolean;
   /** Player names projected onto the board. */
   players?: PlayerOverlay | null;
+  elo?: number | null;
+  trackerPreview?: TrackerPreview | null;
   /** Board effects to paint in light on top (the output page keeps its own engine). */
   fx?: { draw(ctx: CanvasRenderingContext2D, px: number, now: number): void } | null;
   /** Squares the commentary is explaining ("this is known as a fork …"), and the name to write beside them. */
@@ -114,5 +120,22 @@ export function drawTableOverlay(ctx: CanvasRenderingContext2D, px: number, marg
   if (over && o.pieceHighlight && o.pieceHighlight2d !== false) drawBoardPieceHighlight(ctx, px, o.pieceHighlight, t, o.flip);
   if (over && o.players) drawPlayerOverlay(ctx, px, o.players, t, o.flip);
   if (over && o.clock) drawClockOverlay(ctx, px, o.clock, t);
+  if (over && o.elo != null) {
+    ctx.save();
+    ctx.fillStyle = "#d8e4f5";
+    ctx.font = `600 ${px * 0.28}px system-ui`;
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText(`Bot · ${o.elo} Elo`, 6.8 * px, 8.55 * px);
+    ctx.restore();
+  }
+  if (over && o.trackerPreview) {
+    ctx.save();
+    // White sits at rank 1. Leave space between the board's h-file and the preview.
+    const width = 8 / TRACKER_GRID_WIDTH_RATIO;
+    ctx.translate(8.45 * px, -width * TRACKER_GRID_TOP_RATIO * px);
+    drawTrackerPreview(ctx, width * px, o.trackerPreview);
+    ctx.restore();
+  }
   ctx.restore();
 }

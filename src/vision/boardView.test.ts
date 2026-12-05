@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { VirtualTable } from "../sim/virtualTable";
 import { RIGS, rigCorners } from "../sim/rigs";
 import { shoot } from "../test/helpers";
-import { extractView, VIEW_SIDE } from "./boardView";
+import { extractLocatedView, extractView, VIEW_SIDE } from "./boardView";
 
 describe("extractView", () => {
   const table = new VirtualTable(), frame = shoot(table, "A"), corners = rigCorners(RIGS.A);
@@ -21,5 +21,16 @@ describe("extractView", () => {
     const a = extractView(frame, corners), b = extractView(turned, c2);
     let diff = 0, n = 0; for (let i = 0; i < a.length; i++) if (a[i] > 0 || b[i] > 0) { diff += Math.abs(a[i] - b[i]); n++; }
     expect(diff / n).toBeLessThan(0.08);
+  });
+  it("maps square centres into the same crop without changing its pixels", () => {
+    const { img, centres } = extractLocatedView(frame, corners);
+    expect(img).toEqual(extractView(frame, corners));
+    expect(centres).toHaveLength(128);
+    expect(centres[0]).toBeLessThan(centres[14]); // a8 is left of h8
+    expect(centres[1]).toBeLessThan(centres[113]); // a8 is above a1
+    for (let i = 0; i < centres.length; i += 2) {
+      const at = Math.round(centres[i + 1]) * VIEW_SIDE + Math.round(centres[i]);
+      expect(img[at]).toBeGreaterThan(0);
+    }
   });
 });

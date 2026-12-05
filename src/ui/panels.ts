@@ -446,7 +446,7 @@ export class TablePanel {
     this.adoptTracked();
     this.paintFlip(); this.paintPlay(); this.paintCaption(); this.paintGame(); this.paintBoardAria();
     // The canvas repaints only when something it shows has changed. Time-based animations (dwell rings, the bot's pulse) still refresh every BOARD_HEARTBEAT_MS.
-    const sig: unknown[] = [bus.game, bus.director, bus.board, bus.engineHint, bus.insight, bus.clockView, bus.pieceView, bus.pieceHighlight, bus.playersView, bus.outline, bus.reconcile, bus.botColor, virtualTable.game, virtualTable.hand, virtualTable.carried, virtualTable.pointer, virtualTable.busy, this.sel, this.cursor, this.over, this.drag, this.viewPly, this.pending, this.px, this.margin, disp, vs.render.scale, boardTheme(), flipped()];
+    const sig: unknown[] = [bus.game, bus.director, bus.board, bus.engineHint, bus.insight, bus.clockView, bus.pieceView, bus.pieceHighlight, bus.playersView, bus.projectorElo, bus.outline, bus.reconcile, bus.botColor, virtualTable.game, virtualTable.hand, virtualTable.carried, virtualTable.pointer, virtualTable.busy, this.sel, this.cursor, this.over, this.drag, this.viewPly, this.pending, this.px, this.margin, disp, vs.render.scale, boardTheme(), flipped()];
     const prev = this.boardSig;
     if (prev && prev.length === sig.length && sig.every((v, i) => v === prev[i]) && now - this.boardAt < BOARD_HEARTBEAT_MS) { this.paintInfo(); return; }
     this.boardSig = sig; this.boardAt = now;
@@ -462,7 +462,7 @@ export class TablePanel {
     if (live && this.sel !== null) { const v = visSq(this.sel); c.fillStyle = th.hi; c.fillRect((v % 8) * px, Math.floor(v / 8) * px, px, px); }
     if (this.cursor !== null) { const v = visSq(this.cursor); c.strokeStyle = "rgba(255,228,92,.95)"; c.lineWidth = 2; c.strokeRect((v % 8) * px + 2, Math.floor(v / 8) * px + 2, px - 4, px - 4); }
     c.restore();
-    const ov = { game: bus.game, director: bus.director, hint: bus.engineHint, insight: bus.insight, clock: bus.clockView, pieces: bus.pieceView, pieceHighlight: bus.pieceHighlight, players: bus.playersView, outline: bus.outline, reconcile: bus.reconcile, lastMove: disp.lastMove, hints: disp.hints, flip: disp.flip };
+    const ov = { game: bus.game, director: bus.director, hint: bus.engineHint, insight: bus.insight, clock: bus.clockView, pieces: bus.pieceView, pieceHighlight: bus.pieceHighlight, players: bus.playersView, elo: bus.projectorElo, outline: bus.outline, reconcile: bus.reconcile, lastMove: disp.lastMove, hints: disp.hints, flip: disp.flip };
     drawTableOverlay(c, px, m, ov, now / 1000, false, "under"); // square tints sit under the pieces
     c.save(); c.translate(m * px, m * px);
     c.font = `700 ${px * 0.28}px Arial, sans-serif`; c.textBaseline = "top"; c.textAlign = "left"; c.lineWidth = Math.max(2, px * 0.06); c.strokeStyle = "rgba(0,0,0,.75)"; c.fillStyle = "#f7f4ee";
@@ -599,7 +599,6 @@ export class WorldPanel {
   }
 
   constructor(private graph: Graph) {
-    const bar = el("div", "bar");
     const frusta = this.toggle("Projector frusta", viewSettings().display.frusta, (v) => { setDisplay({ frusta: v }); if (this._view) this._view.showFrusta = v; });
     const proj = this.toggle("Projected content", false, (v) => { this.showProjection = v; if (this._view) { this._view.showProjection = v; this._view.setMapping(this.cfg); } });
     const extras = this.toggle("Room and people", false, (v) => this.view.setExtras(v));
@@ -611,7 +610,7 @@ export class WorldPanel {
     highlightBoard.dataset.tipBody = "Illuminates the detected board in white (or the table projector if uncalibrated).";
     highlightBoard.onclick = () => this.toggleHighlight();
     this.highlightButtons.push(highlightBoard);
-    const tableGrid = withIcon(el("button", "", "Detected table (grid)"), "grid");
+    const tableGrid = withIcon(el("button", "", "Board grid"), "grid");
     tableGrid.dataset.tip = "Show detected table (grid)"; tableGrid.dataset.tipKeys = "G";
     tableGrid.dataset.tipBody = "Projects the detected 8x8 board/table grid onto calibrated projectors.";
     tableGrid.onclick = () => {
@@ -635,7 +634,7 @@ export class WorldPanel {
       }
     };
     this.gridButtons.push(tableGrid);
-    const scan = withIcon(el("label", "btn", "Import room scan (.glb/.obj)"), "open"); scan.dataset.tip = "Import room scan"; scan.dataset.tipBody = "Loads a 3D scan of the room, finds the flat surfaces (table, walls, floor) and maps the projectors onto them."; scan.dataset.tipTag = "file .glb · .obj"; const file = el("input"); file.type = "file"; file.accept = ".glb,.gltf,.obj"; file.hidden = true; scan.append(file);
+    const scan = withIcon(el("label", "btn world-scan", "Import room scan"), "open"); scan.dataset.tip = "Import room scan"; scan.dataset.tipBody = "Loads a 3D scan of the room, finds the flat surfaces (table, walls, floor) and maps the projectors onto them."; scan.dataset.tipTag = "file .glb · .gltf · .obj"; const file = el("input"); file.type = "file"; file.accept = ".glb,.gltf,.obj"; scan.append(file);
     file.onchange = () => file.files?.[0] && void this.importScan(file.files[0]);
     const reset = withIcon(el("button", "", "Default room"), "room"); reset.dataset.tip = "Default room"; reset.dataset.tipBody = "Forgets the imported scan and projector poses and goes back to the built-in room."; reset.dataset.tipTag = "resets mapping"; reset.onclick = () => { this.cfg = defaultMapping(); this.apply(); };
     const blackout = withIcon(el("button", "", "Blackout"), "pause"); blackout.dataset.tip = "Blackout"; blackout.dataset.tipBody = "Puts every projector on black so the room can go dark without closing the windows."; blackout.onclick = () => { this.highlightOn = false; this.gridOn = false; this.syncModeButtons(); this.calib({ kind: "black" }); };
@@ -645,9 +644,27 @@ export class WorldPanel {
     simulate.onclick = () => void this.simulateCalibration(simulate);
     const displays = withIcon(el("button", "", "Identify projector displays"), "projector");
     displays.onclick = () => void this.displays.discover();
-    bar.append(frusta, proj, extras, outline, highlightBoard, tableGrid, scan, reset, blackout, allLive, simulate, displays);
+    const toolbar = el("div", "world-actions world-toolbar");
+    toolbar.append(highlightBoard, tableGrid, outline);
+
+    const projectors = el("section", "world-projectors");
+    const title = el("h2", "", "Projectors");
+    const outputActions = el("div", "world-actions");
+    outputActions.append(allLive, blackout);
+    const projectorHeader = el("div", "world-projector-header");
+    projectorHeader.append(title, outputActions);
     const rig = el("div", "rig");
-    this.root.append(bar, this.displays.root, rig, this.cv, this.status);
+    projectors.append(projectorHeader, rig);
+
+    const settings = el("details", "world-disclosure");
+    const viewOptions = el("div", "world-options");
+    viewOptions.append(frusta, proj, extras);
+    const setupActions = el("div", "world-actions");
+    setupActions.append(scan, reset, displays, simulate);
+    settings.append(el("summary", "", "View & setup"), viewOptions, setupActions, this.displays.root);
+    this.status.setAttribute("role", "status");
+    this.cv.setAttribute("aria-label", "3D room preview");
+    this.root.append(toolbar, this.status, this.cv, projectors, settings);
     const onKey = (e: KeyboardEvent) => {
       if (e.ctrlKey || e.metaKey || e.altKey) return;
       const t = e.target as HTMLElement | null;
@@ -666,7 +683,6 @@ export class WorldPanel {
       { kind: "action", label: "Default room", run: () => { this.cfg = defaultMapping(); this.apply(); } },
     ], { world: true }));
     this.renderRig(rig);
-    this.status.textContent = "Auto-calibrate needs the output window open and a webcam online.";
     this.ch.onmessage = (e: MessageEvent<InMsg>) => {
       if (e.data.type === "size") {
         this.projSize.set(e.data.index, { w: e.data.w, h: e.data.h });
@@ -700,14 +716,18 @@ export class WorldPanel {
     this.outlineButtons = this.outlineButtons.filter((b) => this.root.contains(b));
     this.cfg.projectors.forEach((p, i) => {
       const row = el("div", "rig-row"); row.append(el("b", "", p.id));
-      const open = withIcon(el("button", "", "Open output"), "popout"); open.dataset.tip = `Open output for ${p.id}`; open.dataset.tipBody = "Opens the picture this projector shows in its own window. Drag it onto the projector and double-click for fullscreen."; open.onclick = () => { this.wins.set(i, window.open(`?output=${i}`, `cx-out-${i}`, this.displays.features(p.id))); };
-      const cal = withIcon(el("button", "", this.cfg.calibration[p.id] ? `Re-calibrate (${this.cfg.calibration[p.id].rms.toFixed(1)}px)` : "Auto-calibrate"), "target"); cal.dataset.tip = `Calibrate ${p.id}`; cal.dataset.tipBody = "Projects dots and watches them with the webcam to learn where the projector lands on the table. Needs the output window open and a webcam Online."; cal.dataset.tipRows = this.cfg.calibration[p.id] ? `Last error:${this.cfg.calibration[p.id].rms.toFixed(1)} px` : "Calibrated:no"; cal.onclick = () => void this.calibrate(i);
+      const open = withIcon(el("button", "world-open-output", "Open output"), "popout"); open.dataset.tip = `Open output for ${p.id}`; open.dataset.tipBody = "Opens the picture this projector shows in its own window. Drag it onto the projector and double-click for fullscreen."; open.onclick = () => { this.wins.set(i, window.open(`?output=${i}`, `cx-out-${i}`, this.displays.features(p.id))); };
+      const cal = withIcon(el("button", "", this.cfg.calibration[p.id] ? `Re-calibrate (${this.cfg.calibration[p.id].rms.toFixed(1)}px)` : "Auto-calibrate"), "target"); cal.dataset.tip = `Calibrate ${p.id}`; cal.dataset.tipBody = "Open the output window, then use the calibration dialog to choose the webcam that sees the projection."; cal.dataset.tipRows = this.cfg.calibration[p.id] ? `Last error:${this.cfg.calibration[p.id].rms.toFixed(1)} px` : "Calibrated:no"; cal.onclick = () => this.calibrate(i);
       const pat = (cmd: CalibCmd, label: string, ic: string) => {
         const b = withIcon(el("button", "", label), ic); b.dataset.tip = `${label} on ${p.id}`;
         b.dataset.tipBody = cmd.kind === "end" ? "Show the live scene on this projector." : `Fill this projector with a ${cmd.kind} test pattern, for aiming and blackout.`;
         b.onclick = () => { this.highlightOn = false; this.gridOn = false; this.syncModeButtons(); this.calib(cmd); }; return b;
       };
-      row.append(open, cal, pat({ kind: "white", head: i }, "White", "sun"), pat({ kind: "grid", head: i }, "Grid", "grid"), pat({ kind: "black", head: i }, "Black", "contrast"), pat({ kind: "end", head: i }, "Live", "live"));
+      const controls = el("div", "world-actions");
+      controls.append(open, cal);
+      const patterns = el("details", "world-disclosure world-patterns");
+      const patternActions = el("div", "world-actions");
+      patternActions.append(pat({ kind: "end", head: i }, "Live", "live"), pat({ kind: "white", head: i }, "White", "sun"), pat({ kind: "grid", head: i }, "Grid", "grid"), pat({ kind: "black", head: i }, "Black", "contrast"));
       if (p.id === "table" || this.cfg.calibration[p.id]?.boardToProj?.length === 9) {
         const hb = withIcon(el("button", "", "Highlight board"), "sun");
         hb.dataset.tip = `Highlight board on ${p.id}`; hb.dataset.tipKeys = "H";
@@ -719,8 +739,10 @@ export class WorldPanel {
         ob.dataset.tipBody = "Draws a glowing frame around the board in the 3D view and live projector output.";
         ob.onclick = () => this.setOutline(!bus.outline);
         this.outlineButtons.push(ob);
-        row.append(hb, ob);
+        patternActions.append(hb, ob);
       }
+      patterns.append(el("summary", "", "Test patterns"), patternActions);
+      row.append(controls, patterns);
       rig.append(row);
     });
     this.syncModeButtons();
@@ -764,7 +786,7 @@ export class WorldPanel {
     } finally { button.disabled = false; }
   }
 
-  private async calibrate(i: number) {
+  private calibrate(i: number) {
     const p = this.cfg.projectors[i];
     const win = this.wins.get(i);
     if (win?.closed) this.liveOutputs.delete(i);
@@ -773,8 +795,15 @@ export class WorldPanel {
       this.status.textContent = `Open the output window for ${p.id} first, drag it to the projector and double-click for fullscreen.`;
       return;
     }
-    let camId = [...this.graph.nodes.values()].find((n) => n.type === "source.webcam" && n.params.online)?.id;
-    if (!camId) { this.status.textContent = "Set a Webcam node Online (the camera that sees the projection) before calibrating."; return; }
+    const cameras = [...this.graph.nodes.values()].filter((n) => n.type === "source.webcam");
+    const camera = cameras.find((n) => n.params.online && !n.bypass && this.graph.outputs.get(n.id)?.frame)
+      ?? cameras.find((n) => n.params.online && !n.bypass)
+      ?? cameras[0];
+    if (!camera) {
+      this.status.textContent = "Add a Webcam node that can see the projection, then choose Auto-calibrate.";
+      return;
+    }
+    let camId = camera.id;
     const deviceNames = new Map<string, string>();
     const scanWebcams = typeof navigator !== "undefined" && navigator.mediaDevices?.enumerateDevices
       ? async () => (await navigator.mediaDevices.enumerateDevices())
@@ -792,8 +821,11 @@ export class WorldPanel {
       cfg: this.cfg,
       projSize: this.projSize.get(i) ?? { w: 1280, h: 720 },
       host: this.root,
-      readFrame: () => this.graph.outputs.get(camId!)?.frame ?? null,
-      boardSeed: (frame) => boardSeedForCamera(this.graph, camId!, frame),
+      readFrame: () => {
+        const cam = this.graph.nodes.get(camId);
+        return cam?.params.online && !cam.bypass ? this.graph.outputs.get(camId)?.frame ?? null : null;
+      },
+      boardSeed: (frame) => boardSeedForCamera(this.graph, camId, frame),
       sendCalib: (cmd) => this.calib(cmd),
       setStatus: (text) => { this.status.textContent = text; },
       onSave: (poses) => {
@@ -813,7 +845,7 @@ export class WorldPanel {
               || `Webcam ${idx + 1}`;
             return { id: n.id, label, online: !!n.params.online, kind: "webcam" as const, deviceId: devId };
           }),
-        getSelectedId: () => camId ?? "",
+        getSelectedId: () => camId,
         selectCamera: (id) => {
           const n = this.graph.nodes.get(id);
           if (!n) return;

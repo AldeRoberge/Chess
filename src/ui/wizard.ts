@@ -2,7 +2,7 @@ import { SceneRenderer } from "../scene/renderer";
 import { applySensor, renderLuminance } from "../sim/render3d";
 import { FRAME_H, FRAME_W, RIGS } from "../sim/rigs";
 import { virtualTable } from "../sim/virtualTable";
-import { camHealth, nextCameraId, setAutoField, webcamSetup, type AutoField, type CameraSetup, type SetupConfig } from "../setup/config";
+import { camHealth, nextCameraId, setAutoField, setupVoiceSettings, webcamSetup, type AutoField, type CameraSetup, type SetupConfig } from "../setup/config";
 import { CHANNEL_NAME, boardSeparation, detectChannel, estimateFov, trustFor } from "../setup/autodetect";
 import { detectBoardCorners } from "../setup/corners";
 import { effectiveKey } from "../net/vendorFetch";
@@ -13,7 +13,6 @@ import { fmtCorners, parseCorners } from "../plugins/shared";
 import { CornerPicker } from "./cornerPicker";
 import { activate, adjust, isFocusable, valueText, type AutoAction, type Item } from "./menu";
 import { GamepadPoller, keyToAction, type NavAction } from "./nav";
-import type { VoiceSettings } from "../narrator/voice";
 import type { Sfx } from "./sfx";
 import { icon } from "./icons";
 import { KNIGHT_SVG } from "./brandIcon";
@@ -195,7 +194,7 @@ export class SetupWizard {
         this.state.tests[id] = { tone: "warn", text: "Testing…" }; this.renderList();
         void job().then((r) => { this.state.tests[id] = r; }).catch(() => { this.state.tests[id] = { tone: "fail", text: "The test failed unexpectedly." }; }).finally(() => { if (this.root.isConnected) this.renderList(); });
       },
-      voiceSettings: (): VoiceSettings => ({ provider: "elevenlabs", lang: "fr", volume: this.cfg.narrator.volume, browserA: "", browserB: "", apiKey: this.cfg.voice.apiKey, voiceIdA: this.cfg.voice.voiceIdA, voiceIdB: this.cfg.voice.voiceIdB, model: "" }),
+      voiceSettings: () => setupVoiceSettings(this.cfg, "fr"),
       thunder: () => this.deps.thunder(),
       finish: () => { this.deps.sfx.play("launch"); this.deps.onFinish({ ...this.cfg, completed: true }); },
       go: (n) => { this.step = n; this.focus = 0; this.zone = "pane"; this.enterStep(); this.render(); },

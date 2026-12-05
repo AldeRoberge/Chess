@@ -178,7 +178,7 @@ describe("narration nodes", () => {
     const m = node("narration.speech"); vi.stubGlobal("speechSynthesis", undefined); expect(() => m.run({ lines: [{ text: "x", speaker: "A", priority: 3 }] })).not.toThrow();
     expect(() => m.run({})).not.toThrow(); // no lines
   });
-  it("uses ElevenLabs instead of system speech for legacy settings", async () => {
+  it("routes speech to VoiceStudio when no setup has been saved", async () => {
     const synth = { cancel: vi.fn(), speak: vi.fn() };
     vi.stubGlobal("speechSynthesis", synth);
     const fetchMock = vi.fn(async (_input: RequestInfo | URL) => new Response("unauthorized", { status: 401 }));
@@ -186,7 +186,7 @@ describe("narration nodes", () => {
     vi.spyOn(console, "error").mockImplementation(() => {});
     setSpeechReady(true);
     speakLine("Bonjour", "A", 0.5, true);
-    await vi.waitFor(() => expect(fetchMock.mock.calls.some((args) => String(args[0]).includes("text-to-speech"))).toBe(true));
+    await vi.waitFor(() => expect(fetchMock.mock.calls.some((args) => args[0] === "http://127.0.0.1:3900/v1/audio/speech")).toBe(true));
     expect(synth.speak).not.toHaveBeenCalled();
     setSpeechReady(false);
   });

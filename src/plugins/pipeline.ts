@@ -14,8 +14,8 @@ import { BoardSampler, defaultSamplerConfig } from "../vision/sampler";
 import { agreement, blendReadings, legalLetters, pieceCount, readingFromProbs, squareConf, type BlendResult, type FlatBoard, type Reading } from "../vision/readings";
 import { AutoAligner, evaluate } from "../ui/autoAlign";
 import { recallCorners, rememberCorners } from "../vision/cornerMemory";
-import { extractView, VIEW_SIDE, type BoardView } from "../vision/boardView";
-import { loadViewCnn } from "../vision/viewModel";
+import { extractLocatedView, VIEW_SIDE, type BoardView } from "../vision/boardView";
+import { hasTypedViewCnn, loadMaskedBoardCnn, loadViewCnn } from "../vision/viewModel";
 import type { ViewCnn } from "../vision/viewCnn";
 import { SquareCache, type SquareCnn } from "../vision/squareCnn";
 import { extractCrops } from "../vision/squareCrops";
@@ -362,57 +362,103 @@ const RATE: ParamDef = { id: "maxRate", kind: "number", label: "Reads per second
 const reuse = (st: { reading: Reading | null; lastRun: number; shape: string }, f: FlatBoard, now: number, rate: number) =>
   !!st.reading && st.shape === JSON.stringify(f.corners) && now - st.lastRun < 1000 / Math.max(1, rate);
 /** The board reader's state: the network runs in a worker when the browser has one, inline otherwise (tests). */
-interface BoardNetState extends NetState<BoardCnn, BoardCache> { loaded: boolean; inflight: number; epoch: number; arrived: NetResult | null; probs: Float32Array | null; types: Float32Array | null; key: string; readOf: Float32Array | null; readT: number }
+interface BoardNetState extends NetState<BoardCnn, BoardCache> {
+  loaded: boolean; inflight: number; epoch: number; arrived: NetResult | null; probs: Float32Array | null;
+  types: Float32Array | null; key: string; readOf: Float32Array | null; readT: number;
+  perspective: boolean; viewNet: ViewCnn | null; viewLoading: boolean; viewError: boolean;
+  inputKey: string | null;
+}
 let boardSeq = 0;
 const neuralBoard: NodeSpec<BoardNetState> = {
   type: "vision.neuralBoard", title: "Neural Board Reader", category: "Vision",
-  desc: "A trained network that reads occupancy, colour, and piece type from the whole flattened board. Runs on your device in the background and reuses its reading when the board is still.",
-  inputs: [{ id: "flat", type: "flat" }], outputs: [{ id: "reading", type: "reading" }],
-  params: [{ id: "temperature", kind: "number", label: "Caution (higher = less sure)", min: 1, max: 4, step: 0.25, value: 1.25 }, RATE],
+  desc: "Reads occupancy and colour from Flatten Board or Mask Board, with piece types when the model supports them. A masked view takes priority when both inputs have a board.",
+  inputs: [{ id: "flat", type: "flat" }, { id: "view", type: "view" }], outputs: [{ id: "reading", type: "reading" }],
+  params: [
+    ...(hasTypedViewCnn ? [{ id: "inputView", kind: "select" as const, label: "Input view", options: ["flat", "perspective"], labels: ["Flattened", "Camera perspective (experimental)"], value: "flat" }] : []),
+    { id: "temperature", kind: "number", label: "Caution (higher = less sure)", min: 1, max: 4, step: 0.25, value: 1.25 }, RATE,
+  ],
   previewSize: BASE,
-  init: () => ({ net: null, cache: null, cacheOf: null, loading: false, reading: null, flat: null, ran: false, ms: 0, lastRun: -Infinity, shape: "", loaded: false, inflight: 0, epoch: 0, arrived: null, probs: null, types: null, key: `neural${++boardSeq}`, readOf: null, readT: 0 }),
-  process({ flat }, { params, state, setFidelity, now }) {
-    const f = flat as FlatBoard | null | undefined, T = Number(params.temperature), rate = Number(params.maxRate);
+  init: () => ({ net: null, cache: null, cacheOf: null, loading: false, reading: null, flat: null, ran: false, ms: 0, lastRun: -Infinity, shape: "", loaded: false, inflight: 0, epoch: 0, arrived: null, probs: null, types: null, key: `neural${++boardSeq}`, readOf: null, readT: 0, perspective: false, viewNet: null, viewLoading: false, viewError: false, inputKey: null }),
+  process({ flat, view }, { params, state, setFidelity, now }) {
+    const f = flat as FlatBoard | null | undefined, v = view as BoardView | null | undefined;
+    const board = v ?? f, T = Number(params.temperature), rate = Number(params.maxRate);
     state.flat = f ?? null;
+    const perspective = !!v || (hasTypedViewCnn && params.inputView === "perspective");
+    const inputKey = board ? JSON.stringify([v ? "view" : perspective ? "perspective" : "flat", board.cam]) : null;
+    if (inputKey !== state.inputKey) {
+      state.inputKey = inputKey;
+      state.perspective = perspective;
+      state.epoch++;
+      state.inflight = 0;
+      state.arrived = state.reading = state.probs = state.types = null;
+      state.loaded = state.ran = state.viewError = false;
+      state.lastRun = -Infinity;
+    }
     const pool = netPool();
-    if (!pool.supported && !state.net && !state.loading) { state.loading = true; void loadBoardCnn().then((n) => { state.net = n; }).catch(() => { state.loading = false; }); } // load while there is nothing to read yet
-    if (!f) { state.reading = null; state.probs = null; state.types = null; state.arrived = null; state.epoch++; state.inflight = 0; setFidelity(null); return { reading: null }; }
-    const shape = JSON.stringify(f.corners);
-    const meta = { quality: f.quality, motion: f.motion, handSquares: f.handSquares };
+    if (!pool.supported && perspective && !state.viewNet && !state.viewLoading && !state.viewError) {
+      state.viewLoading = true;
+      void loadMaskedBoardCnn().then((model) => { state.viewNet = model; }).catch(() => { state.viewError = true; })
+        .finally(() => { state.viewLoading = false; });
+    }
+    if (!pool.supported && !perspective && !state.net && !state.loading) { state.loading = true; void loadBoardCnn().then((n) => { state.net = n; }).catch(() => { state.loading = false; }); }
+    if (!board) { setFidelity(null); return { reading: null }; }
+    const shape = JSON.stringify(v ? null : f?.corners);
+    const input = () => perspective && !v && f ? extractLocatedView(f.frame, f.corners) : { img: board.img, centres: v?.centres };
+    const meta = { quality: board.quality, motion: board.motion, handSquares: board.handSquares };
     if (pool.supported) {
       // an answer from the worker arrives between ticks; ask for the next one when it is time (at once if the corners moved)
       if (state.arrived) { state.probs = state.arrived.probs; state.types = state.arrived.types; state.ran = state.arrived.ran; if (state.ran) state.ms = state.arrived.ms; state.loaded = true; state.arrived = null; }
       const t = performance.now();
       if (state.inflight && t - state.inflight > 3000) { state.epoch++; state.inflight = 0; } // a lost answer must never stall the reader
-      if (!state.inflight && (shape !== state.shape || now - state.lastRun >= 1000 / Math.max(1, rate))) {
+      if (!state.viewError && !state.inflight && (shape !== state.shape || now - state.lastRun >= 1000 / Math.max(1, rate))) {
         state.inflight = t; state.lastRun = now; state.shape = shape;
         const epoch = state.epoch;
-        void pool.read(state.key, f.img).then((r) => { if (epoch === state.epoch) { state.inflight = 0; state.arrived = r; } });
+        const { img, centres } = input();
+        void pool.read(state.key, img, perspective, centres)
+          .then((r) => { if (epoch === state.epoch) { state.inflight = 0; state.arrived = r; } })
+          .catch(() => { if (epoch === state.epoch) { state.inflight = 0; state.viewError = true; } });
       }
       if (!state.probs) { state.reading = null; setFidelity(null); return { reading: null }; }
-      if (state.probs !== state.readOf || T !== state.readT || f.t !== state.reading?.t) { state.reading = readingFromProbs(f.cam, f.t, "neural board", state.probs, T, meta); if (state.types) state.reading.types = state.types; state.readOf = state.probs; state.readT = T; }
+      if (state.probs !== state.readOf || T !== state.readT || board.t !== state.reading?.t) { state.reading = readingFromProbs(board.cam, board.t, "neural board", state.probs, T, meta); if (state.types) state.reading.types = state.types; state.readOf = state.probs; state.readT = T; }
       setFidelity(meanConf(state.reading!));
       return { reading: state.reading };
     }
-    if (!state.net) { state.reading = null; setFidelity(null); return { reading: null }; }
+    if (perspective ? !state.viewNet : !state.net) { state.reading = null; setFidelity(null); return { reading: null }; }
     state.loaded = true;
-    if (reuse(state, f, now, rate)) { state.ran = false; state.reading = { ...state.reading!, t: f.t, ...(f.quality !== undefined ? { quality: f.quality } : {}), ...(f.motion !== undefined ? { motion: f.motion } : {}), ...(f.handSquares !== undefined ? { handSquares: f.handSquares } : {}) }; return { reading: state.reading }; }
-    if (state.cacheOf !== state.net) { state.cache = new BoardCache(state.net); state.cacheOf = state.net; }
-    const t0 = performance.now(), probs = state.cache!.classify(f.img);
-    state.ran = state.cache!.ran; if (state.ran) state.ms = performance.now() - t0;
+    if (state.reading && state.shape === shape && now - state.lastRun < 1000 / Math.max(1, rate)) {
+      state.ran = false;
+      state.reading = { ...state.reading, t: board.t, ...meta };
+      return { reading: state.reading };
+    }
+    const t0 = performance.now();
+    let probs: Float32Array;
+    if (perspective) {
+      const net = state.viewNet!;
+      state.types = net.classes === 13 ? new Float32Array(64 * 13) : null;
+      const { img, centres } = input();
+      probs = net.classify(img, undefined, state.types ?? undefined, centres);
+      state.ran = true;
+    } else {
+      const net = state.net!;
+      if (state.cacheOf !== net) { state.cache = new BoardCache(net); state.cacheOf = net; }
+      probs = state.cache!.classify(board.img);
+      state.ran = state.cache!.ran;
+      state.types = net.classes === 13 ? state.cache!.types : null;
+    }
+    if (state.ran) state.ms = performance.now() - t0;
     state.lastRun = now; state.shape = shape;
-    state.types = state.net.classes === 13 ? state.cache!.types : null;
-    state.reading = readingFromProbs(f.cam, f.t, "neural board", probs, T, meta);
+    state.reading = readingFromProbs(board.cam, board.t, "neural board", probs, T, meta);
     if (state.types) state.reading.types = state.types.slice(); // a copy: the cache keeps rewriting its own
     setFidelity(meanConf(state.reading));
     return { reading: state.reading };
   },
   dispose(s) { netPool().forget(s.key); },
   preview(ctx, w, h, s) {
-    withDetail(ctx, w, h, BASE, (pw, ph) => drawPresence(ctx, pw, ph, s.reading, { flat: s.flat, types: s.types, note: s.loaded ? "no board yet" : "loading the model…" }), () => [
-      ...counts(s.reading), ...(s.types ? [["piece types", "read by the model (shown as piece icons)"] as DetailRow] : []), ["model", s.loaded ? "loaded" : "loading"], ["ran last read", s.ran ? "yes" : "no, picture unchanged"], ["last run", `${s.ms.toFixed(1)} ms`], ["where", netPool().supported ? "background worker" : "main thread"]]);
+    const note = !s.inputKey ? "Waiting for board input" : s.viewError ? "model unavailable" : s.loaded ? "no board yet" : "loading the model…";
+    withDetail(ctx, w, h, BASE, (pw, ph) => drawPresence(ctx, pw, ph, s.reading, { flat: s.perspective ? null : s.flat, types: s.types, note }), () => [
+      ...counts(s.reading), ["input", s.perspective ? "camera perspective" : "flattened"], ...(s.types ? [["piece types", "read by the model (shown as piece icons)"] as DetailRow] : []), ["model", s.viewError ? "unavailable" : s.loaded ? "loaded" : "loading"], ["ran last read", s.ran ? "yes" : "no"], ["last run", `${s.ms.toFixed(1)} ms`], ["where", netPool().supported ? "background worker" : "main thread"]]);
   },
-  hover(p, w, h, s) { return squareHover(p, w, h, s.reading, "Neural Board Reader", "The network sees the whole flattened board, so a tall piece leaning over its neighbour or a hand on the board is read in context. Its probabilities are tempered so a camera it has never seen cannot shout."); },
+  hover(p, w, h, s) { return squareHover(p, w, h, s.reading, "Neural Board Reader", s.perspective ? "Reads squares from the masked camera view." : "Reads squares from the flattened board."); },
 };
 
 // ---------------------------------------------------------------- Neural Square Reader (ML)
@@ -459,21 +505,61 @@ function viewImage(v: BoardView): HTMLCanvasElement {
   viewCanvas.set(v, c);
   return c;
 }
-interface MaskState { view: BoardView | null; of: FlatBoard | null; ms: number; why: string }
+interface MaskState {
+  frame: GrayFrame | null;
+  view: BoardView | null;
+  of: GrayFrame | FlatBoard | null;
+  key: string;
+  ms: number;
+  note: string;
+}
 const mask: NodeSpec<MaskState> = {
   type: "vision.mask", title: "Mask Board", category: "Vision",
-  desc: "Keeps the board exactly as the camera sees it, with its perspective, and blacks out everything outside the board (with some padding). The picture is only turned so the board's a8-h8 edge runs left to right. Uses the corners and picture from Flatten Board, so place the corners there.",
-  inputs: [{ id: "flat", type: "flat" }], outputs: [{ id: "view", type: "view" }],
-  params: [],
+  desc: "Masks a camera frame using the Board corners set here, keeping the camera perspective. You can also use Flatten Board's flat output to supply its camera frame and corners. A direct camera frame takes priority.",
+  inputs: [{ id: "frame", type: "frame" }, { id: "flat", type: "flat" }], outputs: [{ id: "view", type: "view" }],
+  params: [
+    { id: "cam", kind: "text", label: "Camera id", value: "A" },
+    { id: "corners", kind: "text", label: "Board corners", value: fmtCorners(rigCorners(RIGS.A)), quad: { names: ["a8", "h8", "h1", "a1"], grid: 8 } },
+  ],
   previewSize: BASE,
-  init: () => ({ view: null, of: null, ms: 0, why: "no board yet" }),
-  process({ flat }, { state, setFidelity }) {
-    const f = flat as FlatBoard | null | undefined;
-    if (!f) { state.view = state.of = null; state.why = "no board yet"; setFidelity(null); return { view: null }; }
-    if (f !== state.of) {
+  frameOf: (s) => s.frame,
+  init: () => ({ frame: null, view: null, of: null, key: "", ms: 0, note: "Waiting for camera frame" }),
+  process({ frame, flat }, { params, state, setFidelity }) {
+    const direct = frame as GrayFrame | null | undefined;
+    const f = direct ? null : flat as FlatBoard | null | undefined;
+    const picture = direct ?? f?.frame;
+    state.frame = picture ?? null;
+    const key = f ? "" : JSON.stringify([params.corners, params.cam]);
+    if (!picture) {
+      state.view = state.of = null;
+      state.note = "Waiting for camera frame";
+      setFidelity(null);
+      return { view: null };
+    }
+    if ((f ?? picture) !== state.of || key !== state.key) {
+      let corners = f?.corners;
+      if (!corners) {
+        const stored = parseCorners(String(params.corners));
+        if (!stored) {
+          state.view = state.of = null;
+          state.note = "Board corners are invalid";
+          setFidelity(null);
+          return { view: null };
+        }
+        const { sx, sy } = frameScale(picture.width, picture.height);
+        corners = stored.map(({ x, y }) => ({ x: x * sx, y: y * sy }));
+      }
       const t0 = performance.now();
-      state.view = { cam: f.cam, t: f.t, img: extractView(f.frame, f.corners), ...(f.quality !== undefined ? { quality: f.quality } : {}), ...(f.motion !== undefined ? { motion: f.motion } : {}), ...(f.handSquares !== undefined ? { handSquares: f.handSquares } : {}) };
-      state.of = f; state.ms = performance.now() - t0;
+      state.view = {
+        cam: f?.cam ?? String(params.cam), t: f?.t ?? picture.t,
+        ...extractLocatedView(picture, corners),
+        ...(f?.quality !== undefined ? { quality: f.quality } : {}),
+        ...(f?.motion !== undefined ? { motion: f.motion } : {}),
+        ...(f?.handSquares !== undefined ? { handSquares: f.handSquares } : {}),
+      };
+      state.of = f ?? picture;
+      state.key = key;
+      state.ms = performance.now() - t0;
     }
     setFidelity(1);
     return { view: state.view };
@@ -481,7 +567,7 @@ const mask: NodeSpec<MaskState> = {
   preview(ctx, w, h, s) {
     withDetail(ctx, w, h, BASE, (pw, ph) => {
       ctx.fillStyle = "#000"; ctx.fillRect(0, 0, pw, ph);
-      if (!s.view) { ctx.fillStyle = "#8fa0a8"; ctx.font = "12px system-ui"; ctx.textAlign = "left"; ctx.textBaseline = "middle"; ctx.fillText(s.why, 8, ph / 2); return; }
+      if (!s.view) { ctx.fillStyle = "#8fa0a8"; ctx.font = "12px system-ui"; ctx.textAlign = "left"; ctx.textBaseline = "middle"; ctx.fillText(s.note, 8, ph / 2); return; }
       const side = Math.min(pw, ph); ctx.imageSmoothingEnabled = true; ctx.drawImage(viewImage(s.view), (pw - side) / 2, (ph - side) / 2, side, side);
     }, () => [["camera", s.view?.cam ?? "—"], ["view", `${VIEW_SIDE}×${VIEW_SIDE}, perspective kept`], ["time", `${s.ms.toFixed(1)} ms`]]);
   },

@@ -42,6 +42,27 @@ TRAIN=train,train2 python -I ml/train_board.py 45 all 72   # more boards: a seco
 
 The model outputs 13 classes per square (empty, then pawn to king for white and for black); the tracker uses the colours, and `BoardSampler.pieceTypes` exposes the piece types (not used by the tracker yet). Turn it on with the Board Reader node's "Neural whole-board reader (beta)" switch.
 
+## Perspective piece reader
+
+In **Neural Board Reader → Input view**, **Camera perspective (experimental)** uses a separate 13-class model trained on an upright, masked camera crop. The four calibrated corners supply square centres on that crop. A shared classifier samples the camera feature map at those centres while preserving the board's perspective. A connected **Mask Board** view also selects that model. **Flattened** remains the default when using the flat input alone. The **Neural Occupancy & Colour Reader** uses its own three-class model.
+
+Generate positions with the 3D simulator using separate training and validation seeds. Perspective datasets have a `.xy` file containing 64 interleaved x/y centres per image in the 160×160 crop. The shipped model also uses augmented versions of the saved Camera B position.
+
+```powershell
+$env:CNN_GEN=1; $env:CNN_VIEW=1; $env:CNN_N=5000; $env:CNN_SEED=1; $env:CNN_OUT="ml/data/view-train"
+npm.cmd test -- src/vision/cnnData.gen.test.ts -t "renders positions"
+$env:CNN_N=600; $env:CNN_SEED=97; $env:CNN_OUT="ml/data/view-val"
+npm.cmd test -- src/vision/cnnData.gen.test.ts -t "renders positions|cuts the real"
+$env:CNN_REAL=175
+npm.cmd test -- src/vision/cnnData.gen.test.ts -t "augments"
+python -I ml/train_view.py 65 all
+python -I ml/evaluate_models.py --model src/vision/typedViewCnn.weights.json --data ml/data/view-val
+```
+
+Use `45 none` for a synthetic-only run that holds out the real fixture.
+
+For textured glTF data, import with `CNN_VIEW=1` and `CNN_OUT=ml/data/view-gltf-train`, then set `TRAIN=train,gltf-train` before training. Keep validation renders separate and use the same view extractor for both splits.
+
 ## Training from the supplied glTF chess sets
 
 `render_gltf.py` renders the actual piece meshes with Blender Cycles, soft lighting,

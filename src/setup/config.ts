@@ -1,12 +1,13 @@
 import type { Graph } from "../core/graph";
 import { LLM_DEFAULT_MODEL } from "../narrator/llm";
-import { ELEVENLABS_DEFAULTS } from "../narrator/voice";
+import { ELEVENLABS_DEFAULTS, type VoiceSettings } from "../narrator/voice";
 import { effectiveKey } from "../net/vendorFetch";
 import { fmtCorners, parseCorners } from "../plugins/shared";
 import { poseString } from "../vision/boardPose";
 import { FRAME_H, FRAME_W, RIGS, rigCorners } from "../sim/rigs";
 import { SCENARIOS } from "../sim/scenarios";
 import { SCENES, type SceneId } from "../scene/types";
+import { PROJECTION_GROUP_ID, withDefaultProjection } from "../workflows/projection";
 
 export const MAX_CAMERAS = 4;
 export type CameraKind = "webcam" | "virtual";
@@ -75,7 +76,8 @@ export interface SetupConfig {
   /** Who writes the commentary: the built-in lines, or OpenAI (needs an API key). */
   ai: { engine: "builtin" | "openai"; apiKey: string; model: string };
   /** Who speaks the lines: the system (browser) voices, or ElevenLabs (needs an API key). */
-  voice: { engine: "browser" | "elevenlabs"; apiKey: string; voiceIdA: string; voiceIdB: string };
+  voice: { engine: VoiceSettings["provider"]; apiKey: string; voiceIdA: string; voiceIdB: string;
+    studioUrl?: string; studioKey?: string; studioVoiceA?: string; studioVoiceB?: string; studioVoiceC?: string };
   opponent: { mode: "menu" | "engine" | "human"; elo: number };
   projectors: { count: number; dmx: boolean; dmxUrl: string };
   /** pose = track people in 3D (MediaPipe) and use them for seating and hand pointers, instead of the virtual player */
@@ -96,7 +98,7 @@ export const defaultSetup = (): SetupConfig => ({
   scene: "auto", rain: -1, snow: -1, hour: -1,
   narrator: { voices: 2, nameA: "Jean", nameB: "Margot", speak: true, volume: 0.9 },
   ai: { engine: "builtin", apiKey: "", model: LLM_DEFAULT_MODEL },
-  voice: { engine: "elevenlabs", apiKey: "", voiceIdA: ELEVENLABS_DEFAULTS.voiceIdA, voiceIdB: ELEVENLABS_DEFAULTS.voiceIdB },
+  voice: { engine: "voicestudio", apiKey: "", voiceIdA: ELEVENLABS_DEFAULTS.voiceIdA, voiceIdB: ELEVENLABS_DEFAULTS.voiceIdB },
   opponent: { mode: "menu", elo: 1000 },
   projectors: { count: 0, dmx: false, dmxUrl: "ws://127.0.0.1:8787" },
   tracking: { pose: false },
@@ -165,7 +167,21 @@ export function loadSetup(): SetupConfig | null {
 /** Fills sections a config saved by an older version lacks (a stored setup or wizard draft), section by section so new fields get their defaults too. */
 export function withDefaults(c: Partial<SetupConfig>): SetupConfig {
   const d = defaultSetup();
-  return { ...d, ...c, narrator: { ...d.narrator, ...c.narrator }, ai: { ...d.ai, ...c.ai }, voice: { ...d.voice, ...c.voice, engine: "elevenlabs" }, opponent: { ...d.opponent, ...c.opponent }, projectors: { ...d.projectors, ...c.projectors }, tracking: { ...d.tracking, ...c.tracking }, demo: { ...d.demo, ...c.demo } };
+  const engine = c.voice?.engine === "browser" ? "elevenlabs" : c.voice?.engine ?? d.voice.engine;
+  return { ...d, ...c, narrator: { ...d.narrator, ...c.narrator }, ai: { ...d.ai, ...c.ai }, voice: { ...d.voice, ...c.voice, engine }, opponent: { ...d.opponent, ...c.opponent }, projectors: { ...d.projectors, ...c.projectors }, tracking: { ...d.tracking, ...c.tracking }, demo: { ...d.demo, ...c.demo } };
+}
+
+export function setupVoiceSettings(c: SetupConfig | null, lang: "en" | "fr", volume = c?.narrator.volume ?? 0.9): VoiceSettings {
+  const v = c?.voice;
+  return {
+    provider: v?.engine === "browser" ? "elevenlabs" : v?.engine ?? "voicestudio",
+    lang, volume, browserA: "", browserB: "", apiKey: v?.apiKey ?? "",
+    voiceIdA: v?.voiceIdA || ELEVENLABS_DEFAULTS.voiceIdA,
+    voiceIdB: v?.voiceIdB || ELEVENLABS_DEFAULTS.voiceIdB,
+    model: ELEVENLABS_DEFAULTS.model,
+    studioUrl: v?.studioUrl, studioKey: v?.studioKey,
+    studioVoiceA: v?.studioVoiceA, studioVoiceB: v?.studioVoiceB, studioVoiceC: v?.studioVoiceC,
+  };
 }
 export function saveSetup(c: SetupConfig) { try { localStorage.setItem(KEY, JSON.stringify(c)); } catch { /* storage unavailable */ } }
 export function clearSetup() { try { localStorage.removeItem(KEY); } catch { /* storage unavailable */ } }
@@ -191,6 +207,7 @@ function addDetectorChain(g: Graph, src: { id: string }, cam: CameraSetup, y: nu
 /** Turns a SetupConfig into the shipped patch: cameras -> detector chains -> fusion -> tracker -> narration / scenes / output. */
 export function buildGraphFromConfig(g: Graph, c: SetupConfig) {
   for (const id of [...g.nodes.keys()]) g.removeNode(id);
+  g.groups = g.groups.filter((group) => group.id !== PROJECTION_GROUP_ID);
   const wire = (a: { id: string }, ap: string, b: { id: string }, bp: string) => g.connect({ node: a.id, port: ap }, { node: b.id, port: bp });
   const fuse = g.addNode("vision.fuse", 640, 150);
   const sources: { id: string }[] = []; // camera source nodes, in order
@@ -213,7 +230,12 @@ export function buildGraphFromConfig(g: Graph, c: SetupConfig) {
   const eng = g.addNode("game.engine", 1440, 520);
   const nar = g.addNode("narration.narrator", 1700, 30, { voices: String(c.narrator.voices), nameA: c.narrator.nameA, nameB: c.narrator.nameB });
   const ai = g.addNode("narration.ai", 1840, 30, { voices: String(c.narrator.voices), nameA: c.narrator.nameA, nameB: c.narrator.nameB, provider: c.ai.engine, aiKey: c.ai.apiKey.trim(), aiModel: c.ai.model || LLM_DEFAULT_MODEL });
-  const spk = g.addNode("narration.speech", 2100, 30, { enabled: c.narrator.speak, volume: c.narrator.volume, provider: "elevenlabs", apiKey: c.voice.apiKey.trim(), voiceIdA: c.voice.voiceIdA.trim() || ELEVENLABS_DEFAULTS.voiceIdA, voiceIdB: c.voice.voiceIdB.trim() || ELEVENLABS_DEFAULTS.voiceIdB });
+  const spk = g.addNode("narration.speech", 2100, 30, {
+    enabled: c.narrator.speak, volume: c.narrator.volume, provider: setupVoiceSettings(c, "fr").provider,
+    apiKey: c.voice.apiKey.trim(), voiceIdA: c.voice.voiceIdA.trim() || ELEVENLABS_DEFAULTS.voiceIdA, voiceIdB: c.voice.voiceIdB.trim() || ELEVENLABS_DEFAULTS.voiceIdB,
+    studioUrl: c.voice.studioUrl ?? "", studioKey: c.voice.studioKey ?? "",
+    studioVoiceA: c.voice.studioVoiceA ?? "", studioVoiceB: c.voice.studioVoiceB ?? "", studioVoiceC: c.voice.studioVoiceC ?? "",
+  });
   const cues = g.addNode("scene.cues", 1700, 250, { scene: c.scene === "auto" ? "(auto)" : c.scene, rain: c.rain, snow: c.snow, hour: c.hour });
   const out = g.addNode("scene.output", 2000, 330, { dmx: c.projectors.dmx, dmxUrl: c.projectors.dmxUrl });
   wire(fuse, "board", stab, "board"); wire(stab, "board", trk, "board"); wire(dir, "director", trk, "director");
@@ -248,4 +270,7 @@ export function buildGraphFromConfig(g: Graph, c: SetupConfig) {
     wire(sc, "actions", white, "actions"); wire(sc, "actions", black, "actions");
     wire(white, "player", world, "white"); wire(black, "player", world, "black");
   }
+  const graph = g.toJSON();
+  const projected = withDefaultProjection(graph);
+  if (projected !== graph) g.restore(projected);
 }

@@ -9,7 +9,7 @@ const urgency = (c: SideClock, t: number, lowMs: number, critMs: number) => {
   if (c.ms <= critMs) return Math.sin(t * 8) > 0 ? "#ff5a6e" : "#ff9aa6";
   return c.ms <= lowMs ? "#ffb347" : "#9fe8ff";
 };
-const label = (c: SideClock) => `${c.conf < 0.3 ? "?" : c.conf < 0.7 ? "~" : ""}${fmtClock(c.ms, c.conf >= 0.7)}`;
+const label = (c: SideClock) => fmtClock(c.ms, c.conf >= 0.7);
 const fraction = (c: SideClock, e: ClockEstimate) => (e.control.baseMs > 0 ? Math.min(1, Math.max(0, c.ms / e.control.baseMs)) : 1);
 /** The seat each colour sits at: white plays from the bottom (+y), black from the top. */
 const SEAT = { w: { y: 9.6, rot: 0 }, b: { y: -1.6, rot: 180 } } as const;

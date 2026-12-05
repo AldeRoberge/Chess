@@ -30,18 +30,21 @@ export function drawPlayerOverlay(ctx: CanvasRenderingContext2D, px: number, o: 
   const dotR = fs * 0.24;
   const gap = fs * 0.4;
   const maxW = 7.4 * px;
+  const edgeOffset = boxH / (2 * px) + (o.position === "margin" ? 0.32 : 0.08);
+  const top = -edgeOffset;
+  const bottom = 8 + edgeOffset;
 
   const sides: { side: "w" | "b"; name: string; y: number; rot: number }[] = [
     {
       side: "w",
       name: o.white.trim(),
-      y: flip ? (o.position === "margin" ? -0.55 : 0.28) : (o.position === "margin" ? 8.55 : 7.72),
+      y: flip ? top : bottom,
       rot: 0,
     },
     {
       side: "b",
       name: o.black.trim(),
-      y: flip ? (o.position === "margin" ? 8.55 : 7.72) : (o.position === "margin" ? -0.55 : 0.28),
+      y: flip ? bottom : top,
       rot: flip ? 0 : Math.PI,
     },
   ];
@@ -65,7 +68,7 @@ export function drawPlayerOverlay(ctx: CanvasRenderingContext2D, px: number, o: 
     ctx.translate(4 * px, s.y * px);
     if (s.rot) ctx.rotate(s.rot);
 
-    // Backdrop pill for legibility over both light and dark squares
+    // Backdrop pill for legibility on the table surface
     ctx.fillStyle = active ? "rgba(12, 20, 38, 0.86)" : "rgba(8, 12, 24, 0.72)";
     pillPath(ctx, x0, y0, boxW, boxH, boxH / 2);
     ctx.fill();

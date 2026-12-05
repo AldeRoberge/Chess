@@ -14,6 +14,7 @@ const PORT_INFO: Record<PortType, string> = {
   obs: "One camera's reading of the 64 squares.",
   board: "Fused, stabilised belief about every square.",
   game: "The validated position, last move and move confidence.",
+  analysis: "Stockfish's evaluation from White's perspective, best move and suggested line.",
   pointer: "Hands and pointers on the table, in table coordinates.",
   pose: "Skeleton poses of people around the table.",
   seat: "Who is sitting where.",

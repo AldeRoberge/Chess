@@ -13,7 +13,7 @@ import { boardTheme, onBoardTheme, type BoardTheme } from "../ui/boardThemes";
 import { SHADOW_MAP, dueFrame, onViewSettings, pixelRatio, viewSettings } from "../ui/viewSettings";
 import { SQUARE, TABLE_Y, boardToWorld } from "./coords";
 import { projectorCamera } from "./blend";
-import { drawTableOverlay } from "./overlay";
+import { drawTableOverlay, PROJECTED_OVERLAY_MARGIN, PROJECTED_OVERLAY_SIZE } from "./overlay";
 import { pieceGeometry } from "./pieces";
 import { projectableSurfaces, surfaceMesh } from "./surfaces";
 import { fxEngine } from "../fx/engine";
@@ -112,7 +112,7 @@ export class WorldView {
     this.controls.addEventListener("change", () => this.saveCameraSoon());
     this.content.width = 640; this.content.height = 360;
     this.contentTex = new THREE.CanvasTexture(this.content); this.contentTex.colorSpace = THREE.SRGBColorSpace;
-    this.overlayCanvas.width = this.overlayCanvas.height = 14 * 48;
+    this.overlayCanvas.width = this.overlayCanvas.height = PROJECTED_OVERLAY_SIZE * 48;
     this.overlayTex = new THREE.CanvasTexture(this.overlayCanvas); this.overlayTex.colorSpace = THREE.SRGBColorSpace;
 
     this.scene.add(new THREE.HemisphereLight(0x8899cc, 0x221a14, 0.8));
@@ -176,7 +176,7 @@ export class WorldView {
     this.projScene.clear();
     if (!p) { this.projCam = null; this.ov.material = this.flatMat; return; }
     this.projCam = projectorCamera(p);
-    const size = SQUARE * 14, flat = new THREE.Mesh(new THREE.PlaneGeometry(size, size), new THREE.MeshBasicMaterial({ map: this.overlayTex, transparent: true, depthWrite: false }));
+    const size = SQUARE * PROJECTED_OVERLAY_SIZE, flat = new THREE.Mesh(new THREE.PlaneGeometry(size, size), new THREE.MeshBasicMaterial({ map: this.overlayTex, transparent: true, depthWrite: false }));
     flat.rotation.x = -Math.PI / 2; flat.position.y = TABLE_Y + 0.003; this.projScene.add(flat);
     this.projRT ??= new THREE.WebGLRenderTarget(1024, 1024 / Math.max(0.5, p.aspect));
     this.projRT.setSize(1024, Math.round(1024 / Math.max(0.5, p.aspect)));
@@ -232,7 +232,7 @@ export class WorldView {
     const board = new THREE.Mesh(new THREE.PlaneGeometry(SQUARE * 8, SQUARE * 8), new THREE.MeshStandardMaterial({ map: bt }));
     board.receiveShadow = true; board.rotation.x = -Math.PI / 2; board.position.y = TABLE_Y + 0.001; this.scene.add(board);
     this.flatMat = new THREE.MeshBasicMaterial({ map: this.overlayTex, transparent: true, depthWrite: false });
-    const ov = new THREE.Mesh(new THREE.PlaneGeometry(SQUARE * 14, SQUARE * 14), this.flatMat);
+    const ov = new THREE.Mesh(new THREE.PlaneGeometry(SQUARE * PROJECTED_OVERLAY_SIZE, SQUARE * PROJECTED_OVERLAY_SIZE), this.flatMat);
     ov.rotation.x = -Math.PI / 2; ov.position.y = TABLE_Y + 0.003; this.scene.add(ov); this.ov = ov;
     // projected effects add light like a real projector: bright on the dark wood and squares, never darker than what is there
     this.fxPlane = new THREE.Mesh(new THREE.PlaneGeometry(SQUARE * 14, SQUARE * 14), new THREE.MeshBasicMaterial({ map: this.fxTex, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }));
@@ -439,7 +439,7 @@ export class WorldView {
     const dt = this.lastDraw ? Math.min(0.1, (now - this.lastDraw) / 1000) : 0.016;
     if (bus.scene && this.showProjection) { this.scr.draw(this.cctx, this.content.width, this.content.height, bus.scene, now, dt); this.contentTex.needsUpdate = true; }
     this.lastDraw = now;
-    if (now - this.lastOverlay > 66) { this.lastOverlay = now; drawTableOverlay(this.octx, 48, 3, { game: bus.game, director: bus.director, hint: bus.engineHint, insight: bus.insight, clock: bus.clockView, pieces: bus.pieceView, players: bus.playersView, pieceHighlight: bus.pieceHighlight, pieceHighlight2d: false, outline: bus.outline, reconcile: bus.reconcile }, now / 1000); this.overlayTex.needsUpdate = true; this.projDirty = true; }
+    if (now - this.lastOverlay > 66) { this.lastOverlay = now; drawTableOverlay(this.octx, 48, PROJECTED_OVERLAY_MARGIN, { game: bus.game, director: bus.director, hint: bus.engineHint, insight: bus.insight, clock: bus.clockView, pieces: bus.pieceView, players: bus.playersView, elo: bus.projectorElo, trackerPreview: bus.trackerPreview, pieceHighlight: bus.pieceHighlight, pieceHighlight2d: false, outline: bus.outline, reconcile: bus.reconcile }, now / 1000); this.overlayTex.needsUpdate = true; this.projDirty = true; }
     this.frusta.visible = this.showFrusta;
     // the table projection: only when a projector is installed to throw it
     const lit = this.cfg.projectors.length > 0 && this.showProjection;

@@ -4,7 +4,7 @@ import { vendorFetch } from "../net/vendorFetch";
 import type { Speaker } from "./coach";
 
 export interface VoiceSettings {
-  provider: "browser" | "elevenlabs";
+  provider: "browser" | "elevenlabs" | "voicestudio";
   /** Language of the narration text; picks the browser voice locale (default French). */
   lang?: "fr" | "en";
   volume: number;
@@ -20,7 +20,14 @@ export interface VoiceSettings {
   /** The AI opponent's ElevenLabs voice. */
   voiceIdC?: string;
   model: string;
+  studioUrl?: string;
+  studioKey?: string;
+  studioVoiceA?: string;
+  studioVoiceB?: string;
+  studioVoiceC?: string;
 }
+
+export const VOICESTUDIO_URL = "http://127.0.0.1:3900";
 
 export const ELEVENLABS_DEFAULTS = { voiceIdA: "pNInz6obpgDQGcFmaJgB", voiceIdB: "21m00Tcm4TlvDq8ikWAM", voiceIdC: "ErXwobaYiN019PkySvjV", model: "eleven_multilingual_v2" };
 
@@ -103,6 +110,38 @@ async function fetchEleven(text: string, voiceId: string, s: VoiceSettings): Pro
   return r.blob();
 }
 
+async function fetchVoiceStudio(text: string, who: Speaker, s: VoiceSettings): Promise<Blob> {
+  const base = new URL(s.studioUrl?.trim() || VOICESTUDIO_URL);
+  const loopback = ["localhost", "127.0.0.1", "[::1]"].includes(base.hostname);
+  if (!(base.protocol === "https:" || (base.protocol === "http:" && loopback)) ||
+      base.username || base.password || base.search || base.hash) {
+    throw new Error("Use a VoiceStudio HTTPS URL or a local loopback HTTP URL.");
+  }
+  const path = base.pathname.replace(/\/+$/, "");
+  base.pathname = path.replace(/\/(?:elevenlabs|v1)$/, "") + "/v1/audio/speech";
+  const voice = (who === "A" ? s.studioVoiceA : who === "B" ? s.studioVoiceB : s.studioVoiceC)?.trim() || "default";
+  const headers = new Headers({ "Content-Type": "application/json", Accept: "audio/wav" });
+  if (s.studioKey?.trim()) headers.set("Authorization", `Bearer ${s.studioKey.trim()}`);
+  const response = await fetch(base.href, {
+    method: "POST", headers, redirect: "error",
+    body: JSON.stringify({ input: text, model: "tts-1", voice, language: s.lang ?? "fr", response_format: "wav" }),
+  }).catch(() => { throw new Error("Could not reach VoiceStudio. Check that it is running and allows this Chess app origin."); });
+  if (!response.ok) {
+    const error = await response.json().catch(() => null);
+    const detail = error?.detail?.message ?? error?.detail;
+    throw new Error(`VoiceStudio ${response.status}${typeof detail === "string" ? `: ${detail}` : ""}`);
+  }
+  const audio = await response.blob();
+  if (!audio.size || !audio.type.startsWith("audio/")) throw new Error("VoiceStudio returned no playable audio.");
+  return audio;
+}
+
+export async function previewVoiceStudio(text: string, who: Speaker, s: VoiceSettings): Promise<void> {
+  const blob = await fetchVoiceStudio(text, who, s);
+  stopSpeaking();
+  await playBlob(blob, s.volume);
+}
+
 export interface ElevenVoice { id: string; name: string; category: string }
 
 /** Voices available to this key (premade, cloned, library): proves the key works too. */
@@ -162,12 +201,28 @@ export const ELEVENLABS_PROVIDER: TtsProvider = {
   },
 };
 
-export const TTS_PROVIDERS: TtsProvider[] = [BROWSER_PROVIDER, ELEVENLABS_PROVIDER];
+export const VOICESTUDIO_PROVIDER: TtsProvider = {
+  id: "voicestudio",
+  label: "VoiceStudio",
+  speak(text, who, settings) {
+    const generation = epoch;
+    chain = chain.then(async () => {
+      if (generation !== epoch) return;
+      try {
+        const blob = await fetchVoiceStudio(text, who, settings);
+        if (generation === epoch) await playBlob(blob, settings.volume);
+      } catch (error) {
+        if (generation === epoch) console.error("VoiceStudio speech failed:", error);
+      }
+    });
+  },
+};
+export const TTS_PROVIDERS: TtsProvider[] = [BROWSER_PROVIDER, ELEVENLABS_PROVIDER, VOICESTUDIO_PROVIDER];
 
 export function speak(text: string, who: Speaker, s: VoiceSettings, interrupt = false) {
   if (!speechReady) return;
   if (interrupt) stopSpeaking();
-  const p = ELEVENLABS_PROVIDER;
+  const p = s.provider === "voicestudio" ? VOICESTUDIO_PROVIDER : ELEVENLABS_PROVIDER;
   // the mixer's narration bus (and master, and mute) scales the voice level
   p.speak(text, who, { ...s, volume: s.volume * narrationLevel() });
 }

@@ -1,9 +1,12 @@
 /// <reference lib="webworker" />
 import { BoardCache, BoardCnn, type BoardCnnJson } from "./boardCnn";
 import weights from "./boardCnn.weights.json";
+import { loadMaskedBoardCnn } from "./viewModel";
 
-export type NetReq = { id: number; key: string; img: Float32Array } | { id: 0; key: string; forget: true };
+type ReadReq = { id: number; key: string; img: Float32Array; perspective?: true; centres?: Float32Array };
+export type NetReq = ReadReq | { id: 0; key: string; forget: true };
 export interface NetRes { id: number; probs: Float32Array; ran: boolean; ms: number; /** All 13 class probabilities per square (square-major) when the model reads piece types, else null. */ types: Float32Array | null }
+export type WorkerReply = NetRes | { id: number; error: string };
 
 /** Neural board reading off the main thread. Each reader keeps its own cache here, so a still board costs nothing. */
 const caches = new Map<string, BoardCache>();
@@ -20,6 +23,22 @@ export function handle(req: NetReq): NetRes | null {
 }
 
 if (typeof WorkerGlobalScope !== "undefined" && self instanceof WorkerGlobalScope) {
-  const ctx = self as unknown as { onmessage: ((e: MessageEvent<NetReq>) => void) | null; postMessage(m: NetRes, t: Transferable[]): void };
-  ctx.onmessage = (e) => { const r = handle(e.data); if (r) ctx.postMessage(r, r.types ? [r.probs.buffer, r.types.buffer] : [r.probs.buffer]); };
+  const ctx = self as unknown as { onmessage: ((e: MessageEvent<NetReq>) => void) | null; postMessage(m: WorkerReply, t: Transferable[]): void };
+  const send = (r: NetRes) => ctx.postMessage(r, r.types ? [r.probs.buffer, r.types.buffer] : [r.probs.buffer]);
+  ctx.onmessage = async ({ data }) => {
+    try {
+      if (!("forget" in data) && data.perspective) {
+        const model = await loadMaskedBoardCnn();
+        const types = model.classes === 13 ? new Float32Array(64 * 13) : null;
+        const start = performance.now();
+        const probs = model.classify(data.img, undefined, types ?? undefined, data.centres);
+        send({ id: data.id, probs, types, ran: true, ms: performance.now() - start });
+      } else {
+        const result = handle(data);
+        if (result) send(result);
+      }
+    } catch (error) {
+      ctx.postMessage({ id: data.id, error: String(error) }, []);
+    }
+  };
 }

@@ -37,6 +37,7 @@ import { AlignProgressPanel } from "./ui/alignProgress";
 import { migrateCameraBot } from "./workflows/cameraBot";
 import { splitBoardReaders } from "./workflows/splitReader";
 import { buildModularBot } from "./workflows/modular";
+import { withDefaultProjection } from "./workflows/projection";
 import { alignConcurrency } from "./ui/autoAlign";
 import { editorTips } from "./ui/editorTips";
 import { installTooltips } from "./ui/tooltip";
@@ -84,13 +85,20 @@ export function boot(root: HTMLElement): Boot {
   const KEY = "cx.graph.v1";
   const crashed = openSession();
   let recovered: Backup | null = null;
+  let projectionUpgraded = false;
+  const restoreGraph = (saved: GraphJSON) => {
+    const migrated = migrateCameraBot(saved);
+    const upgraded = withDefaultProjection(migrated);
+    graph.load(upgraded);
+    projectionUpgraded = upgraded !== migrated;
+  };
   let savedRaw: string | null = null; try { savedRaw = localStorage.getItem(KEY); } catch { /* storage blocked */ }
-  try { if (savedRaw) graph.load(migrateCameraBot(JSON.parse(savedRaw) as GraphJSON)); } catch {
+  try { if (savedRaw) restoreGraph(JSON.parse(savedRaw) as GraphJSON); } catch {
     // Unreadable save: keep a copy for forensics, then fall back to the newest backup.
     try { localStorage.setItem("cx.graph.corrupt.v1", savedRaw ?? ""); } catch { /* storage full */ }
     for (const id of [...graph.nodes.keys()]) graph.removeNode(id);
     recovered = listBackups()[0] ?? null;
-    if (recovered) try { graph.load(migrateCameraBot(recovered.graph)); } catch { recovered = null; for (const id of [...graph.nodes.keys()]) graph.removeNode(id); }
+    if (recovered) try { restoreGraph(recovered.graph); } catch { recovered = null; for (const id of [...graph.nodes.keys()]) graph.removeNode(id); }
   }
   void loadServerKeys(); // which API keys the site worker holds (see worker/index.ts)
   let setup = loadSetup();
@@ -107,6 +115,7 @@ export function boot(root: HTMLElement): Boot {
   const saveRaw = (raw: string) => { if (raw === lastWritten) return; try { localStorage.setItem(KEY, raw); lastWritten = raw; } catch { /* quota */ } };
   window.addEventListener("storage", (e) => { if (e.key === KEY || e.key === null) lastWritten = null; });
   const save = (json: GraphJSON = graph.toJSON()) => saveRaw(JSON.stringify(json));
+  if (projectionUpgraded) save();
   const edits = new History<GraphJSON>(graph.toJSON());
   let dirty = false;
   const sig = () => `${graph.nodes.size}:${graph.edges.length}:${graph.groups.length}`;
@@ -420,7 +429,13 @@ export function boot(root: HTMLElement): Boot {
   document.getElementById("addsec")!.onclick = () => editor.addGroup();
   document.getElementById("organize")!.onclick = () => editor.organize();
   document.getElementById("seldup")!.onclick = () => { for (const id of editor.selection()) editor.duplicate(id); };
-  document.getElementById("selbypass")!.onclick = () => { for (const id of editor.selection()) editor.toggleBypass(id); syncRibbon(); };
+  document.getElementById("selbypass")!.onclick = () => {
+    const selected = editor.selection();
+    const bypass = selected.some((id) => !graph.nodes.get(id)?.bypass);
+    for (const id of selected) {
+      if (!!graph.nodes.get(id)?.bypass !== bypass) editor.toggleBypass(id);
+    }
+  };
   document.getElementById("seldel")!.onclick = () => { for (const id of editor.selection()) editor.removeNode(id); };
   /** Show the selection actions only while nodes are selected; check Bypass when all of them are bypassed; dot the File menu while there are unsaved changes. */
   function syncRibbon() {
@@ -658,7 +673,7 @@ export function boot(root: HTMLElement): Boot {
     if (now - lastPost > 15 && bus.scene) { // one display frame at 60 Hz; a 33 ms gate here halved the 3D scene's update rate to 30 fps
       lastPost = now;
       const g = bus.game;
-      profiler.span("scene.post", () => world.post({ type: "state", scene: bus.scene, overlay: { game: g ? { last: g.last, lifted: g.lifted, diff: g.diff, status: g.status } : null, director: bus.director, hint: bus.engineHint, insight: bus.insight, clock: bus.clockView, pieces: bus.pieceView, players: bus.playersView, pieceHighlight: bus.pieceHighlight, outline: bus.outline, reconcile: bus.reconcile }, fx: bus.fxSpawns.splice(0) }));
+      profiler.span("scene.post", () => world.post({ type: "state", scene: bus.scene, overlay: { game: g ? { last: g.last, lifted: g.lifted, diff: g.diff, status: g.status } : null, director: bus.director, hint: bus.engineHint, insight: bus.insight, clock: bus.clockView, pieces: bus.pieceView, players: bus.playersView, elo: bus.projectorElo, trackerPreview: bus.trackerPreview, pieceHighlight: bus.pieceHighlight, outline: bus.outline, reconcile: bus.reconcile }, fx: bus.fxSpawns.splice(0) }));
     }
     if (now - lastHud > 250) {
       profiler.begin("hud");

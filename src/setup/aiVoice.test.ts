@@ -13,11 +13,14 @@ describe("AI and voice setup", () => {
   beforeEach(async () => { await loadServerKeys(true, async () => new Response("no", { status: 404, headers: { "content-type": "text/html" } })); });
   afterEach(() => { localStorage.clear(); vi.restoreAllMocks(); });
 
-  it("defaults to ElevenLabs and warns when its key is missing", () => {
+  it("defaults to VoiceStudio and preserves a saved ElevenLabs choice", () => {
     const c = defaultSetup();
-    expect(c.ai.engine).toBe("builtin"); expect(c.voice.engine).toBe("elevenlabs"); expect(validateSetup(c)).toContainEqual(expect.objectContaining({ field: "voice", level: "warn" }));
+    expect(c.ai.engine).toBe("builtin"); expect(c.voice.engine).toBe("voicestudio"); expect(validateSetup(c)).toEqual([]);
     const { ai, voice, ...old } = c; void ai; void voice; localStorage.setItem("cx.setup.v1", JSON.stringify(old));
     expect(loadSetup()!.ai.engine).toBe("builtin");
+    expect(loadSetup()!.voice.engine).toBe("voicestudio");
+    saveSetup({ ...c, voice: { ...c.voice, engine: "elevenlabs" } });
+    expect(loadSetup()!.voice.engine).toBe("elevenlabs");
     saveSetup({ ...c, ai: { ...c.ai, engine: "openai", apiKey: "sk-x" } }); expect(loadSetup()!.ai).toMatchObject({ engine: "openai", apiKey: "sk-x" });
   });
 
@@ -42,6 +45,16 @@ describe("AI and voice setup", () => {
     expect((await testOpenAiKey("sk-1", reply(false, 401))).text).toMatch(/rejected/);
     expect((await testOpenAiKey("sk-1", reply(false, 429))).text).toMatch(/credit|quota/);
     expect((await testOpenAiKey("sk-1", vi.fn(async () => { throw new TypeError("offline"); }) as unknown as typeof fetch)).text).toMatch(/reach/);
+  });
+
+  it("keeps VoiceStudio selected when loading setup and rebuilding the graph", () => {
+    const c = defaultSetup();
+    c.voice.engine = "voicestudio";
+    c.voice.studioVoiceB = "my-profile";
+    saveSetup(c);
+    const saved = loadSetup()!;
+    expect(validateSetup(saved)).toEqual([]);
+    expect(paramsOf(saved, "narration.speech")).toMatchObject({ provider: "voicestudio", studioVoiceB: "my-profile" });
   });
 
   it("reports an ElevenLabs failure instead of falling back silently", async () => {

@@ -16,6 +16,7 @@ import type { GrayFrame } from "../vision/types";
 import { previewPoint, setPreviewPointer, setPreviewSize } from "./previewHover";
 
 export const PORT_COLOR: Record<PortType, string> = {
+  analysis: "#c5a7ff",
   frame: "#5aa9ff", flat: "#8f9bff", view: "#b08fff", reading: "#5be08a", obs: "#35e0b4", board: "#ffd35a", game: "#ff8a5a", pointer: "#c68bff", pose: "#ff6bd1",
   seat: "#a3e635", event: "#ff5a6e", text: "#7fd4ff", scene: "#8aff9c", clock: "#ffa94d", world: "#4fd1c5", player: "#f472b6", action: "#fde047", fx: "#5cf2ff", any: "#9aa4b8",
 };
@@ -156,7 +157,7 @@ export class NodeEditor {
     head.append(ico, h("span", "ne-title", spec.title));
     const fid = h("span", "ne-fid", ""), ms = h("span", "ne-ms", "");
     const byp = h("button", "ne-btn byp"); byp.innerHTML = icon("bypass", 16); byp.type = "button"; byp.setAttribute("aria-label", "Bypass"); byp.dataset.tip = "Bypass"; byp.dataset.tipBody = "Pass this node through without processing it.";
-    byp.onclick = (e) => { e.stopPropagation(); n.bypass = !n.bypass; el.classList.toggle("bypass", !!n.bypass); this.layer.render(); this.onChange(); };
+    byp.onclick = (e) => { e.stopPropagation(); this.toggleBypass(n.id); };
     const del = h("button", "ne-btn del"); del.innerHTML = icon("trash", 16); del.type = "button"; del.setAttribute("aria-label", "Delete node"); del.dataset.tip = "Delete node"; del.dataset.tipBody = "Removes the node and every wire attached to it."; del.dataset.tipTag = "destructive"; del.dataset.tipColor = "var(--bad)";
     del.onclick = (e) => { e.stopPropagation(); this.removeNode(n.id); };
     const exp = h("button", "ne-btn exp"); exp.innerHTML = icon("expand", 16); exp.type = "button"; exp.setAttribute("aria-label", "Expand"); exp.dataset.tip = "Expand"; exp.dataset.tipBody = "Toggle a larger node. Drag the bottom-right corner to resize freely.";
@@ -277,7 +278,7 @@ export class NodeEditor {
     this.applySize(n);
 
     head.addEventListener("pointerdown", (e) => {
-      if ((e.target as HTMLElement).tagName === "BUTTON") return;
+      if ((e.target as Element).closest("button")) return;
       if (e.button > 0) return;
       e.stopPropagation(); e.preventDefault();
       if (!e.shiftKey && !this.selected.has(n.id)) this.selected.clear();

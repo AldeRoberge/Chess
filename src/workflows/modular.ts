@@ -1,3 +1,4 @@
+import { withDefaultProjection } from "./projection";
 import type { GraphJSON, GroupDef, NodeInstance } from "../core/types";
 import { defaultSetup, webcamSetup, MAX_CAMERAS, type CameraSetup, type SetupConfig } from "../setup/config";
 
@@ -54,7 +55,7 @@ export function modularBotGraph(cameras: CameraSetup[], elo: number, color = "b"
   wire("e5", "session", "director", "engine", "director");
   groups.push({ id: "gb", title: "Board analysis", color: "#ffd35a", x: col(0) - 24, y: by - 64, w: STEP * 2 - 20, h: 520 });
   groups.push({ id: "gg", title: "Game", color: "#9a78e0", x: col(3) - 24, y: by - 64, w: STEP * 3 - 20, h: 520 });
-  return { nodes, edges, groups };
+  return withDefaultProjection({ nodes, edges, groups });
 }
 
 /** A physical camera per settings entry, each with its own detection chain; everything after that is shared. */

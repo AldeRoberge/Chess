@@ -8,6 +8,7 @@ export type PortType =
   | "obs" // SquareObs (one camera's reading of the board)
   | "board" // BoardBelief (fused / stabilised 64 squares)
   | "game" // GameState (validated position + last move + fidelity)
+  | "analysis" // PositionAnalysis (evaluation, best move and principal variation)
   | "pointer" // PointerSample[] (hands on the table, table coords)
   | "pose" // PoseData[]
   | "seat" // Seat[]

@@ -130,7 +130,7 @@
         "params": {
           "enabled": true,
           "volume": 0.9,
-          "provider": "elevenlabs",
+          "provider": "voicestudio",
           "browserA": "",
           "browserB": "",
           "apiKey": "",

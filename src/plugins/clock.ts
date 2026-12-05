@@ -141,7 +141,7 @@ const reader: NodeSpec<ClockState> = {
   },
 };
 
-interface OverlayState { shown: boolean }
+interface OverlayState { clock: ClockEstimate | null }
 const overlay: NodeSpec<OverlayState> = {
   type: "clock.overlay", title: "Clock projection", category: "Output",
   desc: "Projects the time left onto the table: digits, a depleting circle, or a square outline around the board. Uncertain estimates are drawn dashed and faded.",
@@ -150,15 +150,31 @@ const overlay: NodeSpec<OverlayState> = {
     { id: "mode", kind: "select", label: "Show as", options: ["digits", "circle", "square", "off"], value: "digits" },
     { id: "showCert", kind: "bool", label: "Show certainty", value: true },
   ],
-  init: () => ({ shown: false }),
+  init: () => ({ clock: null }),
   process({ clock }, { params, state, setFidelity }) {
     const mode = String(params.mode);
-    if (!clock || mode === "off") { bus.clockView = null; state.shown = false; setFidelity(null); return; }
-    bus.clockView = { mode: mode as "digits", showCert: !!params.showCert, clock: clock as ClockEstimate };
-    state.shown = true;
-    setFidelity(Math.min((clock as ClockEstimate).white.conf, (clock as ClockEstimate).black.conf));
+    const estimate = state.clock = mode === "off" ? null : (clock as ClockEstimate | undefined) ?? null;
+    if (!estimate) { bus.clockView = null; setFidelity(null); return; }
+    bus.clockView = { mode: mode as "digits" | "circle" | "square", showCert: !!params.showCert, clock: estimate };
+    setFidelity(Math.min(estimate.white.conf, estimate.black.conf));
   },
   dispose() { bus.clockView = null; },
 };
 
-export const clockPlugin: Plugin = { id: "clock", name: "Chess Clock", register: (r) => { r.register(reader); r.register(overlay); } };
+const projectorTimer: NodeSpec<OverlayState> = {
+  ...overlay,
+  type: "projection.timer",
+  title: "Projector Timer",
+  desc: "Projects both players' remaining time from a Chess Clock node.",
+  previewSize: [160, 48],
+  preview(ctx, w, h, { clock }) {
+    ctx.fillStyle = "#04101c"; ctx.fillRect(0, 0, w, h);
+    ctx.font = "600 12px ui-monospace, monospace"; ctx.textBaseline = "middle";
+    ctx.fillStyle = "#b9c6e4";
+    if (!clock) { ctx.fillText("Clock unavailable", 8, h / 2); return; }
+    ctx.fillText(`White  ${fmtClock(clock.white.ms)}`, 8, h / 3);
+    ctx.fillText(`Black  ${fmtClock(clock.black.ms)}`, 8, h * 2 / 3);
+  },
+};
+
+export const clockPlugin: Plugin = { id: "clock", name: "Chess Clock", register: (r) => { r.register(reader); r.register(overlay); r.register(projectorTimer); } };

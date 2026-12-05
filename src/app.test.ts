@@ -6,6 +6,7 @@ import { createRegistry } from "./plugins";
 import { initialSceneState } from "./scene/types";
 import { virtualTable } from "./sim/virtualTable";
 import { WORKFLOWS } from "./workflows";
+import { buildModularBot } from "./workflows/modular";
 
 vi.mock("./world/view", () => ({ WorldView: class { showFrusta = true; showProjection = true; renders = 0; constructor() {} setMapping() {} render() { this.renders++; } } }));
 vi.mock("./setup/devices", () => ({ listCameras: vi.fn(async () => []), openCamera: vi.fn(async () => ({ getTracks: () => [] })) }));
@@ -70,6 +71,37 @@ describe("first launch", () => {
 });
 
 describe("returning launch", () => {
+  it.each(["game.session", "experience.director"])("adds the projector section to a saved %s workflow while keeping custom edits", (directorType) => {
+    const { graph, setup } = directorType === "game.session" ? buildModularBot(null) : (() => {
+      const setup = { ...defaultSetup(), completed: true };
+      const graph = new Graph(createRegistry());
+      buildGraphFromConfig(graph, setup);
+      return { graph: graph.toJSON(), setup };
+    })();
+    const overlays = new Set(graph.nodes.filter((n) => n.type.startsWith("projection.") || n.type === "clock.reader").map((n) => n.id));
+    graph.nodes = graph.nodes.filter((n) => !overlays.has(n.id));
+    graph.edges = graph.edges.filter((e) => !overlays.has(e.from.node) && !overlays.has(e.to.node));
+    graph.groups = graph.groups!.filter((g) => g.id !== "modular-projection");
+    const director = graph.nodes.find((n) => n.type === directorType)!;
+    const tracker = graph.nodes.find((n) => n.type === "game.tracker")!;
+    director.params[directorType === "game.session" ? "elo" : "presetElo"] = 1550;
+    saveSetup(setup);
+    localStorage.setItem("cx.graph.v1", JSON.stringify(graph));
+
+    const app = boot(root);
+    const find = (type: string) => [...app.graph.nodes.values()].find((n) => n.type === type)!;
+    const from = (type: string, port: string) =>
+      app.graph.edges.find((e) => e.to.node === find(type).id && e.to.port === port)?.from.node;
+    expect(find(directorType).params[directorType === "game.session" ? "elo" : "presetElo"]).toBe(1550);
+    expect(from("projection.players", "game")).toBe(tracker.id);
+    expect(from("projection.trackerPreview", "game")).toBe(tracker.id);
+    expect(from("projection.pieceHighlight", "game")).toBe(tracker.id);
+    expect(from("projection.elo", "director")).toBe(director.id);
+    expect(from("projection.timer", "clock")).toBe(find("clock.reader").id);
+    expect(from("clock.reader", "game")).toBe(tracker.id);
+    expect(JSON.parse(localStorage.getItem("cx.graph.v1")!).groups).toContainEqual(expect.objectContaining({ id: "modular-projection" }));
+  });
+
   it("skips the wizard once setup is complete and opens it from the Settings button", () => {
     finishSetup(); const app = boot(root);
     expect(app.wizard()).toBeNull(); expect(document.querySelector(".halo")).toBeNull();
@@ -341,6 +373,27 @@ describe("menu bar", () => {
     expect(group().length).toBeGreaterThan(0); expect(group().every((e) => e.hidden)).toBe(true);
     const ed = app.editor as any, id = [...app.graph.nodes.keys()][0]; ed.selected.add(id); ed.refreshSel();
     expect(group().every((e) => !e.hidden)).toBe(true);
+  });
+  it("bypasses a mixed selection together and deletes the selected nodes", () => {
+    finishSetup(); const app = boot(root);
+    const [first, second, other] = [...app.graph.nodes.values()];
+    first.bypass = true;
+    second.bypass = false;
+    const ed = app.editor as any;
+    ed.selected.add(first.id);
+    ed.selected.add(second.id);
+    ed.refreshSel();
+
+    const bypass = document.getElementById("selbypass")!;
+    bypass.click();
+    expect([first.bypass, second.bypass]).toEqual([true, true]);
+    bypass.click();
+    expect([first.bypass, second.bypass]).toEqual([false, false]);
+
+    document.getElementById("seldel")!.click();
+    expect(app.graph.nodes.has(first.id)).toBe(false);
+    expect(app.graph.nodes.has(second.id)).toBe(false);
+    expect(app.graph.nodes.has(other.id)).toBe(true);
   });
   it("View shows the commentary level and cycles it on click", () => {
     setCoachSettings({ level: "expert", opponentTalks: true });

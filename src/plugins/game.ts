@@ -11,6 +11,7 @@ import type { DirectorOut } from "../experience/director";
 import { virtualTable } from "../sim/virtualTable";
 import { sqIndex, sqName, type BoardBelief } from "../vision/types";
 import { chesscomNode } from "./chesscom";
+import { stockfishAnalysis } from "./stockfishAnalysis";
 import { drawBoard, withDetail } from "./shared";
 import { boardHover, pct, tone, visualSize } from "./hover";
 import type { TipRow } from "../ui/tooltip";
@@ -190,4 +191,4 @@ const engine: NodeSpec<EngState> = {
   dispose(s) { s.engine?.dispose(); },
 };
 
-export const gamePlugin: Plugin = { id: "game", name: "Game", register: (r) => { r.register(track); r.register(engine); r.register(chesscomNode); } };
+export const gamePlugin: Plugin = { id: "game", name: "Game", register: (r) => { r.register(track); r.register(engine); r.register(stockfishAnalysis); r.register(chesscomNode); } };

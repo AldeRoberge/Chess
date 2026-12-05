@@ -16,7 +16,8 @@ const langParam = { id: "language", kind: "select" as const, label: "Language", 
 const langOf = (v: unknown): Lang => (v === "en" ? "en" : "fr");
 import { commentate, LLM_DEFAULT_MODEL } from "../narrator/llm";
 import { chatModelsFrom, fetchOpenAiModelIds, OPENAI_PRICES } from "../narrator/openaiModels";
-import { BROWSER_PROVIDER, ELEVENLABS_DEFAULTS, ELEVENLABS_PROVIDER, elevenVoiceLabel, fetchElevenVoices, speak as speak_, type ElevenVoice, type VoiceSettings } from "../narrator/voice";
+import { ELEVENLABS_DEFAULTS, ELEVENLABS_PROVIDER, VOICESTUDIO_PROVIDER, elevenVoiceLabel, fetchElevenVoices, speak as speak_, type ElevenVoice, type VoiceSettings } from "../narrator/voice";
+import { loadSetup, setupVoiceSettings } from "../setup/config";
 
 interface NarState { n: Narrator; lines: NarrationLine[]; started: boolean }
 /** Newest lines at the bottom, wrapped to the width; as many as fit, so an expanded node shows more history. */
@@ -187,32 +188,41 @@ const speak: NodeSpec<SpeakState> = {
   params: [
     { id: "enabled", kind: "bool", label: "Speak aloud", value: true },
     { id: "volume", kind: "number", label: "Volume", min: 0, max: 1, step: 0.05, value: 0.9 },
-    { id: "provider", kind: "select", label: "Voice engine", options: [ELEVENLABS_PROVIDER.id], labels: [ELEVENLABS_PROVIDER.label], value: "elevenlabs" },
+    { id: "provider", kind: "select", label: "Voice engine", options: [VOICESTUDIO_PROVIDER.id, ELEVENLABS_PROVIDER.id], labels: [VOICESTUDIO_PROVIDER.label, ELEVENLABS_PROVIDER.label], value: "voicestudio" },
     { id: "sepElevenlabs", kind: "separator", label: ELEVENLABS_PROVIDER.label, value: "" },
     { id: "apiKey", kind: "text", label: "API key", value: "", secret: true },
     voiceParamA,
     voiceParamB,
     voiceParamC,
     { id: "model", kind: "select", label: "Model", options: ["eleven_multilingual_v2", "eleven_turbo_v2_5", "eleven_flash_v2_5"], labels: ["Multilingual v2 (best quality)", "Turbo v2.5 (faster)", "Flash v2.5 (fastest)"], value: ELEVENLABS_DEFAULTS.model },
+    { id: "sepVoiceStudio", kind: "separator", label: "VoiceStudio", value: "" },
+    { id: "studioUrl", kind: "text", label: "Server URL", value: "" },
+    { id: "studioKey", kind: "text", label: "VoiceStudio API key", value: "", secret: true },
+    { id: "studioVoiceA", kind: "text", label: "VoiceStudio voice A", value: "" },
+    { id: "studioVoiceB", kind: "text", label: "VoiceStudio voice B", value: "" },
+    { id: "studioVoiceC", kind: "text", label: "VoiceStudio voice C", value: "" },
     langParam,
   ],
   init: () => ({ enabled: true, keyFetched: "" }),
   process({ lines }, { params, state }) {
-    const key = effectiveKey(String(params.apiKey ?? ""), "elevenlabs").trim();
+    const provider = params.provider === "voicestudio" ? "voicestudio" : "elevenlabs";
+    const key = provider === "elevenlabs" ? effectiveKey(String(params.apiKey ?? ""), "elevenlabs").trim() : "";
     // One voice-list request per key; a failed request keeps the default voices.
     if (key && key !== state.keyFetched) { state.keyFetched = key; fetchElevenVoices(key).then(adoptElevenVoices).catch(() => {}); }
     if (!params.enabled) return;
     const s: VoiceSettings = {
-      provider: params.provider === ELEVENLABS_PROVIDER.id ? ELEVENLABS_PROVIDER.id : BROWSER_PROVIDER.id, lang: langOf(params.language), volume: Number(params.volume),
+      provider, lang: langOf(params.language), volume: Number(params.volume),
       browserA: String(params.browserA ?? ""), browserB: String(params.browserB ?? ""), browserC: String(params.browserC ?? ""),
       apiKey: String(params.apiKey ?? ""), voiceIdA: String(params.voiceIdA ?? ""), voiceIdB: String(params.voiceIdB ?? ""), voiceIdC: String(params.voiceIdC ?? ""), model: String(params.model ?? ""),
+      studioUrl: String(params.studioUrl ?? ""), studioKey: String(params.studioKey ?? ""),
+      studioVoiceA: String(params.studioVoiceA ?? ""), studioVoiceB: String(params.studioVoiceB ?? ""), studioVoiceC: String(params.studioVoiceC ?? ""),
     };
     for (const l of (lines as NarrationLine[]) ?? []) speak_(l.text, l.speaker, s, l.priority >= 3);
   },
 };
 
-/** TTS with two distinct voices (browser or ElevenLabs); critical lines cut the current utterance. */
+/** Speak a line with the configured provider. */
 export const speakLine = (text: string, voice: "A" | "B", volume: number, interrupt = false) =>
-  speak_(text, voice, { provider: "elevenlabs", lang: "fr", volume, browserA: "", browserB: "", apiKey: "", voiceIdA: "", voiceIdB: "", model: "" }, interrupt);
+  speak_(text, voice, setupVoiceSettings(loadSetup(), "fr", volume), interrupt);
 
 export const narrationPlugin: Plugin = { id: "narration", name: "Narration", register: (r) => { r.register(narrator); r.register(aiNarrator); r.register(speak); } };

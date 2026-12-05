@@ -11,6 +11,7 @@ import { cameraMatrix, triangulate, type ProjMat } from "../vision/triangulate";
 import type { GrayFrame, Pt } from "../vision/types";
 import { TABLE_Y, worldToBoard } from "../world/coords";
 import { drawPreviewPieceHighlight, resolvePieceHighlight, type PieceCode, type PieceHighlight } from "../world/pieceHighlight";
+import { drawTrackerPreview, type TrackerPreview } from "../world/trackerPreview";
 import { parseCam } from "./tracking";
 
 /* ───────── Hands (fingertips → 3D) ───────── */
@@ -323,4 +324,50 @@ const pieceHighlight: NodeSpec<HighlightPieceState> = {
   preview(ctx, w, h, s) { drawPreviewPieceHighlight(ctx, w, h, s.highlight); },
 };
 
-export const projectedPlugin: Plugin = { id: "projected", name: "Projected pieces", register: (r) => { r.register(hands); r.register(touch); r.register(virtual); r.register(dragDrop); r.register(pieces); r.register(players); r.register(pieceHighlight); } };
+const elo: NodeSpec<{ value: number | null }> = {
+  type: "projection.elo", title: "Elo Projection", category: "Output",
+  desc: "Projects the engine's configured Elo during a game against the bot.",
+  inputs: [{ id: "director", type: "any" }], outputs: [],
+  params: [{ id: "enabled", kind: "bool", label: "Show bot Elo", value: true }],
+  previewSize: [140, 32],
+  init: () => ({ value: null }),
+  process({ director }, { params, state }) {
+    const session = director as DirectorOut | undefined;
+    state.value = params.enabled && session?.mode === "engine" && session.phase === "game" && Number.isFinite(session.elo) ? session.elo : null;
+    bus.projectorElo = state.value;
+  },
+  dispose() { bus.projectorElo = null; },
+  preview(ctx, w, h, { value }) {
+    ctx.fillStyle = "#04101c"; ctx.fillRect(0, 0, w, h);
+    ctx.fillStyle = "#b9c6e4"; ctx.font = "600 12px system-ui"; ctx.textBaseline = "middle";
+    ctx.fillText(value === null ? "No bot Elo" : `Bot · ${value} Elo`, 8, h / 2);
+  },
+};
+
+const trackerPreview: NodeSpec<{ game: TrackerPreview | null }> = {
+  type: "projection.trackerPreview", title: "Move Tracker Projection", category: "Output",
+  desc: "Wire Move Tracker's game output here to project its tracked position, mismatched squares and confidence beside the board on White's right.",
+  inputs: [{ id: "game", type: "game" }], outputs: [],
+  params: [{ id: "enabled", kind: "bool", label: "Show tracker preview", value: true }],
+  previewSize: [140, 150],
+  init: () => ({ game: null }),
+  process({ game }, { params, state }) {
+    const g = game as TrackResult | undefined;
+    if (bus.trackerPreview === state.game) bus.trackerPreview = null;
+    state.game = params.enabled && g ? {
+      fen: g.fen, status: g.status, diff: g.diff, fidelity: g.fidelity, ply: g.ply,
+      turn: g.turn, over: g.over, lifted: g.lifted, lastMove: g.last?.san,
+    } : null;
+    if (state.game) bus.trackerPreview = state.game;
+  },
+  dispose(state) { if (bus.trackerPreview === state.game) bus.trackerPreview = null; },
+  preview(ctx, w, h, { game }) {
+    const width = Math.min(w, h / 1.35);
+    ctx.save();
+    ctx.translate((w - width) / 2, 0);
+    drawTrackerPreview(ctx, width, game);
+    ctx.restore();
+  },
+};
+
+export const projectedPlugin: Plugin = { id: "projected", name: "Projected pieces", register: (r) => { r.register(hands); r.register(touch); r.register(virtual); r.register(dragDrop); r.register(pieces); r.register(players); r.register(pieceHighlight); r.register(elo); r.register(trackerPreview); } };

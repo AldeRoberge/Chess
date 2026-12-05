@@ -1,4 +1,4 @@
-import type { NetReq, NetRes } from "./netWorker";
+import type { NetReq, WorkerReply } from "./netWorker";
 
 export interface NetResult { probs: Float32Array; ran: boolean; ms: number; types: Float32Array | null }
 
@@ -8,7 +8,7 @@ export interface NetResult { probs: Float32Array; ran: boolean; ms: number; type
  */
 export class NetPool {
   private worker: Worker | null = null;
-  private pending = new Map<number, (r: NetResult) => void>();
+  private pending = new Map<number, (r: WorkerReply) => void>();
   private seq = 1;
   readonly supported: boolean;
 
@@ -18,16 +18,23 @@ export class NetPool {
     if (!factory) return;
     try {
       this.worker = factory();
-      this.worker.onmessage = (e: MessageEvent<NetRes>) => { const r = e.data, cb = this.pending.get(r.id); this.pending.delete(r.id); cb?.({ probs: r.probs, ran: r.ran, ms: r.ms, types: r.types ?? null }); };
+      this.worker.onmessage = ({ data }: MessageEvent<WorkerReply>) => {
+        const complete = this.pending.get(data.id);
+        this.pending.delete(data.id);
+        complete?.(data);
+      };
     } catch { this.worker = null; (this as { supported: boolean }).supported = false; }
   }
 
   /** The image is copied (the caller keeps showing it); the answer comes back without a copy. */
-  read(key: string, img: Float32Array): Promise<NetResult> {
-    return new Promise((resolve) => {
+  read(key: string, img: Float32Array, perspective = false, centres?: Float32Array): Promise<NetResult> {
+    return new Promise((resolve, reject) => {
       const id = this.seq++, copy = img.slice();
-      this.pending.set(id, resolve);
-      const req: NetReq = { id, key, img: copy };
+      this.pending.set(id, (reply) => {
+        if ("error" in reply) reject(new Error(reply.error));
+        else resolve({ probs: reply.probs, ran: reply.ran, ms: reply.ms, types: reply.types ?? null });
+      });
+      const req: NetReq = { id, key, img: copy, ...(perspective ? { perspective: true, centres } : {}) };
       this.worker!.postMessage(req, [copy.buffer]);
     });
   }

@@ -70,6 +70,92 @@ function Test-PortFree([int]$Port) {
     } catch { return $true }
 }
 
+function Find-VoiceStudio {
+    $command = Get-Command VoiceStudio.exe -CommandType Application -ErrorAction SilentlyContinue
+    @(
+        $env:VOICESTUDIO_EXE
+        $command.Source
+        "$env:LOCALAPPDATA\Programs\VoiceStudio\VoiceStudio.exe"
+        "$env:ProgramFiles\VoiceStudio\VoiceStudio.exe"
+    ) | Where-Object { $_ -and (Test-Path -LiteralPath $_ -PathType Leaf) } | Select-Object -First 1
+}
+
+function Install-VoiceStudio {
+    $releaseUrl = 'https://api.github.com/repos/debpalash/VoiceStudio/releases/latest'
+    $curl = Get-Command curl.exe -CommandType Application -ErrorAction SilentlyContinue
+    if ($curl) {
+        $releaseJson = & $curl.Source --fail --silent --show-error --max-time 30 $releaseUrl
+        if ($LASTEXITCODE -eq 0) { $release = ($releaseJson -join "`n") | ConvertFrom-Json }
+    } else {
+        $release = Invoke-RestMethod $releaseUrl -TimeoutSec 30
+    }
+    $arch = if ('ARM64' -in @($env:PROCESSOR_ARCHITECTURE, $env:PROCESSOR_ARCHITEW6432)) { 'arm64' } else { 'x64' }
+    $asset = $release.assets | Where-Object { $_.name -match "^VoiceStudio-\d+\.\d+\.\d+-win-$arch\.exe$" } | Select-Object -First 1
+    if ($asset -and $asset.digest -match '^sha256:([a-f0-9]{64})$') {
+        $sha256 = $Matches[1]
+        $tag = $release.tag_name
+        $assetName = $asset.name
+    } elseif ($curl) {
+        $redirect = & $curl.Source -fsSL --max-time 30 -o NUL -w '%{url_effective}' 'https://github.com/debpalash/VoiceStudio/releases/latest'
+        if ($LASTEXITCODE -ne 0 -or $redirect -notmatch '^https://github\.com/debpalash/VoiceStudio/releases/tag/(v(\d+\.\d+\.\d+))$') {
+            throw 'Could not resolve the official VoiceStudio release.'
+        }
+        $tag = $Matches[1]
+        $assetName = "VoiceStudio-$($Matches[2])-win-$arch.exe"
+        $sums = & $curl.Source -fsSL --max-time 30 "https://github.com/debpalash/VoiceStudio/releases/download/$tag/SHA256SUMS.txt"
+        if ($LASTEXITCODE -ne 0) { throw 'Could not download VoiceStudio checksums.' }
+        $pattern = '^([a-f0-9]{64})\s+' + [regex]::Escape($assetName) + '$'
+        $checksum = @($sums | Where-Object { $_ -match $pattern })
+        if ($checksum.Count -ne 1 -or $checksum[0] -notmatch $pattern) { throw "No checksum found for $assetName." }
+        $sha256 = $Matches[1]
+    } else {
+        throw "No verified VoiceStudio installer found for Windows $arch."
+    }
+    $installer = Join-Path $LogDir ("voicestudio-" + [guid]::NewGuid() + ".exe")
+    try {
+        $download = "https://github.com/debpalash/VoiceStudio/releases/download/$tag/$assetName"
+        Info "Downloading $assetName..."
+        if ($curl) {
+            & $curl.Source --fail --location --silent --show-error --max-time 300 --output $installer $download
+            if ($LASTEXITCODE -ne 0) { throw "VoiceStudio download failed (curl exit $LASTEXITCODE)." }
+        } else {
+            $ProgressPreference = 'SilentlyContinue'
+            Invoke-WebRequest -Uri $download -UseBasicParsing -OutFile $installer -TimeoutSec 300
+        }
+        if ((Get-FileHash -LiteralPath $installer -Algorithm SHA256).Hash -ne $sha256) {
+            throw 'VoiceStudio installer checksum mismatch.'
+        }
+        $process = Start-Process -FilePath $installer -ArgumentList '/S' -WindowStyle Hidden -Wait -PassThru
+        if ($process.ExitCode -ne 0) { throw "VoiceStudio installer exited with code $($process.ExitCode)." }
+    } finally {
+        Remove-Item -LiteralPath $installer -Force -ErrorAction SilentlyContinue
+    }
+}
+
+function Start-VoiceStudio([int]$ChessPort) {
+    if (-not (Test-PortFree 3900)) {
+        Info 'Using the existing service on VoiceStudio port 3900.'
+        return
+    }
+    $previousPort = $env:OMNIVOICE_UI_PORT
+    try {
+        $exe = Find-VoiceStudio
+        if (-not $exe) {
+            Install-VoiceStudio
+            $exe = Find-VoiceStudio
+            if (-not $exe) { throw 'Installed VoiceStudio executable could not be located.' }
+        }
+        # The desktop backend uses this port to allow the local browser origin.
+        $env:OMNIVOICE_UI_PORT = [string]$ChessPort
+        Start-Process -FilePath $exe -WindowStyle Hidden
+        Info 'VoiceStudio starting in the background.'
+    } catch {
+        Warn "VoiceStudio could not start: $($_.Exception.Message)"
+    } finally {
+        $env:OMNIVOICE_UI_PORT = $previousPort
+    }
+}
+
 function Stop-Tree($Proc) {
     if ($Proc -and -not $Proc.HasExited) { & taskkill /PID $Proc.Id /T /F 2>&1 | Out-Null }
 }
@@ -185,6 +271,7 @@ if (-not $srv.Ready) {
 
 $url = "http://localhost:$port"
 Ok "Dev server running"
+Start-VoiceStudio $port
 Write-Host ''
 Write-Host '  ' -NoNewline
 Write-Host " $DOT LIVE " -ForegroundColor Black -BackgroundColor Green -NoNewline

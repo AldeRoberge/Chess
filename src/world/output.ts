@@ -2,7 +2,7 @@ import * as THREE from "three";
 import type { MappingConfig } from "../mapping/store";
 import { SceneRenderer } from "../scene/renderer";
 import type { SceneState } from "../scene/types";
-import { drawTableOverlay, type OverlayInput } from "./overlay";
+import { drawTableOverlay, PROJECTED_OVERLAY_MARGIN, PROJECTED_OVERLAY_SIZE, type OverlayInput } from "./overlay";
 import { drawProjectedPieceHighlight } from "./pieceHighlight";
 import { makeBlendMaterial, projectorCamera } from "./blend";
 import { SQUARE, TABLE_Y } from "./coords";
@@ -26,7 +26,6 @@ export class ProjectorOutput {
   private overlayTex = new THREE.CanvasTexture(this.overlay);
   private scr = new SceneRenderer();
   private last = 0;
-  private margin = 3;
   private calibratedOverlay = new THREE.Scene();
   private calibratedCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
   private useCalibratedOverlay = false;
@@ -40,7 +39,7 @@ export class ProjectorOutput {
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: "high-performance" });
     this.renderer.setPixelRatio(quality);
     this.content.width = 768; this.content.height = 432;
-    this.overlay.width = this.overlay.height = (8 + this.margin * 2) * 48;
+    this.overlay.width = this.overlay.height = PROJECTED_OVERLAY_SIZE * 48;
     this.highlightCanvas.width = 1280; this.highlightCanvas.height = 720;
     this.contentTex.colorSpace = THREE.SRGBColorSpace; this.overlayTex.colorSpace = THREE.SRGBColorSpace; this.highlightTex.colorSpace = THREE.SRGBColorSpace;
     this.highlightScene.add(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.MeshBasicMaterial({ map: this.highlightTex, transparent: true, depthTest: false, depthWrite: false })));
@@ -53,7 +52,7 @@ export class ProjectorOutput {
     this.scene.clear();
     const mat = makeBlendMaterial(this.contentTex, cfg.projectors, index, cfg.feather, cfg.gamma);
     for (const s of projectableSurfaces(cfg.surfaces)) this.scene.add(surfaceMesh(s, mat));
-    const size = (8 + this.margin * 2) * SQUARE;
+    const size = PROJECTED_OVERLAY_SIZE * SQUARE;
     this.calibratedOverlay.clear();
     const calibration = cfg.calibration[cfg.projectors[index]?.id];
     let h: number[] | undefined;
@@ -65,7 +64,7 @@ export class ProjectorOutput {
       const projSize = calibration?.projSize ?? { w: 1280, h: 720 };
       const matrix = new THREE.Matrix3().set(...h as [number, number, number, number, number, number, number, number, number]);
       const material = new THREE.ShaderMaterial({ transparent: true, depthTest: false, depthWrite: false, uniforms: { map: { value: this.overlayTex }, h: { value: matrix }, projSize: { value: new THREE.Vector2(projSize.w, projSize.h) } },
-        vertexShader: `uniform mat3 h; uniform vec2 projSize; varying vec2 vUv; void main() { vUv = uv; vec2 board = vec2(uv.x * 14.0 - 3.0, (1.0 - uv.y) * 14.0 - 3.0); vec3 p = h * vec3(board, 1.0); gl_Position = vec4(2.0*p.x/projSize.x-p.z, p.z-2.0*p.y/projSize.y, 0.0, p.z); }`,
+        vertexShader: `uniform mat3 h; uniform vec2 projSize; varying vec2 vUv; void main() { vUv = uv; vec2 board = vec2(uv.x, 1.0 - uv.y) * ${PROJECTED_OVERLAY_SIZE.toFixed(1)} - ${PROJECTED_OVERLAY_MARGIN.toFixed(1)}; vec3 p = h * vec3(board, 1.0); gl_Position = vec4(2.0*p.x/projSize.x-p.z, p.z-2.0*p.y/projSize.y, 0.0, p.z); }`,
         fragmentShader: `uniform sampler2D map; varying vec2 vUv; void main() { gl_FragColor = texture2D(map, vUv); }`,
       });
       this.calibratedOverlay.add(new THREE.Mesh(new THREE.PlaneGeometry(2, 2, 8, 8), material));
@@ -100,7 +99,11 @@ export class ProjectorOutput {
     const dt = this.last ? Math.min(0.1, (now - this.last) / 1000) : 0.016; this.last = now;
     this.scr.draw(this.cctx, this.content.width, this.content.height, state, now, dt);
     this.contentTex.needsUpdate = true;
-    drawTableOverlay(this.octx, 48, this.margin, { ...overlay, pieceHighlight2d: false }, now / 1000);
+    const table = this.cfg.projectors.find((p) => p.id === "table") ?? this.cfg.projectors[0];
+    drawTableOverlay(this.octx, 48, PROJECTED_OVERLAY_MARGIN, {
+      ...overlay, pieceHighlight2d: false,
+      trackerPreview: this.cfg.projectors[this.index] === table ? overlay.trackerPreview : null,
+    }, now / 1000);
     this.overlayTex.needsUpdate = true;
     this.renderer.setClearColor(0x000000, 1);
     this.renderer.render(this.scene, this.cam);

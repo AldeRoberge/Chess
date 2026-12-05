@@ -122,7 +122,7 @@ export const paramIcon = (id: string, kind: string, size = 13): string => icon(P
 const NODE_ICON: Record<string, string> = {
   "source.webcam": "webcam", "source.synthetic": "vcam",
   "vision.boardReader": "eye", "vision.clean": "sun", "vision.flatten": "grid", "vision.brightness": "contrast", "vision.neuralBoard": "brain", "vision.neuralSquares": "brain", "vision.blend": "fuse", "vision.observe": "eye", "vision.fuse": "fuse", "vision.stabilize": "wave",
-  "game.tracker": "board", "game.engine": "knight", "game.chesscom": "knight",
+  "game.tracker": "board", "game.engine": "knight", "game.analysis": "brain", "game.chesscom": "knight",
   "narration.narrator": "chat", "narration.ai": "brain", "narration.speech": "voice",
   "scene.cues": "lamp", "scene.output": "speaker",
   "tracking.pose": "people", "sim.pose": "walk", "sim.person": "opponent", "sim.scenario": "film", "sim.player": "opponent", "sim.desktop": "hand", "world.virtual": "cube",
@@ -133,6 +133,7 @@ export const nodeIcon = (type: string, category: string, size = 16): string => i
 
 /** Icon per port type, shown inside each node input/output pin. */
 const PORT_ICON: Record<string, string> = {
+  analysis: "brain",
   frame: "frame", flat: "grid", view: "scan", reading: "eye", obs: "eye", board: "board", game: "knight", pointer: "hand", pose: "people", seat: "opponent", event: "bolt",
   text: "text", scene: "scene", clock: "clock", world: "cube", player: "pawn", action: "play", fx: "spark", any: "fuse",
 };

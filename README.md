@@ -196,4 +196,14 @@ View → Theme picks one of five looks (Classic, Nodes, Engine, Studio, Glass); 
 
 In PowerShell, run `./scripts/setup-elevenlabs.ps1 -Deploy` and paste your ElevenLabs API key at the hidden prompt. This saves the key in the ignored `.dev.vars` file for local Worker development, stores it as the `ELEVENLABS_API_KEY` Cloudflare Worker secret, builds the site, and deploys it. Wrangler may ask you to sign in. Omit `-Deploy` to configure only the local Worker. If a key was previously saved through the site's admin settings, that KV key takes precedence over the Worker secret; remove or replace it there when rotating keys.
 
+### VoiceStudio
+
+VoiceStudio is the default voice provider for new Chess setups and workflows.
+
+On Windows, `start-chess.bat` installs VoiceStudio from its official GitHub release if needed, then starts it in the background. It reuses a service already listening on port 3900. For a custom installation, set `VOICESTUDIO_EXE` to the full executable path before launching Chess.
+
+Start [VoiceStudio](https://github.com/debpalash/VoiceStudio) and install and select a speech model in its Model Manager. In Chess, open **Setup → Voice engine**, select **VoiceStudio**, then choose **Test voice A**. The default URL is `http://127.0.0.1:3900`. Set an HTTPS URL for a remote server and enter its VoiceStudio API key if required. Blank voice fields use the active model's default voice. For distinct voices, enter profile IDs or engine presets from [VoiceStudio's voice API](https://github.com/debpalash/VoiceStudio/blob/main/docs/elevenlabs-api.md).
+
+Allow the exact Chess web origin in VoiceStudio's `OMNIVOICE_ALLOWED_ORIGINS` and restart VoiceStudio if the browser reports a connection error. On Windows, the desktop app reads `%USERPROFILE%\.config\omnivoice\env`. If the browser prompts for local network access, allow it for Chess. See [VoiceStudio's browser access settings](https://github.com/debpalash/VoiceStudio/blob/main/docs/api-auth.md#browsers-from-another-origin-cors).
+
 For local use, run `npm run build` followed by `npx wrangler dev --var ALLOWED_ORIGINS:localhost,127.0.0.1`, then open `http://localhost:8787/chess/`. The regular Vite server (`npm run dev`) does not read `.dev.vars`; when using Vite, enter the key in Setup instead.

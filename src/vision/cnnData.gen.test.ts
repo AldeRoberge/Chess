@@ -26,6 +26,13 @@ const label3 = (g: Chess) => g.board().flat().map((p) => (!p ? 0 : p.color === "
 const label13 = (g: Chess) => g.board().flat().map((p) => (!p ? 0 : (p.color === "w" ? 1 : 7) + "pnbrqk".indexOf(p.type)));
 const label = BOARD || VIEW ? label13 : label3;
 
+const viewCentres = (count: number) => VIEW ? new Float32Array(count * 128) : undefined;
+const saveCentres = (out: string, centres?: Float32Array) => {
+  if (centres) writeFileSync(`${out}.xy`, new Uint8Array(centres.buffer));
+};
+const extractSample = (frame: GrayFrame, corners: Parameters<typeof extractView>[1], centres?: Float32Array, index = 0) =>
+  centres ? extractView(frame, corners, undefined, centres.subarray(index * 128, (index + 1) * 128)) : cut(frame, corners);
+
 function randomGame(rand: () => number): Chess {
   const g = new Chess();
   const plies = Math.floor(rand() ** 1.3 * 130);
@@ -46,7 +53,7 @@ describe.skipIf(!process.env.CNN_GEN)("square CNN training data", () => {
     const files = readdirSync(dir).filter(n => n.endsWith(".json")).sort();
     if (!files.length) throw new Error(`No labeled renders in ${dir}`);
     const out = process.env.CNN_OUT ?? `${PRE}gltf-train`;
-    const hash = createHash("sha256").update(`gltf-crops-v2:${BOARD}:${VIEW}:${UNIT}`);
+    const hash = createHash("sha256").update(`gltf-crops-v3:${BOARD}:${VIEW}:${UNIT}`);
     for (const path of ["src/vision/cnnData.gen.test.ts", "src/vision/boardImage.ts", "src/vision/boardView.ts", "src/vision/squareCrops.ts", "src/vision/homography.ts"]) hash.update(readFileSync(path));
     for (const file of files) {
       const gray = statSync(`${dir}/${file.replace(/\.json$/, ".gray")}`);
@@ -56,28 +63,32 @@ describe.skipIf(!process.env.CNN_GEN)("square CNN training data", () => {
     const expectedX = files.length * UNIT, expectedY = files.length * 64;
     if (existsSync(manifest) && existsSync(`${out}.x`) && existsSync(`${out}.y`) &&
         JSON.parse(readFileSync(manifest, "utf8")).fingerprint === fingerprint &&
-        statSync(`${out}.x`).size === expectedX && statSync(`${out}.y`).size === expectedY) {
+        statSync(`${out}.x`).size === expectedX && statSync(`${out}.y`).size === expectedY &&
+        (!VIEW || (existsSync(`${out}.xy`) && statSync(`${out}.xy`).size === files.length * 128 * 4))) {
       console.info(`Reusing ${files.length} cached glTF crops from ${out}.x/.y`);
       return;
     }
     const xs = new Uint8Array(files.length * UNIT), ys = new Uint8Array(files.length * 64);
+    const centres = viewCentres(files.length);
     files.forEach((file, at) => {
       const meta = JSON.parse(readFileSync(`${dir}/${file}`, "utf8"));
       const data = new Uint8ClampedArray(readFileSync(`${dir}/${file.replace(/\.json$/, ".gray")}`));
       if (data.length !== meta.width * meta.height || meta.corners?.length !== 4) throw new Error(`Invalid render ${file}`);
       const game = new Chess(meta.fen);
-      const crops = cut({ width: meta.width, height: meta.height, data, t: at }, meta.corners);
+      const crops = extractSample({ width: meta.width, height: meta.height, data, t: at }, meta.corners, centres, at);
       for (let i = 0; i < crops.length; i++) xs[at * UNIT + i] = Math.min(255, Math.round(crops[i] * 127.5));
       ys.set(label(game), at * 64);
     });
     mkdirSync("ml/data", { recursive: true });
     writeFileSync(`${out}.x`, xs); writeFileSync(`${out}.y`, ys);
+    saveCentres(out, centres);
     writeFileSync(manifest, JSON.stringify({ fingerprint, frames: files.length, board: BOARD, bytesX: xs.length, bytesY: ys.length }));
     console.info(`Imported ${files.length} textured glTF renders into ${out}.x/.y`);
   });
   it("renders positions and cuts them into square crops", () => {
     const N = Number(process.env.CNN_N ?? 600), rand = rng(Number(process.env.CNN_SEED ?? 1) * 7919 + 13), out = process.env.CNN_OUT ?? `${PRE}train`;
     const xs = new Uint8Array(N * 2 * UNIT), ys = new Uint8Array(N * 2 * 64);
+    const centres = viewCentres(N * 2);
     const table = new VirtualTable();
     const gauss = () => (rand() + rand() + rand() - 1.5) * 2;
     for (let n = 0; n < N; n++) {
@@ -92,7 +103,7 @@ describe.skipIf(!process.env.CNN_GEN)("square CNN training data", () => {
         const frame: GrayFrame = applySensor(lum, { ...o, noise: 3 + rand() * 24, gain: 0.5 + rand() * 0.9, gradient: rand() * 0.4, seed: n * 3 + k + 1 });
         // the user drags the corners by hand, so they are never exact
         const corners = rigCorners(rig).map((p) => ({ x: p.x + gauss() * 1.4 * JIT, y: p.y + gauss() * 1.4 * JIT }));
-        const crops = cut(frame, corners), at = n * 2 + k;
+        const at = n * 2 + k, crops = extractSample(frame, corners, centres, at);
         for (let i = 0; i < crops.length; i++) xs[at * UNIT + i] = Math.min(255, Math.round(crops[i] * 127.5));
         ys.set(truth, at * 64);
       }
@@ -100,6 +111,7 @@ describe.skipIf(!process.env.CNN_GEN)("square CNN training data", () => {
     mkdirSync("ml/data", { recursive: true });
     writeFileSync(`${out}.x`, xs);
     writeFileSync(`${out}.y`, ys);
+    saveCentres(out, centres);
   }, 3_600_000);
 
   it("augments the real camera frames into extra training crops", () => {
@@ -118,11 +130,13 @@ describe.skipIf(!process.env.CNN_GEN)("square CNN training data", () => {
     frames.push(...saved.filter((r) => !hold.includes(r)));
     const per = Math.max(6, Math.round((V * 3) / Math.max(1, frames.length))); // the fixture and a few frames get many variants, a big collection fewer each
     const xs = new Uint8Array(frames.length * per * UNIT), ys = new Uint8Array(frames.length * per * 64);
+    const centres = viewCentres(frames.length * per);
     frames.forEach((r, fi) => {
       for (let m = 0; m < per; m++) {
         const noise = rand() * 18, gain = 0.6 + rand() * 0.8, grad = rand() * 0.3, d = new Uint8ClampedArray(r.data.length), draw = rng(fi * 1000 + m + 5);
         for (let i = 0; i < d.length; i++) d[i] = r.data[i] * gain * (1 - grad * ((i % r.width) / r.width)) + (draw() + draw() + draw() - 1.5) * 2 * noise;
-        const crops = cut({ width: r.width, height: r.height, data: d, t: 0 }, r.corners.map((p) => ({ x: p.x + gauss() * 1.6, y: p.y + gauss() * 1.6 }))), at = fi * per + m;
+        const at = fi * per + m;
+        const crops = extractSample({ width: r.width, height: r.height, data: d, t: 0 }, r.corners.map((p) => ({ x: p.x + gauss() * 1.6, y: p.y + gauss() * 1.6 })), centres, at);
         for (let i = 0; i < crops.length; i++) xs[at * UNIT + i] = Math.min(255, Math.round(crops[i] * 127.5));
         ys.set(r.truth, at * 64);
       }
@@ -130,26 +144,31 @@ describe.skipIf(!process.env.CNN_GEN)("square CNN training data", () => {
     mkdirSync("ml/data", { recursive: true });
     writeFileSync(`${PRE}realaug.x`, xs);
     writeFileSync(`${PRE}realaug.y`, ys);
+    saveCentres(`${PRE}realaug`, centres);
     if (hold.length) {
       const hx = new Uint8Array(hold.length * UNIT), hy = new Uint8Array(hold.length * 64);
+      const holdCentres = viewCentres(hold.length);
       hold.forEach((r, i) => {
-        const c = cut({ width: r.width, height: r.height, data: new Uint8ClampedArray(r.data), t: 0 }, r.corners);
+        const c = extractSample({ width: r.width, height: r.height, data: new Uint8ClampedArray(r.data), t: 0 }, r.corners, holdCentres, i);
         for (let k = 0; k < c.length; k++) hx[i * UNIT + k] = Math.min(255, Math.round(c[k] * 127.5));
         hy.set(r.truth, i * 64);
       });
       writeFileSync(`${PRE}real.x`, hx);
       writeFileSync(`${PRE}real.y`, hy);
+      saveCentres(`${PRE}real`, holdCentres);
     }
     console.info(`real frames: ${frames.length} for training, ${hold.length} held out`);
   });
 
   it.skipIf(!!process.env.CNN_HOLDOUT)("cuts the real camera frame of the start position into crops", () => {
     const frame: GrayFrame = { width: 480, height: 360, data: new Uint8ClampedArray(readFileSync("src/vision/fixtures/real-start-B.gray")), t: 0 };
-    const crops = cut(frame, parseCorners("304,55;397,216;147,292;112,93")!);
+    const centres = viewCentres(1);
+    const crops = extractSample(frame, parseCorners("304,55;397,216;147,292;112,93")!, centres);
     const xs = new Uint8Array(crops.length);
     for (let i = 0; i < crops.length; i++) xs[i] = Math.min(255, Math.round(crops[i] * 127.5));
     mkdirSync("ml/data", { recursive: true });
     writeFileSync(`${PRE}real.x`, xs);
     writeFileSync(`${PRE}real.y`, Uint8Array.from(label(new Chess())));
+    saveCentres(`${PRE}real`, centres);
   });
 });

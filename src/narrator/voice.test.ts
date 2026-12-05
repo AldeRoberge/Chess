@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { setSpeechReady, speak, unlockSpeechAudio, type VoiceSettings } from "./voice";
+import { previewVoiceStudio, setSpeechReady, speak, unlockSpeechAudio, type VoiceSettings } from "./voice";
 import { vendorFetch } from "../net/vendorFetch";
 
 vi.mock("../net/vendorFetch", () => ({ vendorFetch: vi.fn() }));
@@ -29,5 +29,22 @@ describe("ElevenLabs speech", () => {
     speak("during calibration", "A", settings);
     expect(vendorFetch).toHaveBeenCalledTimes(1);
   });
+});
+
+it("sends VoiceStudio the selected profile and reports an upstream error", async () => {
+  const fetch = vi.fn(async (_url: string, _init: RequestInit) =>
+    Response.json({ detail: { message: "Voice profile not found" } }, { status: 404 }));
+  vi.stubGlobal("fetch", fetch);
+  try {
+    await expect(previewVoiceStudio("Hello", "B", {
+      ...settings, provider: "voicestudio", lang: "en", studioKey: "local-key", studioVoiceB: "my voice",
+    })).rejects.toThrow("VoiceStudio 404: Voice profile not found");
+    const [[url, init]] = fetch.mock.calls;
+    expect(url).toBe("http://127.0.0.1:3900/v1/audio/speech");
+    expect(new Headers(init.headers).get("Authorization")).toBe("Bearer local-key");
+    expect(JSON.parse(String(init.body))).toMatchObject({ input: "Hello", voice: "my voice", language: "en", response_format: "wav" });
+  } finally {
+    vi.unstubAllGlobals();
+  }
 });
 

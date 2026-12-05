@@ -7,7 +7,7 @@ import type { Check } from "../setup/system";
 import { testElevenLabs, testOpenAiKey, type TestResult } from "../setup/keyTests";
 import { effectiveKey, loadServerKeys, saveServerKeys, serverHas, type Vendor } from "../net/vendorFetch";
 import { OPENAI_PRICES } from "../narrator/openaiModels";
-import { elevenVoiceLabel, fetchElevenVoices, type ElevenVoice, type VoiceSettings } from "../narrator/voice";
+import { VOICESTUDIO_URL, elevenVoiceLabel, fetchElevenVoices, previewVoiceStudio, type ElevenVoice, type VoiceSettings } from "../narrator/voice";
 import { fmtCorners, parseCorners } from "../plugins/shared";
 import { RIGS, rigCorners } from "../sim/rigs";
 import { SCENARIOS } from "../sim/scenarios";
@@ -228,10 +228,37 @@ const voiceNamesFor = (c: StepCtx): Record<string, string> | undefined =>
   voiceList.key === effectiveKey(c.cfg.voice.apiKey, "elevenlabs").trim() && voiceList.voices.length ? Object.fromEntries(voiceList.voices.map((x) => [x.id, x.name])) : undefined;
 
 const voiceItems = (c: StepCtx): Item[] => {
-  watchServerKeys(c);
   const v = c.cfg.voice;
+  const out: Item[] = [{
+    kind: "choice", label: "Voice provider", options: [{ value: "elevenlabs", label: "ElevenLabs" }, { value: "voicestudio", label: "VoiceStudio" }],
+    get: () => v.engine === "voicestudio" ? "voicestudio" : "elevenlabs",
+    set: (engine) => { v.engine = engine === "voicestudio" ? "voicestudio" : "elevenlabs"; c.refresh(); },
+  }];
+  if (v.engine === "voicestudio") {
+    const result = c.state.tests.voicestudio;
+    return [
+      ...out,
+      { kind: "text", label: "Server URL", get: () => v.studioUrl ?? "", set: (x) => { v.studioUrl = x.trim(); }, hint: `Defaults to ${VOICESTUDIO_URL}. Start VoiceStudio and select a speech model before testing.` },
+      { kind: "text", label: "VoiceStudio API key", secret: true, get: () => v.studioKey ?? "", set: (x) => { v.studioKey = x.trim(); }, hint: "Optional unless the VoiceStudio server requires a key." },
+      ...(["A", "B", "C"] as const).map((who): Item => {
+        const field = `studioVoice${who}` as const;
+        return { kind: "text", label: `VoiceStudio voice ${who}`, get: () => v[field] ?? "", set: (x) => { v[field] = x.trim(); }, hint: "Enter a VoiceStudio profile ID or preset. Blank uses the active model's default voice." };
+      }),
+      ...(["A", "B"] as const).map((who): Item => ({
+        kind: "action", icon: "sound", label: `Test voice ${who}`, run: () => c.test("voicestudio", async () => {
+          try {
+            await previewVoiceStudio("La partie commence.", who, c.voiceSettings());
+            return { tone: "ok", text: "The sample played with VoiceStudio." };
+          } catch (error) {
+            return { tone: "fail", text: error instanceof Error ? error.message : "VoiceStudio playback failed." };
+          }
+        }),
+      })),
+      ...(result ? [{ kind: "info", label: "Voice test", value: result.text, tone: result.tone } as Item] : []),
+    ];
+  }
+  watchServerKeys(c);
   const onServer = serverHas("elevenlabs");
-  const out: Item[] = [];
   const say = (who: "A" | "B", text: string) => c.test("elevenlabs", () => testElevenLabs(text, who, c.voiceSettings()));
   if (onServer) {
     if (voiceList.key !== effectiveKey(v.apiKey, "elevenlabs").trim()) loadVoices(c);
@@ -352,7 +379,7 @@ export const STEPS: Step[] = [
       { kind: "slider", label: "Volume", icon: "sound", min: 0, max: 1, step: 0.1, get: () => c.cfg.narrator.volume, set: (v) => { c.cfg.narrator.volume = v; }, fmt: (v) => `${Math.round(v * 100)}%` },
     ] },
   { id: "ai", title: "AI commentary", blurb: "Optional: OpenAI writes the commentary live. A key on the Cloudflare worker is used on its own; paste one here only for this browser.", items: aiItems },
-  { id: "voice", title: "Voice engine", blurb: "ElevenLabs provides the voices. Add an API key here or on the Cloudflare worker.", items: voiceItems },
+  { id: "voice", title: "Voice engine", blurb: "Choose the provider for narration and assistant replies.", items: voiceItems },
   { id: "opponent", title: "Opponent", blurb: "Who does a player face? Choose how the opponent is picked for every game. The computer opponent is Stockfish, a chess engine.",
     items: (c) => [
       { kind: "choice", label: "Opponent for each game", options: [{ value: "menu", label: "Ask at the table" }, { value: "engine", label: "Always the computer" }, { value: "human", label: "Always another person" }], get: () => c.cfg.opponent.mode, set: (v) => { c.cfg.opponent.mode = v as "menu"; },

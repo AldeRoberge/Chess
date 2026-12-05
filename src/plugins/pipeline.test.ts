@@ -10,7 +10,10 @@ import { legalLetters } from "../vision/readings";
 import { NetPool } from "../vision/netPool";
 import { handle, type NetReq } from "../vision/netWorker";
 import { extractBoard } from "../vision/boardImage";
+import { hasTypedViewCnn, loadTypedViewCnn } from "../vision/viewModel";
 import { bus } from "../core/bus";
+import { Graph } from "../core/graph";
+import { createRegistry } from "./index";
 
 const truthOf = (g: Chess) => g.board().flat().map((p) => (!p ? 0 : p.color === "w" ? 1 : 2));
 const reading = (pieces: number[], source = "x", white = 1): Reading => ({ cam: "A", t: 0, source, occ: Float32Array.from({ length: 64 }, (_, i) => (pieces.includes(i) ? 0.95 : 0.05)), white: new Float32Array(64).fill(white ? 0.9 : 0.1) });
@@ -197,6 +200,64 @@ describe("legal piece letters", () => {
 });
 
 describe("masked view nodes", () => {
+  it.each(["frame", "flat"])("reads Mask Board from a %s input through the graph", async (input) => {
+    const graph = new Graph(createRegistry());
+    const frame = shoot(new VirtualTable(), "A", 42);
+    graph.registry.register({
+      type: "test.frame", title: "Test Frame", category: "Vision",
+      inputs: [], outputs: [{ id: "frame", type: "frame" }], process: () => ({ frame }),
+    });
+    const camera = graph.addNode("test.frame");
+    const corners = fmtCorners(rigCorners(RIGS.A));
+    const mask = graph.addNode("vision.mask", 0, 0, { cam: "A", corners });
+    const reader = graph.addNode("vision.neuralBoard");
+    let source = camera;
+    if (input === "flat") {
+      source = graph.addNode("vision.flatten", 0, 0, { cam: "A", corners });
+      expect(graph.connect({ node: camera.id, port: "frame" }, { node: source.id, port: "frame" })).toBeTruthy();
+    }
+    expect(graph.connect({ node: mask.id, port: "view" }, { node: reader.id, port: "view" })).toBeTruthy();
+    graph.tick(0);
+    expect(graph.outputs.get(reader.id)?.reading).toBeNull();
+
+    const upstream = graph.connect({ node: source.id, port: input }, { node: mask.id, port: input });
+    expect(upstream).toBeTruthy();
+    await expect.poll(() => {
+      graph.tick(performance.now());
+      return graph.outputs.get(reader.id)?.reading;
+    }).toMatchObject({
+      cam: "A", t: frame.t, source: "neural board",
+    });
+    const reading = graph.outputs.get(reader.id)!.reading as Reading;
+    expect(reading.quality).toBe(graph.outputs.get(mask.id)!.view.quality);
+    expect(reading.occ).toHaveLength(64);
+    expect(reading.white.every(Number.isFinite)).toBe(true);
+    if (hasTypedViewCnn) expect(reading.types).toHaveLength(64 * 13);
+    else expect(reading.types).toBeUndefined();
+    graph.disconnect(upstream!.id);
+    graph.tick(performance.now());
+    expect(graph.outputs.get(reader.id)?.reading).toBeNull();
+  });
+
+  it.skipIf(!hasTypedViewCnn)("reads piece types in camera perspective mode and resets when the input mode changes", async () => {
+    expect((await loadTypedViewCnn()).needsCentres).toBe(true);
+    const frame = shoot(new VirtualTable(), "A");
+    const flat = node("vision.flatten", { cam: "A", corners: fmtCorners(rigCorners(RIGS.A)) }).run({ frame })!.flat;
+    const reader = node("vision.neuralBoard", { inputView: "perspective" });
+    reader.run({ flat }, 0);
+    await tick();
+    const reading = reader.run({ flat }, 100)!.reading as Reading;
+    expect(reading.types).toHaveLength(64 * 13);
+    const firstSquare = reading.types!.slice(0, 13);
+    expect(firstSquare.reduce((sum, chance) => sum + chance, 0)).toBeCloseTo(1, 5);
+    expect(reader.state.perspective).toBe(true);
+    reader.params.inputView = "flat";
+    expect(reader.run({ flat }, 101)!.reading).toBeNull();
+    expect(reader.state.perspective).toBe(false);
+    await tick();
+    expect(reader.run({ flat }, 200)!.reading.types).toHaveLength(64 * 13);
+  });
+
   it("Mask Board turns a flat board into a view, and the Neural View Reader reads it once the model loads", async () => {
     const table = new VirtualTable(), frame = shoot(table, "A"), corners = fmtCorners(rigCorners(RIGS.A));
     const flat = node("vision.flatten", { cam: "A", corners }), mask = node("vision.mask"), reader = node("vision.neuralView", { maxRate: 30 });

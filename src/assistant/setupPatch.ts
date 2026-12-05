@@ -13,7 +13,7 @@ export const RULES: Record<string, Rule> = {
   "narrator.voices": { kind: "enum", of: [1, 2] }, "narrator.nameA": { kind: "text", max: 40 }, "narrator.nameB": { kind: "text", max: 40 },
   "narrator.speak": { kind: "bool" }, "narrator.volume": { kind: "num", min: 0, max: 1 },
   "ai.engine": { kind: "enum", of: ["builtin", "openai"] }, "ai.model": { kind: "text", max: 80 },
-  "voice.engine": { kind: "enum", of: ["elevenlabs"] }, "voice.voiceIdA": { kind: "text", max: 80 }, "voice.voiceIdB": { kind: "text", max: 80 },
+  "voice.engine": { kind: "enum", of: ["elevenlabs", "voicestudio"] }, "voice.voiceIdA": { kind: "text", max: 80 }, "voice.voiceIdB": { kind: "text", max: 80 },
   "opponent.mode": { kind: "enum", of: ["menu", "engine", "human"] }, "opponent.elo": { kind: "num", min: 100, max: 3200, int: true },
   "projectors.count": { kind: "num", min: 0, max: 4, int: true }, "projectors.dmx": { kind: "bool" }, "projectors.dmxUrl": { kind: "text", max: 200, pattern: /^wss?:\/\//i },
   "tracking.pose": { kind: "bool" },

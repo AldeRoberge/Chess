@@ -426,7 +426,7 @@ function fitProjectiveLattice(
   const minStep = Math.max(14, Math.min(frame.width, frame.height) * 0.02);
   const maxStep = Math.max(frame.width, frame.height) * 0.22;
 
-  let best: FittedLattice | null = null;
+  let best = null as FittedLattice | null;
   let bestScore = -Infinity;
   let bestCandidateIndices = new Set<number>();
 
@@ -884,7 +884,8 @@ function findBoardWindowInLattice(
   const uStart = Math.min(u0Lo, u0Hi), uEnd = Math.max(u0Lo, u0Hi);
   const vStart = Math.min(v0Lo, v0Hi), vEnd = Math.max(v0Lo, v0Hi);
 
-  if (process.env.DEBUG_W) {
+  const debugWindow = typeof process !== "undefined" && Boolean(process.env?.DEBUG_W);
+  if (debugWindow) {
     for (let u = uStart - 1; u <= uEnd + 8; u++) {
       let withinRow = 0, nextRow = 0;
       for (let v = vStart; v < vStart + 7; v++) withinRow += sampleEdgeStep(u, v, u, v + 1);
@@ -908,7 +909,7 @@ function findBoardWindowInLattice(
         }
       }
 
-      if (process.env.DEBUG_W) {
+      if (debugWindow) {
         console.log(`  win (${u0},${v0}) edgeSum=${edgeSum.toFixed(1)}`);
       }
       if (edgeSum > bestWinScore) {

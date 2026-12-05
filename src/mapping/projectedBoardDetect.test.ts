@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import sharp from "sharp";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { applyH, invertH, solveHomography } from "../vision/homography";
 import type { GrayFrame, Pt } from "../vision/types";
 import { detectProjectedBoardCorners } from "./projectedBoardDetect";
@@ -107,7 +107,7 @@ function maxCornerErr(got: Pt[], expected: Pt[]): number {
 }
 
 describe("detectProjectedBoardCorners", () => {
-  it("detects a synthetic ~40° rotated board with pieces inside a sharp projector beam in < 100ms", () => {
+  it("detects a rotated board inside a projector beam without a Node process global", () => {
     const expected: [Pt, Pt, Pt, Pt] = [
       { x: 295, y: 80 },  // a8 (top)
       { x: 470, y: 215 }, // h8 (right)
@@ -120,7 +120,14 @@ describe("detectProjectedBoardCorners", () => {
     });
 
     const t0 = performance.now();
-    const res = detectProjectedBoardCorners(frame, { camToProj, projSize });
+    const res = (() => {
+      vi.stubGlobal("process", undefined);
+      try {
+        return detectProjectedBoardCorners(frame, { camToProj, projSize });
+      } finally {
+        vi.unstubAllGlobals();
+      }
+    })();
     const dt = performance.now() - t0;
 
     expect(res.corners).toHaveLength(4);

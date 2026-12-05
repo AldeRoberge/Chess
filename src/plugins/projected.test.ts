@@ -7,12 +7,53 @@ import { virtualTable } from "../sim/virtualTable";
 import { cameraMatrix, project } from "../vision/triangulate";
 import { TABLE_Y, boardToWorld } from "../world/coords";
 import { drawPieceOverlay } from "../world/pieceOverlay";
-import { drawTableOverlay } from "../world/overlay";
+import { drawTableOverlay, PROJECTED_OVERLAY_MARGIN } from "../world/overlay";
 import { Chess } from "chess.js";
+import { PositionTracker } from "../chess/tracker";
 import { triangulateHand } from "./projected";
 import { WORKFLOWS } from "../workflows";
 
 beforeEach(() => { bus.pieceView = null; bus.playersView = null; bus.pieceHighlight = null; bus.game = null; bus.events.length = 0; virtualTable.reset(); virtualTable.piecesVisible = true; });
+
+describe("projection.elo", () => {
+  it("draws the live bot strength and clears it for human play", () => {
+    const elo = node("projection.elo");
+    elo.run({ director: { mode: "engine", phase: "game", elo: 1550 } });
+    expect(bus.projectorElo).toBe(1550);
+    const ctx = document.createElement("canvas").getContext("2d")!;
+    const text = vi.spyOn(ctx, "fillText");
+    drawTableOverlay(ctx, 48, 3, { game: null, director: null, hint: null, elo: bus.projectorElo }, 0);
+    expect(text.mock.calls.some(([label]) => label.includes("1550 Elo"))).toBe(true);
+    elo.run({ director: { mode: "human", phase: "game", elo: 1550 } });
+    expect(bus.projectorElo).toBeNull();
+  });
+});
+
+describe("projection.trackerPreview", () => {
+  it("projects the wired position beyond the h-file and clears it when disconnected or removed", () => {
+    const preview = node("projection.trackerPreview");
+    const game = { ...new PositionTracker().snapshot(), status: "illegal", diff: [36], fidelity: 0.8 };
+    preview.run({ game });
+    expect(bus.trackerPreview).toMatchObject({ fen: game.fen, diff: [36], status: "illegal" });
+
+    const ctx = document.createElement("canvas").getContext("2d")!;
+    const translate = vi.spyOn(ctx, "translate");
+    const scale = vi.spyOn(ctx, "scale");
+    const text = vi.spyOn(ctx, "fillText");
+    drawTableOverlay(ctx, 48, PROJECTED_OVERLAY_MARGIN, { game: null, director: null, hint: null, trackerPreview: bus.trackerPreview }, 0);
+    expect(translate.mock.calls[1][0]).toBeCloseTo(8.45 * 48);
+    expect(translate.mock.calls[1][1]).toBeCloseTo(-1.6 * 48);
+    expect(scale.mock.calls[0][0] * 90).toBeCloseTo(8 * 48);
+    expect(scale.mock.calls[0][1] * 90).toBeCloseTo(8 * 48);
+    expect(text).toHaveBeenCalledWith("illegal · 80%", 5, 116, 90);
+
+    preview.run({});
+    expect(bus.trackerPreview).toBeNull();
+    preview.run({ game });
+    preview.dispose();
+    expect(bus.trackerPreview).toBeNull();
+  });
+});
 
 describe("tracking.touch", () => {
   it("has a gap between touching and letting go, and passes a mouse's own `down` through", () => {
@@ -222,6 +263,20 @@ describe("projection.players", () => {
     expect(text).toHaveBeenCalledTimes(1);
     expect(text).toHaveBeenCalledWith("Alice", expect.any(Number), 0, expect.any(Number));
     expect(rotate).not.toHaveBeenCalled();
+  });
+
+  it.each(["edge", "margin"] as const)("keeps both %s labels outside the board at maximum scale", (position) => {
+    const ctx = document.createElement("canvas").getContext("2d")!;
+    const translate = vi.spyOn(ctx, "translate");
+    const px = 48, halfLabelHeight = px * 0.28 * 2.5 * 1.65 / 2;
+    for (const flip of [false, true]) {
+      translate.mockClear();
+      drawTableOverlay(ctx, px, 3, { game: null, director: null, hint: null, flip, players: { white: "White", black: "Black", position, scale: 2.5 } }, 0);
+      const labelY = translate.mock.calls.filter(([x]) => x === 4 * px).map(([, y]) => y);
+      expect(labelY).toHaveLength(2);
+      expect(labelY[flip ? 0 : 1] + halfLabelHeight).toBeLessThan(0);
+      expect(labelY[flip ? 1 : 0] - halfLabelHeight).toBeGreaterThan(8 * px);
+    }
   });
 });
 
