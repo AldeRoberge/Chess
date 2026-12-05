@@ -380,7 +380,9 @@ describe("narration, opponent, room, launch steps", () => {
     (w as any).editText(); // no selected text row: harmless
   });
   it("launch: shows validation notices, demo options, and launches only when valid", () => {
-    const { w, d } = make(); go(w, STEPS.length - 1);
+    // the default voice engine needs no key, so a Notice only appears when ElevenLabs is chosen without one
+    const cfg = defaultSetup(); cfg.voice.engine = "elevenlabs";
+    const { w, d } = make(cfg); go(w, STEPS.length - 1);
     expect(labels(w)).toEqual(["Notice", "Cameras", "Autoplay demo game", "Demo game", "Launch experience"]); expect(values(w)[1]).toBe("2 online / 2");
     select(w, "Autoplay demo game"); press(w, "select"); expect(w.cfg.demo.autoplay).toBe(true);
     select(w, "Demo game"); press(w, "right"); expect(w.cfg.demo.scenario).toBe("opera-game");
