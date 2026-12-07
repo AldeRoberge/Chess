@@ -13,7 +13,9 @@
   <link rel="icon" type="image/svg+xml" href="/knight.svg" />
   <!-- iOS "Add to Home Screen" ignores the SVG favicon and draws a letter tile instead; it needs this opaque 180x180 PNG (full-bleed, iOS rounds the corners). Same knight artwork as knight.svg. -->
   <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
-  <meta name="apple-mobile-web-app-title" content="Chess XP" />
+  <meta name="apple-mobile-web-app-title" content="Chess" />
+  <!-- Name and icons for installed/home-screen use (Android, desktop). iOS reads the apple-* tags above. -->
+  <link rel="manifest" href="/manifest.webmanifest" />
   <!-- Painted before any script loads, so reopening the app never shows a blank screen. The app replaces #app's contents when it starts. -->
   <style>
     html,body{margin:0;background:#02060d}
