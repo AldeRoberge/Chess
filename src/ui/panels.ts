@@ -21,6 +21,7 @@ import { BOARD_THEMES, boardTheme, setBoardTheme } from "./boardThemes";
 import { openChannel, type CalibCmd, type InMsg, type OutMsg } from "./channel";
 import { drawBotAvatar, drawGrabHand } from "./botAvatar";
 import { botKnightSvg } from "./botIcon";
+import { CapturedPanel, capturesBySide } from "./capturedPanel";
 import { withIcon } from "./icons";
 import type { Tip, TipRow } from "./tooltip";
 import { fenPieces, looksLikeStart } from "../plugins/shared";
@@ -46,12 +47,11 @@ const GLYPH: Record<string, string> = { wp: "♙", wn: "♘", wb: "♗", wr: "�
 
 /** The virtual table: play moves with the mouse (a simulated hand carries the piece past the cameras), hover menu buttons to test dwell selection. */
 const PROMO = { q: "Queen", r: "Rook", b: "Bishop", n: "Knight" } as const;
-const START_N: Record<string, number> = { q: 1, r: 2, b: 2, n: 2, p: 8 };
-/** One player row: avatar, name, captured pieces, clock. Chess.com puts one of these above the board and one below. */
+/** One player row: avatar, name, whose turn it is, clock. Chess.com puts one of these above the board and one below. */
 const playerRow = () => {
   const row = el("div", "cc-seat");
   const who = el("div", "cc-who");
-  who.append(el("b", "cc-name"), el("span", "cc-cap"));
+  who.append(el("b", "cc-name"), el("span", "cc-turn"));
   const clock = el("div", "cc-clock"); clock.hidden = true;
   row.append(el("div", "cc-avatar"), who, clock);
   return row;
@@ -63,6 +63,7 @@ export class TablePanel {
   private promo = el("div", "promo");
   private topSeat = playerRow(); private botSeat = playerRow();
   private moves = el("div", "moves");
+  private captured = new CapturedPanel();
   private px = 44; private margin = 3; private sel: number | null = null;
   /** A piece being dragged with the mouse (square index), and whether it was already selected when grabbed. */
   private drag: { from: number; was: boolean } | null = null; private suppressClick = false;
@@ -123,7 +124,7 @@ export class TablePanel {
     const boardCol = el("div", "cc-board"), sideCol = el("div", "cc-side");
     const cvFrame = el("div", "cc-cv"); cvFrame.append(this.cv); // on phones this frame crops the empty table margin so the squares are big enough to tap (style.css)
     boardCol.append(this.topSeat, cvFrame, this.botSeat);
-    sideCol.append(this.caption, this.playBox, actions, this.banner, this.promo, this.moves, this.info);
+    sideCol.append(this.caption, this.playBox, actions, this.banner, this.promo, this.captured.root, this.moves, this.info);
     this.root.append(boardCol, sideCol);
     this.info.textContent = "Click a piece, then a square. Hover a menu button to test dwell selection. Arrow keys and Enter play too. [ and ] step through the moves.";
     const pos = (e: MouseEvent) => { const r = this.cv.getBoundingClientRect(); return { x: ((e.clientX - r.left) / r.width) * (8 + 2 * this.margin) - this.margin, y: ((e.clientY - r.top) / r.height) * (8 + 2 * this.margin) - this.margin }; };
@@ -293,8 +294,8 @@ export class TablePanel {
     this.paintGame(); this.paintBoardAria();
   }
 
-  /** Name, captured pieces and clock for the side sitting at one end of the board. */
-  private paintSide(row: HTMLElement, color: "w" | "b", captured: string) {
+  /** Name, turn and clock for the side sitting at one end of the board. */
+  private paintSide(row: HTMLElement, color: "w" | "b") {
     const g = virtualTable.game, end = virtualTable.ended, over = !!end || g.isGameOver();
     const toMove = !over && this.viewPly === null && g.turn() === color;
     const bot = bus.botColor === color;
@@ -304,7 +305,7 @@ export class TablePanel {
     if (bot) { if (avatar.dataset.bot !== "1") { avatar.dataset.bot = "1"; avatar.innerHTML = botKnightSvg(true, 42); avatar.setAttribute("role", "img"); avatar.setAttribute("aria-label", "Stockfish"); } }
     else if (avatar.dataset.bot === "1" || avatar.textContent !== (color === "w" ? "W" : "B")) { delete avatar.dataset.bot; avatar.removeAttribute("role"); avatar.removeAttribute("aria-label"); avatar.textContent = color === "w" ? "W" : "B"; }
     row.querySelector(".cc-name")!.textContent = bot ? (bus.director?.elo ? `Stockfish ${bus.director.elo}` : "Stockfish") : (color === "w" ? "White" : "Black");
-    row.querySelector(".cc-cap")!.textContent = captured || (toMove ? "to move" : "");
+    row.querySelector(".cc-turn")!.textContent = toMove ? "to move" : "";
     const clock = row.querySelector<HTMLElement>(".cc-clock")!, c = bus.clock;
     if (!c) { clock.hidden = true; return; }
     const ms = color === "w" ? c.white.ms : c.black.ms;
@@ -313,27 +314,19 @@ export class TablePanel {
     clock.classList.toggle("run", running); clock.classList.toggle("low", running && ms < 20_000);
   }
 
-  /** Players above and below the board, the move list, and the result when the game is over. */
+  /** Players above and below the board, the captured pieces, the move list, and the result when the game is over. */
   private paintGame() {
     const g = virtualTable.game, hist = g.history(), end = virtualTable.ended;
-    const missing = (color: "w" | "b") => {
-      const have: Record<string, number> = { q: 0, r: 0, b: 0, n: 0, p: 0 };
-      for (const row of g.board()) for (const p of row) if (p && p.color === color && p.type !== "k") have[p.type]++;
-      const glyph = color === "w" ? { q: "♕", r: "♖", b: "♗", n: "♘", p: "♙" } : { q: "♛", r: "♜", b: "♝", n: "♞", p: "♟" };
-      let s = "";
-      for (const t of ["q", "r", "b", "n", "p"] as const) for (let i = 0; i < START_N[t] - (have[t] ?? 0); i++) s += glyph[t];
-      return s;
-    };
     const turn = end?.kind === "resign" ? (end.color === "w" ? "Black wins" : "White wins") : end?.kind === "draw" || g.isDraw() ? "Draw" : g.isCheckmate() ? (g.turn() === "w" ? "Black wins" : "White wins") : `${g.turn() === "w" ? "White" : "Black"} to move`;
     const clk = bus.clock ? `${fmtClock(bus.clock.white.ms)}|${fmtClock(bus.clock.black.ms)}|${bus.clock.running}` : "";
-    const taken = `${missing("w")}|${missing("b")}`;
     const top: "w" | "b" = flipped() ? "w" : "b";
-    const key = `${turn}|${clk}|${hist.join(" ")}|${taken}|${this.viewPly ?? "live"}|${end?.kind ?? ""}|${top}|${bus.botColor ?? ""}|${bus.director?.elo ?? ""}`;
+    const key = `${turn}|${clk}|${hist.join(" ")}|${this.viewPly ?? "live"}|${end?.kind ?? ""}|${top}|${bus.botColor ?? ""}|${bus.director?.elo ?? ""}`;
     if (key === this.gameKey) return;
     this.gameKey = key;
     this.boardSig = null; // the board canvas shows the position too, so it repaints with the move list
-    this.paintSide(this.topSeat, top, missing(top === "w" ? "b" : "w"));
-    this.paintSide(this.botSeat, top === "w" ? "b" : "w", missing(top === "w" ? "w" : "b"));
+    this.paintSide(this.topSeat, top);
+    this.paintSide(this.botSeat, top === "w" ? "b" : "w");
+    this.captured.set(capturesBySide(g.history({ verbose: true }).slice(0, this.viewPly ?? undefined)), top); // same position as the board, also while looking back
     const head = el("div", "cc-moves-head"); head.append(el("span", "", "Moves"));
     if (hist.length) {
       const live = withIcon(el("button", this.viewPly === null ? "on" : "", "Live"), "live"); live.type = "button";
@@ -444,7 +437,7 @@ export class TablePanel {
     if (!dueFrame(now, this.lastFrame, vs.render.fps)) return;
     this.lastFrame = now;
     this.adoptTracked();
-    this.paintFlip(); this.paintPlay(); this.paintCaption(); this.paintGame(); this.paintBoardAria();
+    this.paintFlip(); this.paintPlay(); this.paintCaption(); this.paintGame(); this.captured.paint(); this.paintBoardAria();
     // The canvas repaints only when something it shows has changed. Time-based animations (dwell rings, the bot's pulse) still refresh every BOARD_HEARTBEAT_MS.
     const sig: unknown[] = [bus.game, bus.director, bus.board, bus.engineHint, bus.insight, bus.clockView, bus.pieceView, bus.pieceHighlight, bus.playersView, bus.projectorElo, bus.outline, bus.boardOutline, bus.boardLight?.intensity, bus.reconcile, bus.botColor, virtualTable.game, virtualTable.hand, virtualTable.carried, virtualTable.pointer, virtualTable.busy, this.sel, this.cursor, this.over, this.drag, this.viewPly, this.pending, this.px, this.margin, disp, vs.render.scale, boardTheme(), flipped()];
     const prev = this.boardSig;

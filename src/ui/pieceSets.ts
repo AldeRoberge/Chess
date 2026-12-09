@@ -49,12 +49,20 @@ function tint(img: HTMLImageElement, color: string, white: boolean) {
   return c;
 }
 
+const pieceUrl = (code: string, set: string) => `${base()}pieces/${set}/${code}.svg`;
+
+/** An `<img>` source for a piece in the current set. Tinted once the image has loaded; the original colours until then. */
+export function pieceSrc(code: string): string {
+  const img = pieceImage(code);
+  return img instanceof HTMLCanvasElement ? img.toDataURL() : pieceUrl(code, current.id);
+}
+
 /** The drawable image for a piece (`code` like "wn"), or null while it loads (callers fall back to a glyph). */
 export function pieceImage(code: string, set = current.id): HTMLImageElement | HTMLCanvasElement | null {
   if (typeof Image === "undefined") return null;
   const key = `${set}/${code}`;
   let img = cache.get(key);
-  if (!img) { img = new Image(); img.src = `${base()}pieces/${set}/${code}.svg`; cache.set(key, img); }
+  if (!img) { img = new Image(); img.src = pieceUrl(code, set); cache.set(key, img); }
   if (!(img.complete && img.naturalWidth > 0)) return null;
   const white = code[0] === "w", col = white ? colors.white : colors.black;
   if (!col) return img;
