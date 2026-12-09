@@ -15,7 +15,7 @@ const boot = (i = 0) => { startOutputPage(i); return { o: out.made[0], ch: Chan.
 describe("projector output page", () => {
   it("builds a black fullscreen-ready page, reports its pixel size to the control window, and renders frames continuously", () => {
     const { o, ch, frame } = boot(1);
-    expect(document.body.className).toBe("output"); expect(document.querySelector(".hint")!.textContent).toContain("Projector 2 Output"); expect(document.title).toBe("Projector 2 Output"); expect(o.index).toBe(1); expect(o.quality).toBe(1);
+    expect(document.body.className).toBe("output"); expect(document.querySelector(".hint")!.textContent).toContain("Projector 2 Output"); expect(document.title).toBe("Chess XP · Projector 2 Output"); expect(o.index).toBe(1); expect(o.quality).toBe(1);
     expect(o.sizes[0]).toEqual([window.innerWidth, window.innerHeight]); expect(ch.sent[0]).toEqual({ type: "size", index: 1, w: window.innerWidth, h: window.innerHeight });
     frame(10); frame(20); expect(o.renders).toHaveLength(2); expect(o.renders[1][2]).toBe(20); expect(frames).toHaveLength(1);
   });

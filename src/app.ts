@@ -725,7 +725,7 @@ export function boot(root: HTMLElement): Boot {
     route = r;
     if (r.page === "settings") { openWizard(); if (r.step) wiz?.setStep(r.step); }
     else { if (wiz && (loadSetup()?.completed || r.page === "assistant")) closeWizard(); show(PAGES.indexOf(r.page)); }
-    document.title = routeTitle(r, r.page === "settings" ? STEPS.find((x) => x.id === r.step)?.title : undefined);
+    document.title = routeTitle(r);
     document.body.dataset.page = r.page;
   }
   /** Navigate: show it and push a history entry so Back works. */

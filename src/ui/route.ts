@@ -17,7 +17,14 @@ export function formatRoute(r: Route): string {
 
 export const sameRoute = (a: Route, b: Route) => formatRoute(a) === formatRoute(b);
 
-export function routeTitle(r: Route, stepTitle?: string): string {
-  const base = "Chess Experience";
-  return r.page === "settings" ? `${stepTitle ? `${stepTitle} · ` : ""}Settings · ${base}` : `${PAGE_TITLES[r.page]} · ${base}`;
+/** The app's display name (header, splash, brand page). */
+export const APP_NAME = "Chess XP";
+
+/** Document title: "Chess XP · Page", or just "Chess XP" for the start page. */
+export function docTitle(page?: string): string {
+  return page ? `${APP_NAME} · ${page}` : APP_NAME;
+}
+
+export function routeTitle(r: Route): string {
+  return r.page === "table" ? docTitle() : docTitle(r.page === "settings" ? PAGE_TITLES.settings : PAGE_TITLES[r.page]);
 }

@@ -1,4 +1,5 @@
 import { loadMapping } from "./mapping/store";
+import { docTitle } from "./ui/route";
 import { initialSceneState } from "./scene/types";
 import type { InMsg, OutMsg } from "./ui/channel";
 import { openChannel } from "./ui/channel";
@@ -20,7 +21,7 @@ const writeSession = (key: string, val: unknown) => {
 /** Runs in the projector window: ?output=<projector index>. Fullscreen on dblclick. */
 export function startOutputPage(index: number) {
   document.body.className = "output";
-  document.title = `Projector ${index + 1} Output`;
+  document.title = docTitle(`Projector ${index + 1} Output`);
   document.body.innerHTML = `<canvas id="o"></canvas><canvas id="u"></canvas><canvas id="c"></canvas><div class="hint">Projector ${index + 1} Output <button type="button" id="fullscreen-output">Enter fullscreen</button> <button type="button" id="close-output">Close</button></div>`;
   const canvas = document.getElementById("o") as HTMLCanvasElement, uncal = document.getElementById("u") as HTMLCanvasElement, calib = document.getElementById("c") as HTMLCanvasElement;
   const stateKey = `cx.output.state.v1.${index}`, calibKey = `cx.output.calib.v1.${index}`;
