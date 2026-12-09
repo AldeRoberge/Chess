@@ -71,7 +71,7 @@ export class TablePanel {
   /** Keyboard cursor (0 = a8). Arrows move it; Enter selects or moves. */
   private cursor = 52;
   private pending: { from: string; to: string; choices: ("q" | "r" | "b" | "n")[] } | null = null;
-  private flipBtn = withIcon(el("button", "cc-icon", "Flip"), "flip");
+  private flipBtn = withIcon(el("button", "", "Flip Board"), "flip");
   private banner = el("div", "over-banner");
   private playBox = el("div", "play-status");
   private playTitle = el("strong", "", "Getting ready");
@@ -87,8 +87,8 @@ export class TablePanel {
     this.cv.width = this.cv.height = (8 + this.margin * 2) * this.px;
     this.cv.className = "table-cv"; this.cv.dataset.tipLive = "1"; this.cv.tabIndex = 0;
     this.cv.setAttribute("role", "application");
-    this.cv.setAttribute("aria-label", "Chessboard. Arrow keys move the cursor. Enter or Space selects and moves. q, r, b or n chooses a promotion. Flip turns the board so Black plays from the bottom.");
-    this.flipBtn.type = "button"; this.flipBtn.dataset.tip = "Flip board"; this.flipBtn.dataset.tipBody = "Turn the board around so Black plays from the bottom.";
+    this.cv.setAttribute("aria-label", "Chessboard. Arrow keys move the cursor. Enter or Space selects and moves. q, r, b or n chooses a promotion. Flip Board turns the board so Black plays from the bottom.");
+    this.flipBtn.type = "button"; this.flipBtn.dataset.tip = "Flip board"; this.flipBtn.dataset.tipBody = "Turn the board around, here and in the 3D view, so Black plays from the bottom.";
     this.flipBtn.onclick = () => { setDisplay({ flip: !flipped() }); this.paintFlip(); this.paintGame(); };
     this.paintFlip();
     const takeback = withIcon(el("button", "cc-icon", "Takeback"), "undo"); takeback.type = "button";
@@ -376,7 +376,7 @@ export class TablePanel {
     this.flipBtn.setAttribute("aria-pressed", on ? "true" : "false");
   }
   private paintBoardAria() {
-    const base = "Chessboard. Arrow keys move the cursor. Enter or Space selects and moves. q, r, b or n chooses a promotion. Flip turns the board so Black plays from the bottom.";
+    const base = "Chessboard. Arrow keys move the cursor. Enter or Space selects and moves. q, r, b or n chooses a promotion. Flip Board turns the board so Black plays from the bottom.";
     if (this.sel === null || this.viewPly !== null) { this.cv.setAttribute("aria-label", base); return; }
     const from = sqName(this.sel);
     const dest = virtualTable.game.moves({ verbose: true }).filter((m) => m.from === from).map((m) => m.to);

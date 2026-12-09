@@ -496,7 +496,8 @@ aside{container-type:inline-size}
 .cc-clock[hidden]{display:none}
 .cc-clock.run{background:#81b64c;color:#fff}
 .cc-clock.low{background:#c23b3b}
-.cc-actions{display:flex;align-items:center;gap:2px}
+.cc-actions{display:flex;flex-wrap:wrap;align-items:center;gap:2px}
+.cc-actions button{white-space:nowrap}
 .cc-actions button{border-color:transparent;background:transparent;color:var(--text-dim);padding:6px 8px}
 .cc-actions button:hover{background:var(--ink-3);border-color:transparent;color:var(--text)}
 .cc-actions button.on{background:var(--ink-3);color:var(--text)}

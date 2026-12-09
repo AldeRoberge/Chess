@@ -115,7 +115,7 @@ describe("TablePanel", () => {
   });
   it("flips the board so Black sits at the bottom, and plays from the flipped squares", () => {
     const p = new TablePanel(), cv = p.root.querySelector("canvas")!; rect(cv);
-    const flip = [...p.root.querySelectorAll("button")].find((b) => b.textContent === "Flip")!;
+    const flip = [...p.root.querySelectorAll("button")].find((b) => b.textContent === "Flip Board")!;
     flip.click(); expect(viewSettings().display.flip).toBe(true); expect(flip.classList.contains("on")).toBe(true);
     at(cv, "mousemove", 1, 1); expect(virtualTable.pointer!.x).toBeCloseTo(7); expect(virtualTable.pointer!.y).toBeCloseTo(7);
     click(cv, 3, 1); p.frame(0); // selected e2, legal dots remapped
