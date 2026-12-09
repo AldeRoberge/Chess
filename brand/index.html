@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="color-scheme" content="dark light" />
+  <title>Brand · Chess XP</title>
+  <meta name="description" content="Chess XP brand assets: the logo, colours, typeface and downloads." />
+  <link rel="icon" type="image/svg+xml" href="/knight.svg" />
+  <style>
+    :root { --night: #02060d; --ink: #f2f8ff; --dim: #bdd1e8; --line: #2a4a6e; --panel: #0a1827; --paper: #f4f7fb; --paper-ink: #0a1827; }
+    @media (prefers-color-scheme: light) { :root { --ink: #0a1827; --dim: #44586e; --line: #b4c4d6; --panel: #ffffff; } body { background: #eef3f9; } }
+    *{box-sizing:border-box}
+    body { margin: 0; background: var(--night); color: var(--ink); font: 400 15px/1.5 "Chakra Petch", system-ui, sans-serif; }
+    @media (prefers-color-scheme: light) { body { background: #eef3f9; } }
+    main { max-width: 960px; margin: 0 auto; padding: 40px 20px 64px; }
+    h1 { margin: 0 0 8px; font-size: 32px; font-weight: 700; }
+    h2 { margin: 0 0 14px; font-size: 13px; letter-spacing: .12em; text-transform: uppercase; color: var(--dim); font-weight: 500; }
+    section { margin: 40px 0; }
+    p.sub { margin: 0; color: var(--dim); }
+    a { color: var(--ink); }
+    :focus-visible { outline: 2px solid #4da3ff; outline-offset: 2px; }
+    .grid { display: grid; gap: 16px; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); }
+    .tile { border: 1px solid var(--line); border-radius: 12px; overflow: hidden; display: flex; flex-direction: column; background: var(--panel); }
+    .stage { flex: 1; display: grid; place-items: center; gap: 14px; padding: 28px; min-height: 180px; }
+    .stage.dark { background: #02060d; color: #f2f8ff; }
+    .stage.light { background: #f4f7fb; color: #0a1827; }
+    .tile.wide { grid-column: 1 / -1; }
+    .cap { padding: 10px 14px; border-top: 1px solid var(--line); color: var(--dim); font-size: 13px; }
+    .lockup { display: flex; align-items: center; gap: 12px; }
+    .lockup img { width: 64px; height: 64px; }
+    .wordmark { font: 700 clamp(20px, 3.2vw, 32px)/1 "Chakra Petch", system-ui, sans-serif; letter-spacing: .08em; white-space: nowrap; }
+    .mark img { width: 120px; height: 120px; }
+    .swatch { height: 120px; display: flex; flex-direction: column; justify-content: flex-end; padding: 12px 14px; font: 500 14px/1.3 "Chakra Petch", system-ui, sans-serif; }
+    .swatch small { display: block; font: 400 13px/1.4 "IBM Plex Mono", ui-monospace, monospace; opacity: .9; }
+    .type-sample { font-size: clamp(36px, 7vw, 64px); line-height: 1; }
+    .dls { display: flex; flex-wrap: wrap; gap: 8px; }
+    .dl { display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; border: 1px solid var(--line); border-radius: 999px; color: var(--ink); text-decoration: none; font-size: 13px; }
+    .dl:hover, .dl:focus-visible { border-color: var(--ink); }
+    code { font: 400 13px/1.4 "IBM Plex Mono", ui-monospace, monospace; }
+  </style>
+</head>
+<body>
+  <main id="main">
+    <h1>Brand</h1>
+    <p class="sub">Chess XP: a cream knight on a checkerboard floor, in signal blue, for a real chess table read by webcams.</p>
+
+    <section aria-labelledby="logo-h">
+      <h2 id="logo-h">Logo</h2>
+      <div class="grid">
+        <div class="tile wide">
+          <div class="stage dark">
+            <div class="lockup"><img src="/knight.svg" alt="" width="64" height="64" /><span class="wordmark">Chess XP</span></div>
+          </div>
+          <div class="cap">Light type on night. <span class="dls"><a class="dl" href="../knight.svg" download>SVG</a> <a class="dl" href="../icon-512.png" download>PNG 512</a></span></div>
+        </div>
+        <div class="tile">
+          <div class="stage light">
+            <div class="lockup"><img src="/knight.svg" alt="" width="64" height="64" /><span class="wordmark" style="color:#0a1827">Chess XP</span></div>
+          </div>
+          <div class="cap">Dark type on light</div>
+        </div>
+        <div class="tile mark">
+          <div class="stage dark"><img src="/knight.svg" alt="Chess XP knight, facing right" width="120" height="120" /></div>
+          <div class="cap">The knight alone, on night</div>
+        </div>
+        <div class="tile mark">
+          <div class="stage light"><img src="/knight.svg" alt="Chess XP knight, facing right" width="120" height="120" /></div>
+          <div class="cap">The knight alone, on light</div>
+        </div>
+      </div>
+    </section>
+
+    <section aria-labelledby="colour-h">
+      <h2 id="colour-h">Colour</h2>
+      <div class="grid">
+        <div class="tile"><div class="swatch" style="background:#1769c2;color:#fff">Signal blue<small>#1769C2 · rgb(23, 105, 194)</small></div></div>
+        <div class="tile"><div class="swatch" style="background:#102e54;color:#fff">Deep navy<small>#102E54 · rgb(16, 46, 84)</small></div></div>
+        <div class="tile"><div class="swatch" style="background:#fff2d4;color:#0a1827">Cream<small>#FFF2D4 · rgb(255, 242, 212)</small></div></div>
+        <div class="tile"><div class="swatch" style="background:#1a1a1a;color:#fff">Ink<small>#1A1A1A · rgb(26, 26, 26)</small></div></div>
+        <div class="tile"><div class="swatch" style="background:#02060d;color:#f2f8ff">Night (app background)<small>#02060D · rgb(2, 6, 13)</small></div></div>
+        <div class="tile"><div class="swatch" style="background:#4da3ff;color:#02060d">Signal, dark mode<small>#4DA3FF · rgb(77, 163, 255)</small></div></div>
+      </div>
+    </section>
+
+    <section aria-labelledby="type-h">
+      <h2 id="type-h">Typeface</h2>
+      <div class="tile">
+        <div class="stage" style="place-items:start; background: var(--panel); color: var(--ink);">
+          <div class="type-sample" style="font-family:'Chakra Petch',system-ui,sans-serif;font-weight:700">Chakra Petch</div>
+          <p style="margin:0;color:var(--dim)">Interface and logotype, weights 400 to 700. Aa Bb Cc 0123456789</p>
+          <div style="font:500 22px/1.3 'IBM Plex Mono',ui-monospace,monospace">IBM Plex Mono</div>
+          <p style="margin:0;color:var(--dim)">Numbers and code, weights 400 and 500. e4 Nf3 0-0 +0.31</p>
+        </div>
+      </div>
+    </section>
+
+    <section aria-labelledby="files-h">
+      <h2 id="files-h">Downloads</h2>
+      <div class="dls">
+        <a class="dl" href="../knight.svg" download>Logo mark, SVG</a>
+        <a class="dl" href="../icon-512.png" download>App icon, PNG 512 × 512</a>
+        <a class="dl" href="../icon-192.png" download>App icon, PNG 192 × 192</a>
+        <a class="dl" href="../apple-touch-icon.png" download>Home-screen icon, PNG 180 × 180</a>
+      </div>
+    </section>
+  </main>
+  <script type="module" src="/src/brandPage.ts"></script>
+</body>
+</html>
