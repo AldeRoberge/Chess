@@ -88,6 +88,8 @@ export class WorldView {
   private matB = new THREE.MeshPhysicalMaterial({ color: 0x3b3a3f, roughness: 0.38, metalness: 0.05, clearcoat: 0.6, clearcoatRoughness: 0.2 });
   private lamp!: THREE.SpotLight;
   private lastFrame = -Infinity;
+  /** True while the camera is turned to Black's side (the "Flip Board" display setting). */
+  private isFlipped = false;
   showFrusta = false;
   showProjection = false;
 
@@ -386,11 +388,23 @@ export class WorldView {
     this.scene.traverse((o) => { const m = (o as THREE.Mesh).material as THREE.Material | undefined; if (m) m.needsUpdate = true; });
     this.renderer.shadowMap.needsUpdate = true;
     this.showFrusta = display.frusta;
+    this.setFlipped(display.flip);
     this.canvas.width = 0; // force the next resize() to rebuild the drawing buffer at the new ratio
   }
 
+  /**
+   * Turns the view 180 degrees around the board's vertical axis. The camera moves, not the board: board, projector and
+   * calibration geometry share real-world coordinates that must not change.
+   */
+  private setFlipped(flip: boolean) {
+    if (flip === this.isFlipped) return;
+    this.isFlipped = flip;
+    for (const v of [this.cam.position, this.controls.target]) v.set(-v.x, v.y, -v.z);
+    this.controls.update();
+  }
+
   /** High and close over the table, looking down at the board so the squares read clearly. */
-  private defaultCamera() { this.cam.position.set(...DEFAULT_CAM.pos); this.controls.target.set(...DEFAULT_CAM.target); this.controls.update(); }
+  private defaultCamera() { const s = this.isFlipped ? -1 : 1, [x, y, z] = DEFAULT_CAM.pos; this.cam.position.set(x * s, y, z * s); this.controls.target.set(...DEFAULT_CAM.target); this.controls.update(); }
 
   /** Frame the board and estimated devices together after calibration. */
   showCalibrationPositions() {
@@ -398,14 +412,14 @@ export class WorldView {
     const bounds = new THREE.Box3().setFromObject(this.calibrationMarkers);
     bounds.expandByPoint(new THREE.Vector3(0, TABLE_Y, 0));
     const center = bounds.getCenter(new THREE.Vector3()), size = bounds.getSize(new THREE.Vector3());
-    const distance = Math.max(1.5, size.length() * 1.4);
-    this.controls.target.copy(center); this.cam.position.copy(center).add(new THREE.Vector3(distance * 0.55, distance * 0.7, distance));
+    const distance = Math.max(1.5, size.length() * 1.4), s = this.isFlipped ? -1 : 1;
+    this.controls.target.copy(center); this.cam.position.copy(center).add(new THREE.Vector3(distance * 0.55 * s, distance * 0.7, distance * s));
     this.controls.update();
   }
 
   resetCamera() { try { localStorage.removeItem(CAM_KEY); } catch { /* storage unavailable */ } this.defaultCamera(); }
 
-  /** The orbit view survives a reload: where the camera sits and what it looks at. */
+  /** The orbit view survives a reload: where the camera sits and what it looks at. Stored unflipped; applySettings() turns it when the board is flipped. */
   private restoreCamera(): boolean {
     try {
       const v = JSON.parse(localStorage.getItem(CAM_KEY) ?? "null") as { pos?: number[]; target?: number[] } | null;
@@ -421,8 +435,9 @@ export class WorldView {
     if (this.camSave) return;
     this.camSave = setTimeout(() => {
       this.camSave = null;
-      const r = (n: number) => Math.round(n * 1000) / 1000;
-      try { localStorage.setItem(CAM_KEY, JSON.stringify({ pos: this.cam.position.toArray().map(r), target: this.controls.target.toArray().map(r) })); } catch { /* storage unavailable */ }
+      const r = (n: number) => Math.round(n * 1000) / 1000, s = this.isFlipped ? -1 : 1;
+      const unflipped = (v: THREE.Vector3) => [r(v.x * s), r(v.y), r(v.z * s)];
+      try { localStorage.setItem(CAM_KEY, JSON.stringify({ pos: unflipped(this.cam.position), target: unflipped(this.controls.target) })); } catch { /* storage unavailable */ }
     }, 300);
   }
 

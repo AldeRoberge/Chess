@@ -24,6 +24,7 @@ import { ProjectorOutput } from "./output";
 import { pieceGeometry } from "./pieces";
 import { surfaceMesh } from "./surfaces";
 import { WorldView } from "./view";
+import { setDisplay } from "../ui/viewSettings";
 
 beforeEach(() => { gl.made.length = 0; });
 afterEach(() => { vi.restoreAllMocks(); });
@@ -161,6 +162,24 @@ describe("WorldView", () => {
     const before = v.cam.position.clone(); v.showCalibrationPositions(); expect(v.cam.position.equals(before)).toBe(false);
     delete cfg.calibration.table; v.setMapping(cfg); expect(v.calibrationMarkers.children).toHaveLength(0);
     v.dispose();
+  });
+  it("turns to Black's side when the board is flipped, and reopens the same view after a reload", () => {
+    vi.useFakeTimers(); localStorage.clear();
+    const views: WorldView[] = [], open = () => { const v = new WorldView(mk(), defaultMapping()); views.push(v); return v as any; };
+    /** Screen height of a square's centre: higher numbers are nearer the top. */
+    const height = (v: any, u: number, w: number) => { v.cam.updateMatrixWorld(); return new THREE.Vector3(...boardToWorld(u, w)).project(v.cam).y; };
+    const whiteAtBottom = (v: any) => height(v, 4, 7.5) < height(v, 4, 0.5);
+    try {
+      const v = open(); expect(whiteAtBottom(v)).toBe(true);
+      v.cam.position.set(0.2, 1.8, 0.9); v.controls.target.set(0.1, TABLE_Y, 0.05); v.controls.update();
+      setDisplay({ flip: true }); expect(whiteAtBottom(v)).toBe(false);
+      vi.runAllTimers(); // views left open by earlier tests save their camera too: let them finish before orbiting this one
+      v.cam.position.set(-0.3, 1.7, -0.8); v.controls.update(); vi.runAllTimers();
+      const again = open(); expect(whiteAtBottom(again)).toBe(false);
+      expect(again.cam.position.distanceTo(v.cam.position)).toBeLessThan(0.002); expect(again.controls.target.distanceTo(v.controls.target)).toBeLessThan(0.002);
+      again.resetCamera(); expect(whiteAtBottom(again)).toBe(false);
+      setDisplay({ flip: false }); expect(whiteAtBottom(again)).toBe(true); expect(whiteAtBottom(v)).toBe(true);
+    } finally { setDisplay({ flip: false }); vi.runAllTimers(); vi.useRealTimers(); localStorage.clear(); views.forEach((x) => x.dispose()); }
   });
   it("skips resizing while the element has no size", () => {
     const cv = document.createElement("canvas"); const v = new WorldView(cv, defaultMapping()); v.render(0); expect(gl.made[0].size).toEqual([]); v.dispose();
