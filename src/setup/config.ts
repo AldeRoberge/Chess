@@ -35,7 +35,7 @@ export function setAutoField(cam: CameraSetup, field: AutoField, auto: boolean) 
 }
 
 /** A board separation below this (d', see autodetect.ts) means the squares barely stand out: the camera performs badly. */
-export const BAD_SEPARATION = 1;
+export const BAD_SEPARATION = 0.5;
 
 /** What the board step last measured for a camera: whether a picture arrived, and how well the squares show in it. */
 export interface BoardReading { signal: boolean; separation?: number }
