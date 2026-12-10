@@ -1,6 +1,7 @@
 import { execSync, spawn } from "node:child_process";
 import { existsSync, readFileSync, statSync } from "node:fs";
 import type { IncomingMessage, ServerResponse } from "node:http";
+import { fileURLToPath } from "node:url";
 const version: string = JSON.parse(readFileSync("package.json", "utf8")).version;
 import { defineConfig, type Plugin } from "vitest/config";
 import { remotePlugin } from "./src/remote/relay.ts";
@@ -86,7 +87,7 @@ export default defineConfig(({ command, isPreview }) => ({
   preview: { host: true, port: 5555 },
   plugins: [remotePlugin(), collectPlugin(), previewReloadPlugin()],
   define: { __APP_VERSION__: JSON.stringify(version), __BUILD_TIME__: JSON.stringify(new Date().toISOString()), __BUILD_COMMIT__: JSON.stringify(commit) },
-  build: { target: "es2022", chunkSizeWarningLimit: 900, outDir: "dist/chess", emptyOutDir: true },
+  build: { target: "es2022", chunkSizeWarningLimit: 900, outDir: "dist/chess", emptyOutDir: true, rollupOptions: { input: { main: fileURLToPath(new URL("./index.html", import.meta.url)), brand: fileURLToPath(new URL("./brand/index.html", import.meta.url)) } } },
   worker: { format: "es" },
   test: {
     // Coverage plus camera/image tests is memory-heavy; avoid flooding large-core hosts with workers.
