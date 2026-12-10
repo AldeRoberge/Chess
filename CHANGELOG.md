@@ -1,6 +1,7 @@
 # Changelog
 
 ## 2026-12-10
+- Game tab: without a camera, "Play with the mouse" now works: the first click move opens the game. The panel button "More" is now "Options". World: the mouse wheel scrolls the page; Ctrl + wheel zooms the 3D view. Setup: Back and Next stay pinned at the bottom of each step.
 - Game tab: one clear camera card ("Camera blocked", "Allow camera", "Play on screen") replaces four overlapping messages.
 - Game tab: Flip, Takeback and More now show labels; Resign is red and asks before it ends the game; clocks appear once.
 - Top bar: one status pill ("Ready" or the problem, like "Camera off") with every reading inside; undo, redo and Pause appear only when usable.

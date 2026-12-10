@@ -17,7 +17,8 @@
   .halo-navrow{flex-wrap:wrap}
 }
 
-.halo-navrow{display:flex;justify-content:space-between;gap:12px;margin-top:auto;padding-top:22px}
+/* Pinned to the bottom of the scrolling pane so Back and Next never sit below the fold. */
+.halo-navrow{display:flex;justify-content:space-between;gap:12px;margin-top:auto;padding:12px 0 0;position:sticky;bottom:-4px;z-index:2;background:var(--ink-1)}
 .halo-nav{display:inline-flex;align-items:center;gap:8px;padding:8px 14px;color:var(--text-dim)}
 .halo-nav.next{margin-left:auto;color:var(--signal-hi);border-color:var(--line-hi)}
 .halo-nav:hover{color:var(--text)}

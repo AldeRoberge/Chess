@@ -191,7 +191,7 @@ describe("running", () => {
   });
   it("the Sit/stand control seats the virtual player in the patch", () => {
     finishSetup(); const app = boot(root); const p = [...app.graph.nodes.values()].find((n) => n.type === "sim.person")!;
-    [...root.querySelectorAll("button")].find((b) => b.textContent === "More")!.click();
+    [...root.querySelectorAll("button")].find((b) => b.textContent === "Options")!.click();
     const item = (label: string) => [...document.querySelectorAll<HTMLElement>(".cm-row")].find((r) => r.querySelector(".cm-label")?.textContent === label)!;
     item("Table").click(); item("Sit down").click();
     expect(p.params.seated).toBe(true);

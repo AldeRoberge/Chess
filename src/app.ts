@@ -240,7 +240,7 @@ export function boot(root: HTMLElement): Boot {
   const camCard = document.createElement("div"); camCard.className = "cam-card"; camCard.hidden = true; camCard.setAttribute("role", "status");
   const camTitle = document.createElement("strong"), camText = document.createElement("p"), camActs = document.createElement("div"); camActs.className = "cam-card-acts";
   const camPrimary = document.createElement("button"); camPrimary.type = "button"; camPrimary.className = "primary";
-  const camSkip = document.createElement("button"); camSkip.type = "button"; camSkip.textContent = "Play on screen"; withIcon(camSkip, "board", 14);
+  const camSkip = document.createElement("button"); camSkip.type = "button"; camSkip.textContent = "Play with the mouse"; withIcon(camSkip, "board", 14);
   camActs.append(camPrimary, camSkip); camCard.append(camTitle, camText, camActs);
   let camDismissed = false, camCardKey = "";
   camSkip.onclick = () => { camDismissed = true; paintCamCard(null); };

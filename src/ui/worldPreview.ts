@@ -85,6 +85,7 @@ export class WorldPreview {
   };
 
   private onWheel = (e: WheelEvent) => {
+    if (!e.ctrlKey) return; // a plain wheel scrolls the page; Ctrl+wheel (or a pinch) zooms
     e.preventDefault();
     const factor = e.deltaY > 0 ? 1.1 : 0.9;
     this.distance = Math.max(1.0, Math.min(8.0, this.distance * factor));

@@ -95,8 +95,8 @@ export class TablePanel {
     const takeback = withIcon(el("button", "cc-icon", "Takeback"), "undo"); takeback.type = "button";
     takeback.dataset.tip = "Takeback"; takeback.dataset.tipBody = "Undo the last move, or cancel a resignation.";
     takeback.onclick = () => { if (virtualTable.takeback()) { this.viewPly = null; this.sel = null; this.pending = null; this.paintPromo(); this.paintGame(); this.paintBoardAria(); } };
-    const more = withIcon(el("button", "cc-icon", "More"), "gear"); more.type = "button"; more.setAttribute("aria-haspopup", "menu");
-    more.dataset.tip = "More"; more.dataset.tipBody = "Sit at the table, reset, board look, hints, and copying the game.";
+    const more = withIcon(el("button", "cc-icon", "Options"), "gear"); more.type = "button"; more.setAttribute("aria-haspopup", "menu");
+    more.dataset.tip = "Options"; more.dataset.tipBody = "Sit at the table, reset, board look, hints, and copying the game.";
     more.onclick = () => { const r = more.getBoundingClientRect(); openContextMenu(r.left, r.bottom + 4, this.moreMenu()); };
     const resignBtn = withIcon(el("button", "resign", "Resign"), "flag"); resignBtn.type = "button";
     resignBtn.dataset.tip = "Resign"; resignBtn.dataset.tipBody = "Give up. The side to move loses.";
@@ -193,7 +193,8 @@ export class TablePanel {
   private sideOk(color: "w" | "b") {
     if (virtualTable.over || this.viewPly !== null) return false;
     const d = bus.director;
-    if (d && d.phase !== "game") return false;
+    // "idle" means nobody is seated and no intro or menu is running: a click move is the first move and opens the game.
+    if (d && d.phase !== "game" && d.phase !== "idle") return false;
     return bus.botColor !== color;
   }
 

@@ -37,7 +37,7 @@ describe("TablePanel", () => {
   const menuRow = (label: string) => [...document.querySelectorAll<HTMLElement>(".cm-row")].find((r) => r.querySelector(".cm-label")?.textContent === label);
   const openMenu = (p: TablePanel, ...path: string[]) => {
     closeContextMenu();
-    [...p.root.querySelectorAll("button")].find((b) => b.textContent === "More")!.click();
+    [...p.root.querySelectorAll("button")].find((b) => b.textContent === "Options")!.click();
     for (const label of path) menuRow(label)!.click();
   };
 
@@ -63,6 +63,15 @@ describe("TablePanel", () => {
     click(cv, 4, 6); click(cv, 4, 3); expect(virtualTable.busy).toBe(false); // illegal destination cancels
     click(cv, 4, 6); click(cv, 4, 5); expect(virtualTable.busy).toBe(true);
     virtualTable.reset(); at(cv, "click", -1, 3); at(cv, "click", 3, 9); at(cv, "click", 9, 3); at(cv, "click", 3, -1); expect(virtualTable.busy).toBe(false);
+  });
+  it("lets a click move open the game while the director is idle, but not during the intro or menu", () => {
+    const p = new TablePanel(), cv = p.root.querySelector("canvas")!; rect(cv);
+    const prev = bus.director;
+    bus.director = { phase: "menu", menu: [], progress: {}, events: [], seat: null } as any;
+    click(cv, 4, 6); click(cv, 4, 4); expect(virtualTable.busy).toBe(false);
+    bus.director = { phase: "idle", menu: [], progress: {}, events: [], seat: null } as any;
+    click(cv, 4, 6); click(cv, 4, 4); expect(virtualTable.busy).toBe(true);
+    virtualTable.reset(); bus.director = prev;
   });
   it("tracks the mouse as the player's pointer over the table, margins included, and drops it on leave", () => {
     const p = new TablePanel(), cv = p.root.querySelector("canvas")!; rect(cv);
