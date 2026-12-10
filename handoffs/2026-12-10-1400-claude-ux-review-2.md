@@ -24,4 +24,4 @@ See CHANGELOG.md, 2026-12-10.
 - **Verified how:** tsc; vitest app, panels, wizard, worldPreview (141 pass + new panels test); browser pane: e2-e4 by mouse played, wizard footer pinned.
 - **Wasted time on:** screenshots in a batch were dropped on errors.
 - **Faster next time:** none.
-- **Perfect?** no: Room projector slider still says 0 while 3 outputs exist (count semantics unclear); pill still flips to "Running slowly" on slow machines; sticky footer slightly overlaps content at the bottom edge; real webcam untested.
+- **Perfect?** yes for the review items (third pass removed the unused Room slider, added 5 s hysteresis to "Running slowly", fixed footer overlap); real webcam untested.

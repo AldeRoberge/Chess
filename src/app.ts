@@ -541,7 +541,7 @@ export function boot(root: HTMLElement): Boot {
     });
     return true;
   };
-  let lastTick = 0, lastHud = 0, lastPost = 0, lastLine = "", lastFrame = 0, frameMs = 16.7, worstMs = 0;
+  let lastTick = 0, lastHud = 0, lastPost = 0, lastLine = "", lastFrame = 0, frameMs = 16.7, worstMs = 0, slowSince = 0;
   let lastPostedBoardLighting = false;
   let lastBackup = 0, lastBeat = 0;
   let hudBarHtml = "", hudMenuHtml = "";
@@ -737,7 +737,10 @@ export function boot(root: HTMLElement): Boot {
       ];
       // One status pill says "Ready" or names the worst problem; every reading lives in its menu.
       const rank = (c: Hud) => "ryo".indexOf(c.tone.trim()[0] ?? "");
-      const problems = items.filter((c) => /[yor]/.test(c.tone)).sort((x, y) => (rank(x) < 0 ? 9 : rank(x)) - (rank(y) < 0 ? 9 : rank(y)));
+      // A passing stutter (a tab switch, a busy second) is not a problem: "Running slowly" needs 5 s of it in a row.
+      const slowNow = /[yor]/.test(fpsT + tickT); slowSince = slowNow ? slowSince || now : 0;
+      const slowLong = slowNow && now - slowSince >= 5000;
+      const problems = items.filter((c) => /[yor]/.test(c.tone) && (c.issue !== "Running slowly" || slowLong)).sort((x, y) => (rank(x) < 0 ? 9 : rank(x)) - (rank(y) < 0 ? 9 : rank(y)));
       const worst = problems[0], pillTone = worst ? worst.tone.trim() : "g", pillText = worst ? worst.issue ?? "Check details" : "Ready";
       const pillHtml = `<i class="sdot"></i><span>${pillText}</span>`, pillCls = `chip status ${pillTone}`;
       if (hudMore.dataset.sig !== pillCls + pillText) { hudMore.dataset.sig = pillCls + pillText; hudMore.className = pillCls; hudMore.innerHTML = pillHtml; hudMore.dataset.tipBody = problems.length ? problems.map((c) => c.issue ?? "Check details").filter((v, i, a) => a.indexOf(v) === i).join(", ") + ". Open for the readings." : "Everything is running normally. Open for the readings."; }

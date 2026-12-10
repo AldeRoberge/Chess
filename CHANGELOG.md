@@ -1,6 +1,7 @@
 # Changelog
 
 ## 2026-12-10
+- "Running slowly" only appears after 5 seconds of real slowness, not on a passing stutter. Setup Room: the unused Projectors slider is gone (outputs are set up in Projectors). Setup footer no longer overlaps the content.
 - Setup: Cameras counts cameras that really send a picture ("1 of 3 working"); Launch gives every notice a "Fix in <step>" button; Projectors shows Calibrate, Open and Close with test patterns folded; Narration folds reorder and remove into one group; Voice folds server and voice fields under "Server and voices (advanced)"; Room shows the DMX address only when DMX is on.
 - Top bar: the status menu keeps board, move and camera readings up front and folds speed, memory and build facts into "Technical details". On phones the pill is a dot and the Game tab no longer runs past the screen edge.
 - Game tab: without a camera, "Play with the mouse" now works: the first click move opens the game. The panel button "More" is now "Options". World: the mouse wheel scrolls the page; Ctrl + wheel zooms the 3D view. Setup: Back and Next stay pinned at the bottom of each step.

@@ -401,7 +401,6 @@ export const STEPS: Step[] = [
     ] },
   { id: "room", title: "Room", blurb: "Projectors and lights. Calibrate each projector in Projectors.",
     items: (c) => [
-      { kind: "slider", label: "Projectors", min: 0, max: 3, step: 1, get: () => c.cfg.projectors.count, set: (v) => { c.cfg.projectors.count = v; } },
       { kind: "toggle", label: "People tracking", get: () => c.cfg.tracking.pose, set: (v) => { c.cfg.tracking.pose = v; }, hint: "Tracks players in 3D with the cameras (MediaPipe pose, GPU). Replaces the virtual player." },
       { kind: "toggle", label: "DMX lighting", get: () => c.cfg.projectors.dmx, set: (v) => { c.cfg.projectors.dmx = v; c.refresh(); } },
       // The bridge address only matters once stage lighting is on.

@@ -45,7 +45,7 @@ describe("wizard shell", () => {
     w.destroy(); key("ArrowDown"); expect(w.step).toBe(1);
   });
   it("lets text inputs keep their keystrokes, blurring on Enter/Escape", () => {
-    const { w } = make(); w.mount(document.body); go(w, STEPS.findIndex((s) => s.id === "room"));
+    const { w } = make(); w.mount(document.body); go(w, STEPS.findIndex((s) => s.id === "room")); w.cfg.projectors.dmx = true; (w as any).renderList(); // the bridge URL field only shows with DMX on
     const input = w.root.querySelector("input")!, blur = vi.spyOn(input, "blur"), step = w.step;
     input.dispatchEvent(new KeyboardEvent("keydown", { key: "a", bubbles: true })); expect(w.step).toBe(step); expect(blur).not.toHaveBeenCalled();
     input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })); input.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })); expect(blur).toHaveBeenCalledTimes(2);
@@ -367,9 +367,8 @@ describe("narration, opponent, room, launch steps", () => {
     expect(w.root.querySelector(".elo-visual .elo-read")!.textContent).toContain("950 Elo"); // the chart follows the slider's value
     expect(w.root.querySelector(".halo-hint")!.textContent).not.toBe("");
   });
-  it("room: projector count, DMX toggle, and a text field for the bridge URL (Enter focuses it)", () => {
+  it("room: DMX toggle, and a text field for the bridge URL (Enter focuses it)", () => {
     const { w, d } = make(); go(w, STEPS.findIndex((s) => s.id === "room"));
-    press(w, "right"); expect(w.cfg.projectors.count).toBe(1);
     select(w, "People tracking"); press(w, "select"); expect(w.cfg.tracking.pose).toBe(true); expect(w.root.querySelector(".halo-hint")!.textContent).toContain("Replaces the virtual player");
     select(w, "DMX lighting"); press(w, "select"); expect(w.cfg.projectors.dmx).toBe(true);
     select(w, "DMX bridge URL"); const input = w.root.querySelector("li.sel input") as HTMLInputElement, focus = vi.spyOn(input, "focus");
@@ -377,7 +376,6 @@ describe("narration, opponent, room, launch steps", () => {
     input.value = "ws://10.0.0.5:8787"; input.dispatchEvent(new Event("change")); expect(w.cfg.projectors.dmxUrl).toBe("ws://10.0.0.5:8787"); expect(d.sfx.play).toHaveBeenLastCalledWith("ok");
     input.click(); // does not bubble into the row's click handler
     const other = w.root.querySelectorAll(".halo-item")[0] as HTMLElement; other.click();
-    select(w, "Projectors"); press(w, "select"); // Enter on a slider does nothing
     (w as any).editText(); // no selected text row: harmless
   });
   it("launch: shows validation notices, demo options, and launches only when valid", () => {
