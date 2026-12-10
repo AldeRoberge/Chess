@@ -22,7 +22,7 @@
   "assets": {
     "directory": "./dist",
     "binding": "ASSETS",
-    "run_worker_first": ["/chess/api/*", "/chess/remote/*"],
+    "run_worker_first": true, // every request passes the Google sign-in gate (worker/gate.ts) before any file is served
     "html_handling": "auto-trailing-slash",
     "not_found_handling": "none"
   }

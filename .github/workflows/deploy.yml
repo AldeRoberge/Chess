@@ -49,4 +49,16 @@ jobs:
       - run: npm ci --no-audit --no-fund
       - run: npm run setup:stockfish
       - run: npm run build
-      - run: npx wrangler deploy
+      # The Google sign-in settings (the gate in worker/gate.ts) come from repository secrets. SESSION_SECRET must be the same
+      # value as in the Cards repo so one sign-in covers both apps. With them missing, nobody can sign in (fails closed).
+      - name: Deploy
+        env:
+          GOOGLE_CLIENT_ID: ${{ secrets.GOOGLE_CLIENT_ID }}
+          ALLOWED_EMAILS: ${{ secrets.ALLOWED_EMAILS }}
+          SESSION_SECRET: ${{ secrets.SESSION_SECRET }}
+        run: |
+          vars=()
+          if [ -n "$GOOGLE_CLIENT_ID" ]; then vars+=(--var "GOOGLE_CLIENT_ID:$GOOGLE_CLIENT_ID"); fi
+          if [ -n "$ALLOWED_EMAILS" ]; then vars+=(--var "ALLOWED_EMAILS:$ALLOWED_EMAILS"); fi
+          npx wrangler deploy --keep-vars "${vars[@]}"
+          if [ -n "$SESSION_SECRET" ]; then printf '%s' "$SESSION_SECRET" | npx wrangler secret put SESSION_SECRET; fi
