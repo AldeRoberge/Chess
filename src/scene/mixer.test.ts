@@ -27,6 +27,17 @@ describe("mixer", () => {
     expect(fn).toHaveBeenCalledTimes(1);
   });
 
+  it("silences only the narrators, keeps their level across a reload, and brings them back when their level is raised", async () => {
+    mixer.setMuted(false); mixer.set("master", 1); mixer.set("sfx", 1); mixer.set("narration", 0.6); mixer.setNarrationMuted(true);
+    expect(mixer.gain("narration")).toBe(0); expect(mixer.gain("sfx")).toBe(1);
+    vi.resetModules();
+    const reloaded = (await import("./mixer")).mixer;
+    expect(reloaded.get()).toMatchObject({ narration: 0.6, narrationMuted: true });
+    reloaded.set("narration", 0); expect(reloaded.get().narrationMuted).toBe(true);
+    reloaded.set("narration", 0.3); expect(reloaded.gain("narration")).toBeCloseTo(0.3);
+    mixer.setNarrationMuted(false);
+  });
+
   it("persists levels to localStorage", () => {
     mixer.set("ambience", 0.2);
     expect(JSON.parse(localStorage.getItem("cx.mixer.v1")!).ambience).toBe(0.2);

@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { previewVoiceStudio, setSpeechReady, speak, unlockSpeechAudio, type VoiceSettings } from "./voice";
+import { mixer } from "../scene/mixer";
 import { vendorFetch } from "../net/vendorFetch";
 
 vi.mock("../net/vendorFetch", () => ({ vendorFetch: vi.fn() }));
@@ -8,9 +9,9 @@ const settings: VoiceSettings = { provider: "elevenlabs", volume: 1, browserA: "
 describe("ElevenLabs speech", () => {
   afterEach(() => { setSpeechReady(false); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
   it("waits for readiness and plays fetched audio through the unlocked element", async () => {
-    const sounds: { src: string; volume: number; onended: (() => void) | null; onerror: (() => void) | null; play: ReturnType<typeof vi.fn>; pause: ReturnType<typeof vi.fn> }[] = [];
+    const sounds: { src: string; volume: number; muted: boolean; onended: (() => void) | null; onerror: (() => void) | null; play: ReturnType<typeof vi.fn>; pause: ReturnType<typeof vi.fn> }[] = [];
     class AudioStub {
-      src = ""; volume = 1; currentTime = 0; onended = null; onerror = null;
+      src = ""; volume = 1; muted = false; currentTime = 0; onended = null; onerror = null;
       play = vi.fn(() => Promise.resolve()); pause = vi.fn();
       constructor(src = "") { this.src = src; sounds.push(this); }
     }
@@ -24,6 +25,10 @@ describe("ElevenLabs speech", () => {
     await vi.waitFor(() => expect(sounds[0].src).toBe("blob:voice"));
     expect(sounds).toHaveLength(1);
     expect(sounds[0].play).toHaveBeenCalledTimes(2);
+    mixer.set("narration", 0.4); expect(sounds[0].volume).toBeCloseTo(0.4); // the line being spoken follows the slider
+    mixer.setNarrationMuted(true); expect(sounds[0].muted).toBe(true);
+    speak("muted", "A", settings); expect(vendorFetch).toHaveBeenCalledTimes(1);
+    mixer.setNarrationMuted(false); expect(sounds[0].muted).toBe(false);
     setSpeechReady(false);
     expect(sounds[0].pause).toHaveBeenCalled();
     speak("during calibration", "A", settings);

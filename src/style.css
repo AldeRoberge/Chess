@@ -509,6 +509,12 @@ aside{container-type:inline-size}
 .cc-actions .new-game:hover{background:var(--signal-hi,#6ff0cc);color:#04130e}
 .cc-actions .resign{color:var(--bad);border-color:color-mix(in srgb,var(--bad) 40%,transparent)}
 .cc-actions .resign:hover,.cc-actions .resign.confirm{background:var(--bad);color:#fff}
+.cc-narrator{display:flex;align-items:center;gap:8px}
+.cc-narrator button{display:inline-flex;align-items:center;gap:6px;white-space:nowrap;border-color:transparent;background:transparent;color:var(--text-dim);padding:6px 8px}
+.cc-narrator button:hover{background:var(--ink-3);color:var(--text)}
+.cc-narrator input{flex:1;min-width:0;max-width:220px;accent-color:var(--signal)}
+.cc-narrator.off input{accent-color:var(--text-dim)}
+.cc-narrator output{min-width:4ch;text-align:right;color:var(--text-dim);font-size:var(--t-xs);font-variant-numeric:tabular-nums}
 .cc-info{font-size:var(--t-xs)}
 .cc-info[data-tone="ok"]::before,.cc-info[data-tone="bad"]::before,.cc-info[data-tone="wait"]::before{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:6px;background:var(--text-dim)}
 .cc-info[data-tone="ok"]::before{background:#81b64c}

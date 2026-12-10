@@ -42,6 +42,9 @@ let speechReady = false;
 let finishCurrent: (() => void) | null = null;
 let sharedAudio: HTMLAudioElement | null = null;
 let playbackToken = 0;
+/** Re-applies the mixer level to the line being spoken. */
+let applyLevel: (() => void) | null = null;
+mixer.subscribe(() => applyLevel?.());
 const SILENCE = "data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQAAAAA=";
 
 /** Prime the same element that will play fetched speech, synchronously from a user gesture. */
@@ -58,11 +61,14 @@ export function setSpeechReady(ready: boolean) {
   speechReady = ready;
 }
 
-async function playBlob(blob: Blob, volume: number): Promise<void> {
+/** `level` is read again whenever the mixer changes, so a line already playing follows it. */
+async function playBlob(blob: Blob, level: () => number): Promise<void> {
   const url = URL.createObjectURL(blob);
   const token = ++playbackToken;
   const a = sharedAudio ?? new Audio(); sharedAudio = a; current = a;
-  a.src = url; a.volume = Math.max(0, Math.min(1, volume));
+  a.src = url;
+  const apply = () => { const v = Math.max(0, Math.min(1, level())); a.volume = v; a.muted = v === 0; }; // iOS ignores volume, not muted
+  apply(); applyLevel = apply;
   try {
     await new Promise<void>((resolve, reject) => {
       finishCurrent = resolve;
@@ -72,6 +78,7 @@ async function playBlob(blob: Blob, volume: number): Promise<void> {
       playing?.catch(reject);
     });
   } finally {
+    if (applyLevel === apply) applyLevel = null;
     if (token === playbackToken && current === a) { current = null; finishCurrent = null; a.onended = null; a.onerror = null; }
     URL.revokeObjectURL(url);
   }
@@ -89,7 +96,7 @@ function speakBrowser(text: string, who: Speaker, s: VoiceSettings) {
   if (typeof speechSynthesis === "undefined") return;
   const u = new SpeechSynthesisUtterance(text);
   const code = s.lang === "en" ? "en" : "fr";
-  u.lang = code === "en" ? "en-US" : "fr-FR"; u.volume = s.volume;
+  u.lang = code === "en" ? "en-US" : "fr-FR"; u.volume = s.volume * narrationLevel();
   u.pitch = who === "A" ? 0.85 : who === "B" ? 1.25 : 0.7; u.rate = who === "A" ? 1.05 : who === "B" ? 0.98 : 0.95;
   const all = speechSynthesis.getVoices();
   const want = (who === "A" ? s.browserA : who === "B" ? s.browserB : s.browserC ?? "").trim().toLowerCase();
@@ -139,7 +146,7 @@ async function fetchVoiceStudio(text: string, who: Speaker, s: VoiceSettings): P
 export async function previewVoiceStudio(text: string, who: Speaker, s: VoiceSettings): Promise<void> {
   const blob = await fetchVoiceStudio(text, who, s);
   stopSpeaking();
-  await playBlob(blob, s.volume);
+  await playBlob(blob, () => s.volume);
 }
 
 export interface ElevenVoice { id: string; name: string; category: string }
@@ -159,7 +166,7 @@ export async function previewEleven(text: string, who: Speaker, s: VoiceSettings
   const id = elevenId(who, s);
   const blob = await fetchEleven(text, id, s);
   stopSpeaking();
-  await playBlob(blob, s.volume);
+  await playBlob(blob, () => s.volume);
 }
 
 function speakEleven(text: string, who: Speaker, s: VoiceSettings) {
@@ -171,7 +178,7 @@ function speakEleven(text: string, who: Speaker, s: VoiceSettings) {
     try {
       const blob = await pending;
       if (my !== epoch) return;
-      await playBlob(blob, s.volume);
+      await playBlob(blob, () => s.volume * narrationLevel());
     } catch (error) {
       if (my === epoch) console.error("ElevenLabs speech failed:", error);
     }
@@ -210,7 +217,7 @@ export const VOICESTUDIO_PROVIDER: TtsProvider = {
       if (generation !== epoch) return;
       try {
         const blob = await fetchVoiceStudio(text, who, settings);
-        if (generation === epoch) await playBlob(blob, settings.volume);
+        if (generation === epoch) await playBlob(blob, () => settings.volume * narrationLevel());
       } catch (error) {
         if (generation === epoch) console.error("VoiceStudio speech failed:", error);
       }
@@ -221,9 +228,9 @@ export const VOICESTUDIO_PROVIDER: TtsProvider = {
 export function speak(text: string, who: Speaker, s: VoiceSettings, interrupt = false) {
   if (!speechReady) return;
   if (interrupt) stopSpeaking();
+  if (narrationLevel() === 0) return; // muted: do not pay for speech nobody hears
   const p = s.provider === "voicestudio" ? VOICESTUDIO_PROVIDER : ELEVENLABS_PROVIDER;
-  // the mixer's narration bus (and master, and mute) scales the voice level
-  p.speak(text, who, { ...s, volume: s.volume * narrationLevel() });
+  p.speak(text, who, s);
 }
 
 /** Narration bus gain from the global mixer: 0 when muted. */

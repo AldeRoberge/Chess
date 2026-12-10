@@ -23,6 +23,7 @@ import { drawBotAvatar, drawGrabHand } from "./botAvatar";
 import { botKnightSvg } from "./botIcon";
 import { CapturedPanel, capturesBySide } from "./capturedPanel";
 import { withIcon } from "./icons";
+import { narratorControl } from "./narratorControl";
 import type { Tip, TipRow } from "./tooltip";
 import { fenPieces, looksLikeStart } from "../plugins/shared";
 import { playStatus, syncNote } from "./playStatus";
@@ -132,7 +133,7 @@ export class TablePanel {
     const boardCol = el("div", "cc-board"), sideCol = el("div", "cc-side");
     const cvFrame = el("div", "cc-cv"); cvFrame.append(this.cv); // on phones this frame crops the empty table margin so the squares are big enough to tap (style.css)
     boardCol.append(this.topSeat, cvFrame, this.botSeat);
-    sideCol.append(this.caption, this.playBox, actions, this.banner, this.promo, this.captured.root, this.moves, this.info);
+    sideCol.append(this.caption, this.playBox, actions, narratorControl(), this.banner, this.promo, this.captured.root, this.moves, this.info);
     this.root.append(boardCol, sideCol);
     const pos = (e: MouseEvent) => { const r = this.cv.getBoundingClientRect(); return { x: ((e.clientX - r.left) / r.width) * (8 + 2 * this.margin) - this.margin, y: ((e.clientY - r.top) / r.height) * (8 + 2 * this.margin) - this.margin }; };
     this.cv.onmousemove = (e) => {

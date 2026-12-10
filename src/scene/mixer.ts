@@ -7,10 +7,12 @@ export interface MixState {
   sfx: number;
   music: number;
   narration: number;
+  /** Silences the narrators only; their level is kept for when they come back. */
+  narrationMuted: boolean;
 }
 
 const KEY = "cx.mixer.v1";
-const DEFAULTS: MixState = { master: 1, muted: false, ambience: 0.8, sfx: 1, music: 0.5, narration: 1 };
+const DEFAULTS: MixState = { master: 1, muted: false, ambience: 0.8, sfx: 1, music: 0.5, narration: 1, narrationMuted: false };
 
 const clamp = (v: number) => (Number.isFinite(v) ? Math.min(1, Math.max(0, v)) : 0);
 
@@ -30,11 +32,14 @@ class Mixer {
 
   /** Effective gain for a bus: its own level times the master, or 0 when muted. */
   gain(bus: Bus): number {
+    if (bus === "narration" && this.state.narrationMuted) return 0;
     return this.state.muted ? 0 : this.state.master * this.state[bus];
   }
 
   set(key: "master" | Bus, value: number) {
     this.state = { ...this.state, [key]: clamp(value) };
+    // raising the narrators' level, from any slider, brings them back
+    if (key === "narration" && this.state.narration > 0) this.state = { ...this.state, narrationMuted: false };
     this.commit();
   }
 
@@ -46,6 +51,11 @@ class Mixer {
   toggleMuted(): boolean {
     this.setMuted(!this.state.muted);
     return this.state.muted;
+  }
+
+  setNarrationMuted(narrationMuted: boolean) {
+    this.state = { ...this.state, narrationMuted };
+    this.commit();
   }
 
   subscribe(fn: (s: MixState) => void): () => void {
