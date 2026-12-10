@@ -500,6 +500,8 @@ export function boot(root: HTMLElement): Boot {
   // ---- top bar: healthy readings live under ⋯; the Pause button holds a running scenario
   const hudMore = document.getElementById("hudmore") as HTMLButtonElement, hudMenu = document.getElementById("hudmenu")!;
   const setHudMenu = (open: boolean) => { hudMenu.hidden = !open; hudMore.setAttribute("aria-expanded", String(open)); };
+  let hudTechOpen = false; // survives the 250 ms menu rewrite
+  hudMenu.addEventListener("toggle", (e) => { const d = e.target as HTMLElement; if (d.classList?.contains("hud-tech")) hudTechOpen = (d as HTMLDetailsElement).open; }, true);
   hudMore.onclick = (e) => { e.stopPropagation(); setHudMenu(hudMenu.hidden === true); };
   document.addEventListener("click", () => setHudMenu(false));
   document.addEventListener("keydown", (e) => { if (e.key === "Escape") setHudMenu(false); });
@@ -740,8 +742,10 @@ export function boot(root: HTMLElement): Boot {
       const pillHtml = `<i class="sdot"></i><span>${pillText}</span>`, pillCls = `chip status ${pillTone}`;
       if (hudMore.dataset.sig !== pillCls + pillText) { hudMore.dataset.sig = pillCls + pillText; hudMore.className = pillCls; hudMore.innerHTML = pillHtml; hudMore.dataset.tipBody = problems.length ? problems.map((c) => c.issue ?? "Check details").filter((v, i, a) => a.indexOf(v) === i).join(", ") + ". Open for the readings." : "Everything is running normally. Open for the readings."; }
       // Rewrite only when the markup changed: replacing it every 250 ms would rebuild the chips under the pointer and drop their tooltips.
-      const menuHtml = items.map((c) => c.html).join("");
-      if (menuHtml !== hudMenuHtml) { hudMenuHtml = menuHtml; hudMenu.innerHTML = menuHtml; hudMenu.append(buildChips); }
+      // Board, move and camera readings stay up front; speed, memory and build facts fold into "Technical details".
+      const front = [items[0], items[1], items[3]], tech = items.filter((c) => !front.includes(c));
+      const menuHtml = front.map((c) => c.html).join("") + `<details class="hud-tech"${hudTechOpen ? " open" : ""}><summary>Technical details</summary>${tech.map((c) => c.html).join("")}<span id="hudtechbuild"></span></details>`;
+      if (menuHtml !== hudMenuHtml) { hudMenuHtml = menuHtml; hudMenu.innerHTML = menuHtml; hudMenu.querySelector("#hudtechbuild")!.replaceWith(buildChips); }
       syncHistChips(); syncScenarioPause();
       const l = bus.lines[bus.lines.length - 1];
       const text = l ? `${l.name}: ${l.text}` : "";

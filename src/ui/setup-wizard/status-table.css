@@ -46,3 +46,7 @@
   .halo-sys tr{display:flex;flex-wrap:wrap;align-items:center;border-bottom:1px solid var(--line);padding:4px 0}
   .halo-sys td{border:0;padding:4px 8px}.halo-sys td:last-child{margin-left:auto}
 }
+.sys-table .sys-acts{flex-wrap:wrap;white-space:normal}
+.sys-more{display:inline-flex;flex-wrap:wrap;align-items:center;gap:8px}
+.sys-more>summary{cursor:pointer;list-style:none}
+.sys-more>summary::-webkit-details-marker{display:none}

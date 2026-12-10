@@ -75,9 +75,9 @@ describe("wizard shell", () => {
   });
   it("mouse: hovering selects an item (with a blip), clicking activates it", () => {
     const { w, d } = make(); go(w, STEPS.findIndex((s) => s.id === "narration")); w.zone = "steps";
-    const rows = w.root.querySelectorAll<HTMLElement>(".halo-item"); rows[8].dispatchEvent(new MouseEvent("mouseenter")); expect(w.zone).toBe("pane"); expect(w.focus).toBe(8); expect(d.sfx.play).toHaveBeenLastCalledWith("tick");
-    const before = d.sfx.play.mock.calls.length; w.root.querySelectorAll<HTMLElement>(".halo-item")[8].dispatchEvent(new MouseEvent("mouseenter")); expect(d.sfx.play.mock.calls.length).toBe(before); // already focused
-    w.root.querySelectorAll<HTMLElement>(".halo-item")[8].click(); expect(w.cfg.narrator.speak).toBe(false);
+    const rows = w.root.querySelectorAll<HTMLElement>(".halo-item"); rows[5].dispatchEvent(new MouseEvent("mouseenter")); expect(w.zone).toBe("pane"); expect(w.focus).toBe(5); expect(d.sfx.play).toHaveBeenLastCalledWith("tick");
+    const before = d.sfx.play.mock.calls.length; w.root.querySelectorAll<HTMLElement>(".halo-item")[5].dispatchEvent(new MouseEvent("mouseenter")); expect(d.sfx.play.mock.calls.length).toBe(before); // already focused
+    w.root.querySelectorAll<HTMLElement>(".halo-item")[5].click(); expect(w.cfg.narrator.speak).toBe(false);
   });
   it("gamepad input drives the same actions through frame()", () => {
     const { w } = make(); vi.stubGlobal("navigator", { ...navigator, getGamepads: () => [{ connected: true, buttons: Array.from({ length: 16 }, (_, i) => ({ pressed: i === 13 })), axes: [0, 0] }] });
@@ -115,7 +115,7 @@ describe("cameras step", () => {
     on().click(); expect(w.cfg.cameras[0].online).toBe(false); expect(on().textContent).toBe("Turn on"); expect(rows()[0].querySelector(".sys-val")!.textContent).toContain("Offline");
     expect(rows()[0].querySelector(".halo-cam-live-dot")).toBeNull();
     w.cfg.cameras.push(webcamSetup("x", "Real", "C")); (w as any).render(); expect(rows()).toHaveLength(3);
-    expect(w.root.querySelector(".sys-sum")!.textContent).toBe("2 of 3 online");
+    expect(w.root.querySelector(".sys-sum")!.textContent).toBe("1 of 3 working");
   });
   it("shows the facts behind a camera when its row is expanded", () => {
     const { w } = make(); go(w, 1);
@@ -344,9 +344,10 @@ describe("narration, opponent, room, launch steps", () => {
   it("narration: commentator slots (name, swap, remove, add), volume, and the test line", () => {
     const { w, d } = make(); go(w, STEPS.findIndex((s) => s.id === "narration"));
     select(w, "Slot 1 · Calls the action"); press(w, "right"); expect(w.cfg.narrator.nameA).toBe("Margot"); w.cfg.narrator.nameA = "Jean"; (w as any).renderList();
-    select(w, "Move slot 1 down"); press(w, "select"); expect([w.cfg.narrator.nameA, w.cfg.narrator.nameB]).toEqual(["Margot", "Jean"]);
+    select(w, "Reorder or remove"); press(w, "select"); // the rarely used actions sit in one folded group
+    select(w, "Swap slot 1 and slot 2"); press(w, "select"); expect([w.cfg.narrator.nameA, w.cfg.narrator.nameB]).toEqual(["Margot", "Jean"]);
     select(w, "Remove slot 1"); press(w, "select"); expect(w.cfg.narrator.voices).toBe(1); expect(w.cfg.narrator.nameA).toBe("Jean");
-    select(w, "Remove slot 1"); press(w, "select"); expect(w.cfg.narrator.voices).toBe(1);
+    expect(labels(w)).not.toContain("Reorder or remove"); // one commentator left: nothing to reorder
     select(w, "Add commentator · slot 2 (adds colour and reactions)"); press(w, "select"); expect(w.cfg.narrator.voices).toBe(2); expect(w.cfg.narrator.nameB).not.toBe(w.cfg.narrator.nameA);
     select(w, "Volume"); press(w, "left"); expect(w.cfg.narrator.volume).toBeCloseTo(0.8);
     select(w, "Test slot 1"); press(w, "select"); expect(d.speak).toHaveBeenLastCalledWith("Un joueur rejoint la partie.", "A", 0.8);
@@ -383,7 +384,8 @@ describe("narration, opponent, room, launch steps", () => {
     // the default voice engine needs no key, so a Notice only appears when ElevenLabs is chosen without one
     const cfg = defaultSetup(); cfg.voice.engine = "elevenlabs";
     const { w, d } = make(cfg); go(w, STEPS.length - 1);
-    expect(labels(w)).toEqual(["Notice", "Cameras", "Autoplay demo game", "Demo game", "Launch experience"]); expect(values(w)[1]).toBe("2 online / 2");
+    expect(labels(w)).toEqual(["Notice", "Fix in Voice engine", "Cameras", "Autoplay demo game", "Demo game", "Launch experience"]); expect(values(w)[2]).toBe("2 switched on / 2");
+    select(w, "Fix in Voice engine"); press(w, "select"); expect(w.stepId).toBe("voice"); go(w, STEPS.length - 1);
     select(w, "Autoplay demo game"); press(w, "select"); expect(w.cfg.demo.autoplay).toBe(true);
     select(w, "Demo game"); press(w, "right"); expect(w.cfg.demo.scenario).toBe("opera-game");
     select(w, "Launch experience"); press(w, "select");

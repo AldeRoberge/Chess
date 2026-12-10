@@ -531,7 +531,10 @@ export class SetupWizard {
         b.onclick = () => { this.sendCalib(cmd); this.projStatus = cmd.kind === "end" ? `${p.id}: live scene.` : `${p.id}: showing ${cmd.kind}.`; this.renderProjectors(); };
         return b;
       };
-      wrap.append(openBtn, closeBtn, calBtn, pat({ kind: "white", head: i }, "White", "sun"), pat({ kind: "grid", head: i }, "Grid", "grid"), pat({ kind: "black", head: i }, "Black", "pause"), pat({ kind: "end", head: i }, "Live", "live"));
+      // One main action; the output window and test patterns stay one click away so the row fits.
+      const more = el("details", "sys-more"), sum = el("summary", "sys-act", "Test patterns");
+      more.append(sum, pat({ kind: "white", head: i }, "White", "sun"), pat({ kind: "grid", head: i }, "Grid", "grid"), pat({ kind: "black", head: i }, "Black", "pause"), pat({ kind: "end", head: i }, "Live", "live"));
+      wrap.append(calBtn, openBtn, closeBtn, more);
       tog.append(wrap);
       tr.append(bd, nm, outCell, calCell, tog);
       body.append(tr);
@@ -772,10 +775,7 @@ export class SetupWizard {
     const cams = this.cfg.cameras;
     for (const id of [...this.camPreviews.keys()]) if (!cams.some((c) => c.id === id)) this.dropPreview(id);
     if (!cams.length) { this.extra.replaceChildren(); return; } // the list below offers scan and add
-    const online = cams.filter((c) => c.online).length;
-    const bar = el("div", `sys-bar${online < cams.length ? " bad" : ""}`);
-    bar.innerHTML = `<span class="sys-dot">${icon(online ? "check" : "warn", 14)}</span>`;
-    bar.append(el("span", "sys-sum", `${online} of ${cams.length} online`));
+    let working = 0; // cameras that are on AND sending a picture: switched on alone is not working
     const t = el("table", "halo-sys halo-cams");
     const head = el("thead"), hr = el("tr");
     for (const h of ["", "Camera", "Preview", "Status", ""]) hr.append(el("th", "", h));
@@ -787,6 +787,7 @@ export class SetupWizard {
       if (cam.kind === "webcam" && cam.online && !p.stream && !p.pending && !p.error) this.openPreview(cam, p);
       if (!cam.online && cam.kind === "webcam") this.stopPreview(p);
       const st = this.camStatus(cam, p), isOpen = this.openCams.has(cam.id);
+      if (st.tone === "ok") working++;
       const tr = el("tr", `sys-row ${st.tone} has${isOpen ? " open" : ""}`);
       const bd = el("td", "sys-badge"); bd.innerHTML = `<span class="sys-dot">${icon(st.tone === "ok" ? "check" : st.tone === "warn" ? "warn" : "x", 14)}</span>`;
       const nm = el("td", "sys-name"); nm.innerHTML = `<span class="sys-ico">${icon(cam.kind === "virtual" ? "world" : "camera", 16)}</span>`; nm.append(`${cam.id} · ${cam.label}`);
@@ -831,6 +832,9 @@ export class SetupWizard {
       }
     }
     t.append(body);
+    const bar = el("div", `sys-bar${working < cams.length ? " bad" : ""}`);
+    bar.innerHTML = `<span class="sys-dot">${icon(working ? "check" : "warn", 14)}</span>`;
+    bar.append(el("span", "sys-sum", `${working} of ${cams.length} working`));
     this.extra.replaceChildren(bar, t);
   }
 

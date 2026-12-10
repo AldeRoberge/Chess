@@ -772,3 +772,15 @@ body.simple .simple-input{display:block;flex:none;border:1px solid var(--border,
 #tabs kbd{display:none}
 body.alt #tabs kbd{display:inline}
 #tabs button[hidden]{display:none}
+
+/* Status menu: readings first, speed/memory/build facts folded away */
+.hud-tech{display:flex;flex-wrap:wrap;gap:6px;width:100%}
+.hud-tech>summary{flex-basis:100%;cursor:pointer;font-size:12px;opacity:.75}
+
+/* Phones: the status pill shrinks to its dot and the Game panel never forces the page wider than the screen */
+@media(max-width:480px){
+  #hudmore span{display:none}
+  .simple-input,.simple-input *{min-width:0}
+  .simple-input select{max-width:100%;width:100%}
+  .simple-input>*:first-child{flex-wrap:wrap}
+}

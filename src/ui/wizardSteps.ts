@@ -87,10 +87,15 @@ const narratorSlots = (c: StepCtx): Item[] => {
     out.push(
       { kind: "choice", label: `Slot ${i + 1} · ${role}`, icon: "voice", options: NAMES, get: names[i], set: setNames[i] },
       { kind: "action", icon: "sound", label: `Test slot ${i + 1}`, run: () => c.speak(SLOT_TEST[i], i === 0 ? "A" : "B") },
-      { kind: "action", icon: i === 0 ? "down" : "up", label: i === 0 ? "Move slot 1 down" : "Move slot 2 up", disabled: n.voices < 2, hint: n.voices < 2 ? "Add a second commentator to reorder." : undefined, run: swap },
-      { kind: "action", icon: "trash", danger: true, label: `Remove slot ${i + 1}`, disabled: n.voices < 2, hint: n.voices < 2 ? "At least one commentator is needed." : undefined,
-        run: () => { if (i === 0) n.nameA = n.nameB; n.voices = 1; c.refresh(); } },
     );
+  }
+  // Reordering and removing are rare: one closed group instead of four more full-width buttons.
+  if (n.voices >= 2) {
+    out.push({ kind: "group", label: "Reorder or remove", icon: "down", get: () => c.state.groups["narration.manage"] ?? false, set: (v) => { c.state.groups["narration.manage"] = v; }, children: [
+      { kind: "action", icon: "down", label: "Swap slot 1 and slot 2", run: swap },
+      { kind: "action", icon: "trash", danger: true, label: "Remove slot 1", run: () => { n.nameA = n.nameB; n.voices = 1; c.refresh(); } },
+      { kind: "action", icon: "trash", danger: true, label: "Remove slot 2", run: () => { n.voices = 1; c.refresh(); } },
+    ] });
   }
   return out;
 };
@@ -238,12 +243,15 @@ const voiceItems = (c: StepCtx): Item[] => {
     const result = c.state.tests.voicestudio;
     return [
       ...out,
-      { kind: "text", label: "Server URL", get: () => v.studioUrl ?? "", set: (x) => { v.studioUrl = x.trim(); }, hint: `Defaults to ${VOICESTUDIO_URL}. Start VoiceStudio and select a speech model before testing.` },
-      { kind: "text", label: "VoiceStudio API key", secret: true, get: () => v.studioKey ?? "", set: (x) => { v.studioKey = x.trim(); }, hint: "Optional unless the VoiceStudio server requires a key." },
-      ...(["A", "B", "C"] as const).map((who): Item => {
-        const field = `studioVoice${who}` as const;
-        return { kind: "text", label: `VoiceStudio voice ${who}`, get: () => v[field] ?? "", set: (x) => { v[field] = x.trim(); }, hint: "Enter a VoiceStudio profile ID or preset. Blank uses the active model's default voice." };
-      }),
+      // The defaults work with a local VoiceStudio: the server and voice fields stay folded until someone needs them.
+      { kind: "group", label: "Server and voices (advanced)", icon: "gear", summary: v.studioUrl || v.studioKey || v.studioVoiceA || v.studioVoiceB || v.studioVoiceC ? "customised" : "defaults", get: () => c.state.groups["voice.studio"] ?? false, set: (x) => { c.state.groups["voice.studio"] = x; }, children: [
+        { kind: "text", label: "Server URL", get: () => v.studioUrl ?? "", set: (x) => { v.studioUrl = x.trim(); }, hint: `Defaults to ${VOICESTUDIO_URL}. Start VoiceStudio and select a speech model before testing.` },
+        { kind: "text", label: "VoiceStudio API key", secret: true, get: () => v.studioKey ?? "", set: (x) => { v.studioKey = x.trim(); }, hint: "Optional unless the VoiceStudio server requires a key." },
+        ...(["A", "B", "C"] as const).map((who): Item => {
+          const field = `studioVoice${who}` as const;
+          return { kind: "text", label: `VoiceStudio voice ${who}`, get: () => v[field] ?? "", set: (x) => { v[field] = x.trim(); }, hint: "Enter a VoiceStudio profile ID or preset. Blank uses the active model's default voice." };
+        }),
+      ] },
       ...(["A", "B"] as const).map((who): Item => ({
         kind: "action", icon: "sound", label: `Test voice ${who}`, run: () => c.test("voicestudio", async () => {
           try {
@@ -300,6 +308,9 @@ const voiceItems = (c: StepCtx): Item[] => {
   );
   return out;
 };
+
+/** Which setup step fixes each kind of validation issue. */
+const FIX_STEP: Record<string, string> = { cameras: "cameras", corners: "board", narrator: "narration", ai: "ai", voice: "voice", projectors: "room", tracking: "room", scene: "scenes" };
 
 export const STEPS: Step[] = [
   { id: "briefing", title: "System check", blurb: "Checks this device. Setup then takes about two minutes.",
@@ -392,8 +403,9 @@ export const STEPS: Step[] = [
     items: (c) => [
       { kind: "slider", label: "Projectors", min: 0, max: 3, step: 1, get: () => c.cfg.projectors.count, set: (v) => { c.cfg.projectors.count = v; } },
       { kind: "toggle", label: "People tracking", get: () => c.cfg.tracking.pose, set: (v) => { c.cfg.tracking.pose = v; }, hint: "Tracks players in 3D with the cameras (MediaPipe pose, GPU). Replaces the virtual player." },
-      { kind: "toggle", label: "DMX lighting", get: () => c.cfg.projectors.dmx, set: (v) => { c.cfg.projectors.dmx = v; } },
-      { kind: "text", label: "DMX bridge URL", get: () => c.cfg.projectors.dmxUrl, set: (v) => { c.cfg.projectors.dmxUrl = v; } },
+      { kind: "toggle", label: "DMX lighting", get: () => c.cfg.projectors.dmx, set: (v) => { c.cfg.projectors.dmx = v; c.refresh(); } },
+      // The bridge address only matters once stage lighting is on.
+      ...(c.cfg.projectors.dmx || c.searchOnly ? [{ kind: "text", label: "DMX bridge URL", get: () => c.cfg.projectors.dmxUrl, set: (v: string) => { c.cfg.projectors.dmxUrl = v; } } as Item] : []),
     ] },
   { id: "theme", title: "Theme", blurb: "Pick a theme and light, dark or system mode.",
     items: (c) => {
@@ -410,8 +422,13 @@ export const STEPS: Step[] = [
       watchServerKeys(c);
       const issues = validateSetup(c.cfg, voiceNamesFor(c));
       return [
-        ...issues.map((i): Item => ({ kind: "info", label: i.level === "error" ? "Error" : "Notice", value: i.message, tone: i.level === "error" ? "fail" : "warn" })),
-        { kind: "info", label: "Cameras", value: `${c.cfg.cameras.filter((x) => x.online).length} online / ${c.cfg.cameras.length}` },
+        ...issues.flatMap((i): Item[] => {
+          const info: Item = { kind: "info", label: i.level === "error" ? "Error" : "Notice", value: i.message, tone: i.level === "error" ? "fail" : "warn" };
+          const id = FIX_STEP[i.field], at = id ? STEPS.findIndex((x) => x.id === id) : -1;
+          // every problem names the step that fixes it, one click away
+          return at < 0 ? [info] : [info, { kind: "action", icon: "gear", label: `Fix in ${STEPS[at].title}`, run: () => c.go(at) }];
+        }),
+        { kind: "info", label: "Cameras", value: `${c.cfg.cameras.filter((x) => x.online).length} switched on / ${c.cfg.cameras.length}` },
         { kind: "toggle", label: "Autoplay demo game", get: () => c.cfg.demo.autoplay, set: (v) => { c.cfg.demo.autoplay = v; }, hint: "Virtual players play a scripted game on the virtual cameras." },
         { kind: "choice", label: "Demo game", options: SCENARIOS.map((s) => ({ value: s.id, label: s.name })), get: () => c.cfg.demo.scenario, set: (v) => { c.cfg.demo.scenario = v; } },
         { kind: "action", label: "Launch experience", disabled: hasErrors(issues), hint: hasErrors(issues) ? "Can't launch yet: fix the error listed above first." : undefined, run: () => c.finish() },
