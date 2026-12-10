@@ -74,7 +74,8 @@ describe("assistant panel", () => {
     const { p, f } = mount([{ content: "x" }], { key: "" });
     expect(q(p, ".as-key").classList.contains("need")).toBe(true); p.submit("hello"); expect(f.calls).toHaveLength(0); expect(q<HTMLTextAreaElement>(p, ".as-in").value).toBe("hello");
     q<HTMLInputElement>(p, ".as-key input[type=password]").value = "sk-new"; btn(p, "Save").click(); expect(JSON.parse(localStorage.getItem("cx.ai.v1")!).apiKey).toBe(""); // not remembered unless asked
-    expect(q(p, ".as-key").classList.contains("open")).toBe(true); // still no key persisted, so it stays open
+    expect(q(p, ".as-key").classList.contains("need")).toBe(true); // still no key persisted, so the Add key card stays
+    btn(p, "Add key").click(); expect(q(p, ".as-key").classList.contains("open")).toBe(true);
     btn(p, "Key").click();
   });
 

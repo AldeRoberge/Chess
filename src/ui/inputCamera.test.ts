@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { defaultSetup, webcamSetup, virtualCamera } from "../setup/config";
-import { cameraChoices, cameraChoiceValue, setWebcamDevice, webcamAt } from "./inputCamera";
+import { cameraChoices, cameraProblem, cameraChoiceValue, setWebcamDevice, webcamAt } from "./inputCamera";
 
 const devices = [
   { deviceId: "a", label: "Front cam" },
@@ -45,5 +45,17 @@ describe("input webcam picker", () => {
     // A blank label with a real device still gets a usable name.
     setWebcamDevice(cam, "a", "");
     expect(cam).toMatchObject({ deviceId: "a", label: "Webcam" });
+  });
+});
+
+describe("cameraProblem", () => {
+  it("names what is wrong and stays silent while a picture arrives or the camera is starting", () => {
+    expect(cameraProblem(true, true, true, "")).toBeNull();
+    expect(cameraProblem(true, true, false, "")).toBeNull();
+    expect(cameraProblem(false, true, false, "")!.title).toBe("No camera added");
+    expect(cameraProblem(true, false, false, "")!.kind).toBe("offline");
+    expect(cameraProblem(true, true, false, "NotAllowedError: Permission denied")!.kind).toBe("blocked");
+    expect(cameraProblem(true, true, false, "NotReadableError")!.kind).toBe("busy");
+    expect(cameraProblem(true, true, false, "NotFoundError")!.title).toBe("No camera found");
   });
 });

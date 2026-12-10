@@ -447,8 +447,9 @@ body.resizing{cursor:col-resize;user-select:none}
 aside{container-type:inline-size}
 @container (max-width:480px){#tabs kbd{display:none}}
 /* empty states say what will appear and when */
-.lines:empty::before{content:"No commentary yet. Lines appear here once a game starts.";color:var(--text-dim);font-size:var(--t-xs)}
-.events:empty::before{content:"No events yet. Moves, phase changes and seat changes are listed here.";color:var(--text-dim);font-size:var(--t-xs)}
+.lines:empty::before{content:"The narrator comments here once a game starts.";color:var(--text-dim);font-size:var(--t-sm)}
+.events:empty::before{content:"Moves and seat changes show up here as they happen.";color:var(--text-dim);font-size:var(--t-sm)}
+.panel.log .primary{align-self:flex-start;margin-top:8px}.panel.log .primary[hidden]{display:none}
 
 /* portrait and narrow windows: the dock becomes a bottom sheet under the graph; the top bar and next-steps swipe sideways */
 @media (max-width:900px){
@@ -500,10 +501,17 @@ aside{container-type:inline-size}
 .cc-actions button{border-color:transparent;background:transparent;color:var(--text-dim);padding:6px 8px}
 .cc-actions button:hover{background:var(--ink-3);border-color:transparent;color:var(--text)}
 .cc-actions button.on{background:var(--ink-3);color:var(--text)}
-.cc-actions .cc-icon{width:36px;padding:0;position:relative}
-.cc-actions .cc-icon .lbl{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
+.cc-actions{flex-wrap:wrap;row-gap:4px}
+.cc-actions button{display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
 .cc-actions .cc-gap{flex:1}
-.cc-actions .resign:hover{color:var(--bad)}
+.cc-actions .new-game{background:var(--signal,#35e0b4);color:#04130e;font-weight:600}
+.cc-actions .new-game:hover{background:var(--signal-hi,#6ff0cc);color:#04130e}
+.cc-actions .resign{color:var(--bad);border-color:color-mix(in srgb,var(--bad) 40%,transparent)}
+.cc-actions .resign:hover,.cc-actions .resign.confirm{background:var(--bad);color:#fff}
+.cc-info{font-size:var(--t-xs)}
+.cc-info[data-tone="ok"]::before,.cc-info[data-tone="bad"]::before,.cc-info[data-tone="wait"]::before{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:6px;background:var(--text-dim)}
+.cc-info[data-tone="ok"]::before{background:#81b64c}
+.cc-info[data-tone="bad"]::before{background:var(--bad)}
 .panel.table .table-cv{border:0;border-radius:2px}
 .panel.table .play-status{padding:6px 10px}
 .panel.table .play-status strong{font-size:var(--t-sm)}
@@ -734,3 +742,24 @@ body.simple .simple-input{display:block;flex:none;border:1px solid var(--border,
 @media(max-width:650px){.projector-calibration-previews{grid-template-columns:1fr}}
 
 .projector-calibration-details{padding-left:20px;margin:4px 0 0;font-size:0.85em;line-height:1.35;max-height:105px;overflow:auto;color:var(--text-dim)}.projector-calibration-details:empty{display:none}.projector-calibration-details li{margin:2px 0}
+
+/* top-bar status pill: dot plus plain words, colour only */
+.chip.status{display:inline-flex;align-items:center;gap:7px;padding:2px 12px}
+.chip.status .sdot{width:8px;height:8px;border-radius:50%;background:currentColor}
+.chip.status.g{color:var(--ok)}
+#hist[hidden],#scenpause[hidden]{display:none}
+
+.cam-card{border:1px solid color-mix(in srgb,var(--amber) 45%,var(--line));background:color-mix(in srgb,var(--amber) 8%,var(--ink-0));border-radius:8px;padding:12px;display:flex;flex-direction:column;gap:6px}
+.cam-card[hidden]{display:none}
+.cam-card strong{color:var(--amber)}
+.cam-card p{margin:0;color:var(--text-dim);font-size:var(--t-sm)}
+.cam-card-acts{display:flex;gap:8px;flex-wrap:wrap;margin-top:4px}
+.cam-card-acts .primary{background:var(--signal,#35e0b4);color:#04130e;border-color:transparent;font-weight:600}
+.cam-blocked .play-status{display:none}
+.simple-input [hidden]{display:none!important}
+.cc-actions .resign{margin-left:auto}
+
+/* number shortcuts show only while Alt is held */
+#tabs kbd{display:none}
+body.alt #tabs kbd{display:inline}
+#tabs button[hidden]{display:none}

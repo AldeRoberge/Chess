@@ -302,11 +302,11 @@ const voiceItems = (c: StepCtx): Item[] => {
 };
 
 export const STEPS: Step[] = [
-  { id: "briefing", title: "System check", blurb: "Checking that this device can run the experience. Settings then take about two minutes: cameras, board, scenes, narration, opponent.",
+  { id: "briefing", title: "System check", blurb: "Checks this device. Setup then takes about two minutes.",
     items: (c) => [
       ...(c.state.checks ? [{ kind: "action", icon: "refresh", label: "Re-run system check", run: () => c.runChecks() } as Item] : [{ kind: "info", label: "Running system check…" } as Item]),
     ] },
-  { id: "cameras", title: "Cameras", blurb: "Add webcams (IR if you have them) or virtual 3D cameras. An offline camera is simply ignored.",
+  { id: "cameras", title: "Cameras", blurb: "Add webcams or virtual cameras. Offline ones are ignored.",
     items: (c) => {
       // the cameras themselves (preview, status, online switch, remove) are the table the wizard draws above this list
       const out: Item[] = [];
@@ -324,7 +324,7 @@ export const STEPS: Step[] = [
       } });
       return out;
     } },
-  { id: "board", title: "Board", blurb: "Pick a camera from the tabs, then drag the four green handles onto a8, h8, h1 and a1, or press Auto detect on Corners. That uses the checkerboard, printed a–h and 1–8 labels, and AI when an OpenAI key is set.",
+  { id: "board", title: "Board", blurb: "Pick a camera, then press Auto detect, or drag the 4 handles onto a8, h8, h1 and a1.",
     items: (c) => {
       if (!c.cfg.cameras.length) return [{ kind: "info", label: "No cameras", value: "Add one in the previous step.", tone: "warn" }];
       // the camera itself is chosen on the tabs above this list; the rows below are that camera's settings
@@ -343,7 +343,7 @@ export const STEPS: Step[] = [
         ...cornerItems(c),
       ];
     } },
-  { id: "projectors", title: "Projectors", blurb: "See all projectors, open their output windows, identify displays, and calibrate each projector.",
+  { id: "projectors", title: "Projectors", blurb: "Open each projector's window and calibrate it.",
     items: (c) => {
       const online = c.cfg.cameras.filter((cam) => cam.online);
       const out: Item[] = [];
@@ -365,7 +365,7 @@ export const STEPS: Step[] = [
       );
       return out;
     } },
-  { id: "scenes", title: "Scenes", blurb: "Pick the atmosphere. Rain, snow and thunder react to the game; tune the baseline here.",
+  { id: "scenes", title: "Scenes", blurb: "Pick the atmosphere. Rain, snow and thunder react to the game.",
     items: (c) => [
       { kind: "choice", label: "Scene", options: [{ value: "auto", label: "Auto (by phase)" }, ...(Object.keys(SCENES) as SceneId[]).map((id) => ({ value: id, label: SCENES[id].name }))], get: () => c.cfg.scene, set: (v) => { c.cfg.scene = v as SceneId | "auto"; c.syncScenePreview(); } },
       { kind: "slider", label: "Rain", min: -1, max: 1, step: 0.1, get: () => c.cfg.rain, set: (v) => { c.cfg.rain = v; c.syncScenePreview(); }, fmt: pct },
@@ -373,14 +373,14 @@ export const STEPS: Step[] = [
       { kind: "slider", label: "Time of day", min: -1, max: 24, step: 1, get: () => c.cfg.hour, set: (v) => { c.cfg.hour = v; c.syncScenePreview(); }, fmt: (v) => (v < 0 ? "Scene default" : `${v}:00`) },
       { kind: "action", icon: "bolt", label: "Test thunder", run: () => c.thunder() },
     ] },
-  { id: "narration", title: "Narration", blurb: "Fill the commentator slots: the first calls the action, the second adds colour. Add, remove or swap them, in French.",
+  { id: "narration", title: "Narration", blurb: "Fill the commentator slots: one calls the action, one adds colour.",
     items: (c) => [...narratorSlots(c),
       { kind: "toggle", label: "Speak aloud", icon: "sound", get: () => c.cfg.narrator.speak, set: (v) => { c.cfg.narrator.speak = v; } },
       { kind: "slider", label: "Volume", icon: "sound", min: 0, max: 1, step: 0.1, get: () => c.cfg.narrator.volume, set: (v) => { c.cfg.narrator.volume = v; }, fmt: (v) => `${Math.round(v * 100)}%` },
     ] },
-  { id: "ai", title: "AI commentary", blurb: "Optional: OpenAI writes the commentary live. A key on the Cloudflare worker is used on its own; paste one here only for this browser.", items: aiItems },
-  { id: "voice", title: "Voice engine", blurb: "Choose the provider for narration and assistant replies.", items: voiceItems },
-  { id: "opponent", title: "Opponent", blurb: "Who does a player face? Choose how the opponent is picked for every game. The computer opponent is Stockfish, a chess engine.",
+  { id: "ai", title: "AI commentary", blurb: "Optional: OpenAI writes the commentary live. A key on the worker is used automatically.", items: aiItems },
+  { id: "voice", title: "Voice engine", blurb: "Choose the voice for narration and assistant replies.", items: voiceItems },
+  { id: "opponent", title: "Opponent", blurb: "How is the opponent picked for each game? The computer plays as Stockfish.",
     items: (c) => [
       { kind: "choice", label: "Opponent for each game", options: [{ value: "menu", label: "Ask at the table" }, { value: "engine", label: "Always the computer" }, { value: "human", label: "Always another person" }], get: () => c.cfg.opponent.mode, set: (v) => { c.cfg.opponent.mode = v as "menu"; },
         hint: ({ menu: "Players hover a hand over a button on the table to choose the computer or another person each game.", engine: "No question is asked: every game is played against the computer. Good for a kiosk.", human: "No question is asked: every game is two people at the board. The computer is never used." } as Record<string, string>)[c.cfg.opponent.mode] },
@@ -388,14 +388,14 @@ export const STEPS: Step[] = [
         visual: c.searchOnly ? undefined : eloVisual(c.cfg.opponent.elo),
         hint: c.cfg.opponent.mode === "human" ? "Not used while every game is two people." : "Elo is the chess rating the computer plays at: higher is harder to beat." },
     ] },
-  { id: "room", title: "Room", blurb: "Projectors and lights. Configure and calibrate each projector in the Projectors step or from the World tab.",
+  { id: "room", title: "Room", blurb: "Projectors and lights. Calibrate each projector in Projectors.",
     items: (c) => [
       { kind: "slider", label: "Projectors", min: 0, max: 3, step: 1, get: () => c.cfg.projectors.count, set: (v) => { c.cfg.projectors.count = v; } },
       { kind: "toggle", label: "People tracking", get: () => c.cfg.tracking.pose, set: (v) => { c.cfg.tracking.pose = v; }, hint: "Tracks players in 3D with the cameras (MediaPipe pose, GPU). Replaces the virtual player." },
       { kind: "toggle", label: "DMX lighting", get: () => c.cfg.projectors.dmx, set: (v) => { c.cfg.projectors.dmx = v; } },
       { kind: "text", label: "DMX bridge URL", get: () => c.cfg.projectors.dmxUrl, set: (v) => { c.cfg.projectors.dmxUrl = v; } },
     ] },
-  { id: "theme", title: "Theme", blurb: "Pick the look of the whole app: a theme and a light, dark or system mode. It changes right away.",
+  { id: "theme", title: "Theme", blurb: "Pick a theme and light, dark or system mode.",
     items: (c) => {
       const out: Item[] = [
         { kind: "choice", label: "Theme", icon: "palette", options: APP_THEMES.map((t) => ({ value: t.id, label: t.name })), get: () => appTheme().id, set: (v) => setAppTheme(v) },
@@ -405,7 +405,7 @@ export const STEPS: Step[] = [
       if (r) out.push({ kind: "info", label: `${r} is active`, value: "It recolours the page and can hide the theme. Turn it off for this site.", tone: "warn" });
       return out;
     } },
-  { id: "launch", title: "Launch", blurb: "Review, then start. You can reopen settings any time from the top bar.",
+  { id: "launch", title: "Launch", blurb: "Review, then start. Reopen settings any time from the top bar.",
     items: (c) => {
       watchServerKeys(c);
       const issues = validateSetup(c.cfg, voiceNamesFor(c));

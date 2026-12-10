@@ -53,3 +53,13 @@ export function playStatus(v: PlayView): PlayNote {
   if ((g?.ply ?? 0) === 0) return note("ready", "Your move", "Play your first move on the board.");
   return note("ready", "Your move", last ? `Last move ${last}. Play the next one on the board.` : "Play your move on the board.");
 }
+
+/** Plain-words line saying whether the cameras and the game agree. */
+export function syncNote(status: string | undefined, cams: { total: number; online: number }): { tone: "ok" | "bad" | "wait"; text: string } {
+  if (cams.total > 0 && cams.online === 0) return { tone: "bad", text: "Camera offline" };
+  if (!status && cams.total === 0) return { tone: "wait", text: "No camera connected" };
+  if (!status || status === "synced" || status === "moved") return { tone: "ok", text: "Board matches the game" };
+  if (status === "lifted") return { tone: "wait", text: "Piece in hand" };
+  if (status === "pending") return { tone: "wait", text: "Checking the board" };
+  return { tone: "bad", text: "Board doesn't match the cameras" };
+}

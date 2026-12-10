@@ -7,7 +7,11 @@
 .as button.ghost{background:transparent;border-color:transparent;color:var(--text-dim);padding:3px 8px}
 .as button.ghost:hover{color:var(--text);border-color:var(--line)}
 .as-key{display:none;flex-direction:column;gap:6px;padding:10px 12px;border-bottom:1px solid var(--line);background:var(--ink-2)}
-.as-key.open{display:flex}.as-key.need p{color:var(--amber)}
+.as-key.open,.as-key.need{display:flex}
+.as-key:not(.open)>:not(.as-connect){display:none}
+.as-key.open>.as-connect{display:none}
+.as-connect{display:flex;flex-direction:column;gap:6px;align-items:flex-start;border:1px solid color-mix(in srgb,var(--amber) 45%,var(--line));border-radius:8px;padding:12px;background:color-mix(in srgb,var(--amber) 8%,var(--ink-0))}
+.as-connect strong{color:var(--amber)}.as-connect p{color:var(--text-dim)}
 .as-key p{margin:0;color:var(--text-dim);font-size:var(--t-xs)}
 .as-key input[type=password],.as-key input:not([type]){width:100%}
 .as-log{flex:1;min-height:0;overflow:auto;padding:12px;display:flex;flex-direction:column;gap:10px}

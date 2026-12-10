@@ -47,7 +47,6 @@ describe("TablePanel", () => {
     const sit = menuRow("Sit down")!;
     sit.click(); expect(virtualTable.seated).toBe(true); expect(seat).toHaveBeenCalledWith(true); sit.click(); expect(seat).toHaveBeenLastCalledWith(false);
     virtualTable.game.move("e4"); menuRow("Reset table")!.click(); expect(virtualTable.game.fen()).toBe(new Chess().fen());
-    expect(p.root.querySelector(".muted")!.textContent).toContain("Click a piece");
     new TablePanel().seatCb(true); // default callback is a no-op
   });
   it("splits into a board column (seats + board) and a side column, so the wide simple view can size the board to the height", () => {
@@ -72,11 +71,11 @@ describe("TablePanel", () => {
   });
   it("draws pieces, selection, the carried piece's hand and the overlay, and narrates state in the info line", () => {
     const p = new TablePanel(), cv = p.root.querySelector("canvas")!, ctx = cv.getContext("2d")!, text = vi.spyOn(ctx, "fillText"); rect(cv);
-    p.frame(0); expect(text).toHaveBeenCalledTimes(48); expect(p.root.querySelector(".muted")!.textContent).toBe("idle · tracker: —");
+    p.frame(0); expect(text).toHaveBeenCalledTimes(48); expect(p.root.querySelector(".muted")!.textContent).toBe("No camera connected");
     click(cv, 4, 6); virtualTable.carried = 52; virtualTable.hand = { x: 4.5, y: 5 }; text.mockClear(); p.frame(16); expect(text).toHaveBeenCalledTimes(48); // 47 on the board + the carried piece, now drawn in the hand
     bus.director = { phase: "game", mode: "engine", elo: 1500, menu: [], progress: {}, events: [], seat: null } as any; bus.game = { status: "synced", history: ["e4", "e5"], last: null, lifted: undefined, diff: [] } as any;
-    p.frame(32); expect(p.root.querySelector(".muted")!.textContent).toBe("game · Stockfish 1500 · tracker: synced · e4 e5");
-    bus.director = { ...bus.director, mode: "human" } as any; p.frame(48); expect(p.root.querySelector(".muted")!.textContent).toContain("2 players");
+    p.frame(32); expect(p.root.querySelector(".muted")!.textContent).toBe("Board matches the game");
+    bus.director = { ...bus.director, mode: "human" } as any; p.frame(48); bus.game = { ...bus.game, status: "illegal" } as any; p.frame(64); expect(p.root.querySelector(".muted")!.textContent).toBe("Board doesn't match the cameras");
   });
   it("says when the real board is ready, and shows the first move the cameras accept", () => {
     const p = new TablePanel();
@@ -156,11 +155,11 @@ describe("TablePanel", () => {
     p.root.querySelector<HTMLButtonElement>('[aria-label="Follow the live game"]')!.click();
     expect(p.root.querySelector('[aria-label="Follow the live game"]')!.getAttribute("aria-pressed")).toBe("true");
     btn("Takeback").click(); expect(virtualTable.game.history()).toEqual(["e4"]);
-    btn("Resign").click(); expect(virtualTable.ended).toEqual({ kind: "resign", color: "b" });
+    btn("Resign").click(); expect(virtualTable.ended).toBeNull(); btn("Resign?").click(); expect(virtualTable.ended).toEqual({ kind: "resign", color: "b" }); // the first press only asks
     expect(p.root.querySelector(".over-msg")!.textContent).toBe("White wins");
     btn("Takeback").click(); expect(virtualTable.ended).toBeNull(); expect(p.root.querySelector<HTMLElement>(".over-banner")!.hidden).toBe(true);
-    btn("Draw").click(); expect(virtualTable.ended).toEqual({ kind: "draw" }); expect(p.root.querySelector(".over-msg")!.textContent).toBe("Draw");
-    btn("Resign").click(); expect(virtualTable.ended).toEqual({ kind: "draw" }); // already over
+    btn("Offer draw").click(); expect(virtualTable.ended).toEqual({ kind: "draw" }); expect(p.root.querySelector(".over-msg")!.textContent).toBe("Draw");
+    btn("Resign").click(); btn("Resign?").click(); expect(virtualTable.ended).toEqual({ kind: "draw" }); // already over
   });
   it("snaps a dragged piece onto a legal square and names cameras on the info line", () => {
     const p = new TablePanel(), cv = p.root.querySelector("canvas")!; rect(cv);
@@ -170,7 +169,7 @@ describe("TablePanel", () => {
     expect(virtualTable.pointer!.x).toBeCloseTo(0.4); expect(virtualTable.pointer!.y).toBeCloseTo(0.4);
     cv.dispatchEvent(new MouseEvent("mouseup", { bubbles: true, clientX: 0, clientY: 0 }));
     bus.cameras = [{ id: "A", online: false, quality: 0, reliability: 0 }, { id: "B", online: true, quality: 0.8, reliability: 0.9 }];
-    p.frame(0); expect(p.root.querySelector(".muted")!.textContent).toContain("Camera A is offline"); expect(p.root.querySelector(".muted")!.textContent).toContain("Camera B is online");
+    p.frame(0); expect(p.root.querySelector(".muted")!.textContent).toBe("Board matches the game"); bus.cameras = [{ id: "A", online: false, quality: 0, reliability: 0 }]; p.frame(16); expect(p.root.querySelector(".muted")!.textContent).toBe("Camera offline");
   });
   it("downloads the PGN, rematches from the banner, toggles hints and legal dots, and announces legal squares", () => {
     const p = new TablePanel(), cv = p.root.querySelector("canvas")!; rect(cv);
@@ -215,7 +214,6 @@ describe("TablePanel", () => {
   });
   it("shows the latest narration under the board, and [ ] steps through the scoresheet", () => {
     const p = new TablePanel(), cv = p.root.querySelector("canvas")!;
-    expect(p.root.querySelector(".muted")!.textContent).toContain("[ and ]");
     expect(p.root.querySelector<HTMLElement>(".table-caption")!.hidden).toBe(true);
     bus.lines = [{ speaker: "A", name: "Jean", text: "Bonjour", t: 1, priority: 1 }]; p.frame(0);
     expect(p.root.querySelector(".table-caption")!.textContent).toBe("Jean: Bonjour");

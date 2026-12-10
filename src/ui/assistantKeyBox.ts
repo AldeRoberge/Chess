@@ -15,7 +15,7 @@ export class KeyBox {
   toggle() { this.root.classList.toggle("open"); }
   /** Opens the form and says why (a key is needed, or the one given was refused). */
   demand() { this.root.classList.add("open", "need"); this.root.scrollIntoView?.({ block: "nearest" }); }
-  private sync() { const missing = !this.apiKey().trim(); this.root.classList.toggle("need", missing); if (missing) this.root.classList.add("open"); }
+  private sync() { this.root.classList.toggle("need", !this.apiKey().trim()); }
 
   private build() {
     const s = loadAiSettings(), key = el("input"), model = el("input"), rem = el("input"), save = el("button", "primary", "Save");
@@ -24,16 +24,15 @@ export class KeyBox {
     rem.type = "checkbox"; rem.checked = s.remember; save.type = "button"; withIcon(save, "save");
     const keep = el("label", "chk"); keep.append(rem, el("span", "", "Remember key on this device"));
     save.onclick = () => { saveAiSettings({ apiKey: key.value, model: model.value.trim() || AI_DEFAULT_MODEL, remember: rem.checked }); this.root.classList.remove("open"); this.sync(); };
-    this.root.replaceChildren(el("p", "", "Your messages are sent to OpenAI."), key, model, keep, save);
+    const card = el("div", "as-connect"), add = el("button", "primary", "Add key"); add.type = "button"; withIcon(add, "key");
+    add.onclick = () => this.root.classList.add("open");
+    card.append(el("strong", "", "Connect an AI key to start chatting"), el("p", "", "Messages are sent to OpenAI. The key stays on this device."), add);
+    this.root.replaceChildren(card, key, model, keep, save);
     this.sync();
     // The form is built before the worker says which keys it holds: once it does, close the form if the server has one.
     void loadServerKeys().then(() => {
       if (!this.apiKey().trim()) return;
       this.root.classList.remove("open", "need");
-      if (serverHas("openai") && !loadAiSettings().apiKey.trim() && !this.fallbackKey().trim()) {
-        const note = this.root.querySelector("p");
-        if (note) note.textContent = "The Cloudflare worker already has an OpenAI key, so this browser does not need one.";
-      }
     });
   }
 }

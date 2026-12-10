@@ -48,7 +48,7 @@ describe("first launch", () => {
   it("shows the Halo setup wizard on top of a working demo patch", () => {
     const app = boot(root);
     expect(document.querySelector(".halo")).toBeTruthy(); expect(app.wizard()).toBeTruthy(); expect(app.graph.nodes.size).toBeGreaterThan(10);
-    expect(root.querySelectorAll("#tabs button")).toHaveLength(5);
+    expect(root.querySelectorAll("#tabs button")).toHaveLength(6);
     app.openWizard(); expect(document.querySelectorAll(".halo")).toHaveLength(1); // opening twice does not stack
   });
   it("finishing the wizard saves the setup, rebuilds the patch from it and removes the overlay", () => {
@@ -133,22 +133,22 @@ describe("running", () => {
     bus.lines = [{ speaker: "B", name: "Margot", text: "Quel coup !", t: 0, priority: 1 }]; frames(app, 5000, 6, 70); expect(root.querySelector("#sub")!.textContent).toBe("Margot: Quel coup !"); expect(root.querySelector("#sub")!.className).toBe("AB");
     bus.lines = []; frames(app, 9000, 6); expect(root.querySelector("#sub")!.textContent).toBe(""); expect(root.querySelector("#sub")!.className).toBe("");
   });
-  it("shows red fidelity chips on the bar while the fidelity is low and green ones when high", () => {
+  it("the status pill names the problem while the fidelity is low, and the readings keep their tone in its menu", () => {
     // Tone classes come from chipTone: g green, y yellow, o orange, r red. Healthy chips move under ⋯.
     finishSetup(); const app = quiet(boot(root)); app.step(1000);
     const fidelity = '[data-tip="Board fidelity"],[data-tip="Move confidence"]';
-    bus.board = { fidelity: 0.2 } as any; bus.game = { moveFidelity: 0.2, history: [] } as any; frames(app, 2000, 5); expect(root.querySelectorAll(`#hud .chip.r:is(${fidelity})`).length).toBe(2);
+    bus.board = { fidelity: 0.2 } as any; bus.game = { moveFidelity: 0.2, history: [] } as any; frames(app, 2000, 5); expect(root.querySelectorAll(`#hudmenu .chip.r:is(${fidelity})`).length).toBe(2); expect(root.querySelector("#hudmore")!.textContent).toMatch(/Board unclear|Camera off/);
     bus.board = { fidelity: 0.95 } as any; bus.game = { moveFidelity: 0.95, history: [] } as any; frames(app, 4000, 5); expect(root.querySelectorAll(`.chip.g:is(${fidelity})`).length).toBe(2);
   });
-  it("moves healthy readings under ⋯ and keeps only the ones that need attention on the bar", () => {
+  it("keeps every reading in the status menu and shows only one pill on the bar", () => {
     finishSetup(); const app = quiet(boot(root));
     bus.board = { fidelity: 0.95 } as any; bus.game = { moveFidelity: 0.95, history: [] } as any; bus.cameras = [{ id: "A", online: true, quality: 0.9, reliability: 0.9 }];
     frames(app, 1000, 5);
     const more = root.querySelector<HTMLButtonElement>("#hudmore")!, menu = root.querySelector<HTMLElement>("#hudmenu")!;
-    expect(root.querySelector("#hud")!.textContent).not.toMatch(/cam|board/); expect(menu.textContent).toMatch(/board 95%.*move 95%.*1 cam/);
+    expect(root.querySelector("#hud")!.textContent).toBe(""); expect(more.textContent).not.toMatch(/Board|Camera/); expect(menu.textContent).toMatch(/board 95%.*move 95%.*1 cam/);
     expect(more.hidden).toBe(false); more.click(); expect(menu.hidden).toBe(false); expect(more.getAttribute("aria-expanded")).toBe("true");
     document.body.click(); expect(menu.hidden).toBe(true);
-    bus.board = { fidelity: 0.1 } as any; frames(app, 2000, 5); expect(root.querySelector("#hud")!.textContent).toMatch(/board 10%/);
+    bus.board = { fidelity: 0.1 } as any; frames(app, 2000, 5); expect(more.textContent).toBe("Board unclear"); expect(menu.textContent).toMatch(/board 10%/);
   });
   it("undo and redo chips on the bar are clickable, also after the bar has been redrawn", () => {
     finishSetup(); const app = boot(root); const before = app.graph.nodes.size;

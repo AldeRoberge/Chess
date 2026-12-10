@@ -8,7 +8,8 @@ export const PAGE_TITLES: Record<Page | "settings", string> = { table: "Game", w
 export function parseRoute(hash: string, stepIds: readonly string[] = []): Route {
   const [page, step] = hash.replace(/^#\/?/, "").split("/").map((s) => decodeURIComponent(s.trim().toLowerCase()));
   if (page === "settings" || page === "setup") return { page: "settings", step: step && stepIds.includes(step) ? step : stepIds.length ? stepIds[0] : null };
-  return { page: (PAGES as string[]).includes(page) ? (page as Page) : "table" };
+  const alias: Record<string, Page> = { performance: "perf", game: "table" };
+ return { page: (PAGES as string[]).includes(page) ? (page as Page) : alias[page] ?? "table" };
 }
 
 export function formatRoute(r: Route): string {

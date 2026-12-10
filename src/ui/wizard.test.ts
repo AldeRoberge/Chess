@@ -31,7 +31,7 @@ afterEach(() => { vi.restoreAllMocks(); });
 describe("wizard shell", () => {
   it("builds the Halo-style layout: logo, eight steps, pane, key hints; mounts and unmounts cleanly", () => {
     const { w } = make(); w.mount(document.body);
-    expect(document.querySelector(".halo-progress")!.textContent).toBe("Step 1 of 12"); expect(w.root.querySelectorAll(".halo-step")).toHaveLength(12); expect(w.root.querySelector(".halo-keys")!.textContent).toContain("Esc / B");
+    expect(document.querySelector(".halo-progress")!.textContent).toBe("1 of 12"); expect(w.root.querySelectorAll(".halo-step")).toHaveLength(12); expect(w.root.querySelector(".halo-keys")!.textContent).toContain("Esc / B");
     expect(w.root.querySelector(".halo-step.cur")!.textContent).toContain("System check"); expect(w.root.querySelector("h2")!.textContent).toBe("System check");
     w.destroy(); expect(document.querySelector(".halo")).toBeNull();
   });
@@ -52,7 +52,7 @@ describe("wizard shell", () => {
   });
   it("clicking a step jumps to it", () => {
     const { w, d } = make(); (w.root.querySelectorAll(".halo-step")[4] as HTMLElement).click();
-    expect(w.step).toBe(4); expect(w.root.querySelector(".halo-progress")!.textContent).toBe("Step 5 of 12"); expect(w.zone).toBe("steps"); expect(d.sfx.play).toHaveBeenCalledWith("tick");
+    expect(w.step).toBe(4); expect(w.root.querySelector(".halo-progress")!.textContent).toBe("5 of 12"); expect(w.zone).toBe("steps"); expect(d.sfx.play).toHaveBeenCalledWith("tick");
   });
   it("steps list: up/down/next/prev move and clamp (with a 'deny' blip at the ends)", () => {
     const { w, d } = make(); press(w, "up"); expect(w.step).toBe(0); expect(d.sfx.play).toHaveBeenLastCalledWith("deny");

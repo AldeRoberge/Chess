@@ -105,7 +105,7 @@ export class SetupWizard {
     this.canvas.width = FRAME_W; this.canvas.height = FRAME_H;
     const brand = el("div", "halo-brand"); brand.innerHTML = `<span class="halo-brand-ic">${KNIGHT_SVG}</span>`; brand.append(el("span", "halo-logo", "Chess XP"));
     this.buildRow = el("div", "halo-build"); this.buildRow.style.cssText = "display:flex;gap:6px;flex-wrap:wrap;justify-content:center";
-    const head = el("header"); head.append(brand, this.buildRow, this.progress);
+    const head = el("header"); head.append(brand, this.progress);
     if (deps.canCancel?.() !== false) { // first run can't be skipped, so there is nothing to close back to
       const x = el("button", "halo-close"); x.innerHTML = icon("x", 14); x.type = "button"; x.title = "Close settings (Esc)"; x.setAttribute("aria-label", "Close settings");
       x.onclick = () => this.cancel(); head.append(x);
@@ -113,6 +113,7 @@ export class SetupWizard {
     const foot = el("footer", "halo-keys"); foot.innerHTML = "<span><kbd>↑</kbd><kbd>↓</kbd> Select</span><span><kbd>←</kbd><kbd>→</kbd> Adjust</span><span><kbd>Enter</kbd> / <kbd>A</kbd> Confirm</span><span><kbd>Esc</kbd> / <kbd>B</kbd> Back</span>";
     this.pane.append(this.title, this.blurb, this.extra, this.list, this.hint, this.nav); // previews first: they are what you drag
     const body = el("div", "halo-body"); body.append(this.stepsEl, this.splitter(), this.pane);
+    this.buildRow.style.marginLeft = "auto"; foot.append(this.buildRow);
     this.root.append(el("div", "halo-bg"), head, body, foot);
     this.canvas.addEventListener("pointerdown", (e) => this.pointer("down", e));
     this.canvas.addEventListener("pointermove", (e) => this.pointer("move", e));
@@ -419,7 +420,7 @@ export class SetupWizard {
       li.classList.toggle("cur", i === this.step);
       li.classList.toggle("sel", i === this.step && this.zone === "steps");
     });
-    this.progress.replaceChildren(...STEPS.map((_, i) => el("i", i < this.step ? "done" : i === this.step ? "cur" : "")), el("span", "", `Step ${this.step + 1} of ${STEPS.length}`));
+    this.progress.replaceChildren(...STEPS.map((_, i) => el("i", i < this.step ? "done" : i === this.step ? "cur" : "")), el("span", "", `${this.step + 1} of ${STEPS.length}`));
     this.title.textContent = STEPS[this.step].title;
     this.blurb.textContent = STEPS[this.step].blurb;
     this.renderNav();
@@ -946,7 +947,7 @@ export class SetupWizard {
     const mk = (to: number, dir: "prev" | "next") => {
       const s = STEPS[to]; if (!s) return;
       const b = el("button", `halo-nav ${dir}`); b.type = "button";
-      b.innerHTML = dir === "prev" ? `${icon("back")}<span>${s.title}</span>` : `<span>Next</span>${icon("arrow")}`;
+      b.innerHTML = dir === "prev" ? `${icon("back")}<span>${s.title}</span>` : `<span>Next: ${s.title}</span>${icon("arrow")}`;
       b.onclick = () => this.stepTo(to);
       this.nav.append(b);
     };

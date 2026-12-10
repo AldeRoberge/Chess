@@ -46,3 +46,16 @@ export function setWebcamDevice(cam: CameraSetup, deviceId: string, label: strin
   cam.label = deviceId ? label || "Webcam" : "Default camera";
   cam.online = true;
 }
+
+export interface CameraProblem { kind: "none" | "blocked" | "busy" | "offline"; title: string; text: string }
+
+/** What the camera card says when there is no picture, in plain words. Null while a picture is coming in. */
+export function cameraProblem(hasSource: boolean, online: boolean, hasFrame: boolean, err: string): CameraProblem | null {
+  if (!hasSource) return { kind: "none", title: "No camera added", text: "Add a webcam to let Chess XP see the board." };
+  if (!online) return { kind: "offline", title: "Camera is off", text: "Turn it back on to see the board." };
+  if (hasFrame) return null;
+  if (/NotAllowed|Permission|denied/i.test(err)) return { kind: "blocked", title: "Camera blocked", text: "Camera access is off for this page." };
+  if (/NotReadable|TrackStart|in use|busy/i.test(err)) return { kind: "busy", title: "Camera in use", text: "Another app may be using it." };
+  if (/NotFound|Overconstrained|no camera/i.test(err)) return { kind: "none", title: "No camera found", text: "Plug one in, then try again." };
+  return null; // still starting
+}

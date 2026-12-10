@@ -75,7 +75,8 @@ import { appMode, appTheme, onAppTheme, setAppMode, setAppTheme, type ModePref }
 import { initMenuBar, menuBarHtml, setChecked } from "./ui/menubar";
 import { installJoinBadge } from "./ui/joinBadge";
 import { PAGES, formatRoute, parseRoute, routeTitle, sameRoute, type Route } from "./ui/route";
-import { cameraChoices, cameraChoiceValue, setWebcamDevice, webcamAt } from "./ui/inputCamera";
+import { cameraChoices, cameraChoiceValue, cameraProblem, setWebcamDevice, webcamAt } from "./ui/inputCamera";
+import { openContextMenu } from "./ui/contextMenu";
 
 interface Boot { graph: Graph; editor: NodeEditor; go(r: Route): void; route(): Route; step(now: number): void; start(): void; openWizard(): void; wizard: () => SetupWizard | null }
 
@@ -126,6 +127,7 @@ export function boot(root: HTMLElement): Boot {
   const syncHistChips = () => {
     const key = `${edits.undoCount}|${edits.redoCount}`;
     if (key === histKey) return;
+    document.getElementById("hist")!.hidden = !edits.canUndo && !edits.canRedo;
     histKey = key;
     for (const [id, n, on, kind] of [["hudundo", edits.undoCount, edits.canUndo, "undo"], ["hudredo", edits.redoCount, edits.canRedo, "redo"]] as const) {
       const b = document.getElementById(id) as HTMLButtonElement | null;
@@ -141,7 +143,7 @@ export function boot(root: HTMLElement): Boot {
   /** Top-bar chips: action count, undo / redo depth, workflow size, history memory, browser storage and heap. */
   let stored = 0, storedAt = 0;
   /** Each chip with its health tone (" g", " y", " o", " r" or "" when it has none). */
-  type Hud = { html: string; tone: string };
+  type Hud = { html: string; tone: string; /** Plain words for the status pill when this reading needs attention. */ issue?: string };
   const editChips = (): Hud[] => {
     const mem = (performance as unknown as { memory?: { usedJSHeapSize: number } }).memory;
     const t = Date.now();
@@ -175,7 +177,7 @@ export function boot(root: HTMLElement): Boot {
           <button id="hudredo" class="chip" type="button" disabled aria-label="Redo" data-act="redo" data-tip="Redo" data-tip-keys="Ctrl,Y" data-tip-body="Bring back an edit you undid."></button>
         </div>
         <div class="rdrop hud-more">
-          <button id="hudmore" class="chip" type="button" aria-haspopup="menu" aria-expanded="false" aria-label="More stats" data-tip="More stats" data-tip-body="Healthy readings (green) are kept here. Anything that needs attention stays on the bar."><span>⋯</span></button>
+          <button id="hudmore" class="chip" type="button" aria-haspopup="menu" aria-expanded="false" aria-label="Status" data-tip="Status" data-tip-body="Everything is running normally. Open for the readings."><i class="sdot"></i><span>Ready</span></button>
           <div class="rmenu hud-menu" id="hudmenu" role="menu" hidden></div>
         </div>
       </div>
@@ -235,7 +237,31 @@ export function boot(root: HTMLElement): Boot {
   const inputCam = document.createElement("select"); inputCam.className = "simple-input-cam"; inputCam.setAttribute("aria-label", "Webcam device"); inputCam.title = "Switch the webcam feeding the board";
   const inputCanvas = document.createElement("canvas"); inputCanvas.width = 480; inputCanvas.height = 360;
   inputCanvas.setAttribute("aria-label", "Input webcam preview");
-  inputHeader.append(inputTitle, adjustCorners); inputPreview.append(inputHeader, inputCam, inputCanvas);
+  const camCard = document.createElement("div"); camCard.className = "cam-card"; camCard.hidden = true; camCard.setAttribute("role", "status");
+  const camTitle = document.createElement("strong"), camText = document.createElement("p"), camActs = document.createElement("div"); camActs.className = "cam-card-acts";
+  const camPrimary = document.createElement("button"); camPrimary.type = "button"; camPrimary.className = "primary";
+  const camSkip = document.createElement("button"); camSkip.type = "button"; camSkip.textContent = "Play on screen"; withIcon(camSkip, "board", 14);
+  camActs.append(camPrimary, camSkip); camCard.append(camTitle, camText, camActs);
+  let camDismissed = false, camCardKey = "";
+  camSkip.onclick = () => { camDismissed = true; paintCamCard(null); };
+  camPrimary.onclick = () => {
+    const { source } = inputSource();
+    if (!source) { go({ page: "settings", step: "board" }); return; }
+    const retry = () => { source.params.online = false; setTimeout(() => { source.params.online = true; }, 300); };
+    if (camCardKey.startsWith("blocked")) { void navigator.mediaDevices?.getUserMedia({ video: true }).then((st) => { st.getTracks().forEach((t) => t.stop()); retry(); }, () => { camText.textContent = "Still blocked. Allow it in the address bar."; }); return; }
+    retry();
+  };
+  const paintCamCard = (pr: ReturnType<typeof cameraProblem>) => {
+    const show = !!pr && !camDismissed;
+    table.root.classList.toggle("cam-blocked", show); camCard.hidden = !show; inputCanvas.hidden = show; inputCam.hidden = show;
+    if (!show) { camCardKey = ""; return; }
+    const key = pr!.kind + pr!.title;
+    if (key === camCardKey) return;
+    camCardKey = key; camTitle.textContent = pr!.title; camText.textContent = pr!.text;
+    camPrimary.textContent = pr!.kind === "blocked" ? "Allow camera" : pr!.kind === "none" ? "Add camera" : "Try again";
+    withIcon(camPrimary, pr!.kind === "none" ? "plus" : "refresh", 14);
+  };
+  inputHeader.append(inputTitle, adjustCorners); inputPreview.append(inputHeader, inputCam, camCard, inputCanvas);
   table.root.querySelector(".cc-side")!.prepend(inputPreview);
   /** The webcam node the panel previews: the first online one. */
   const inputSource = () => {
@@ -319,10 +345,17 @@ export function boot(root: HTMLElement): Boot {
   nodesBtn.onclick = () => setSimple(!document.body.classList.contains("simple"));
   const tabs = document.getElementById("tabs")!, dock = document.getElementById("dock")!;
   let active = 0;
-  const show = (i: number) => { if (i === 1 && !viewSettings().display.world3d) i = 0; active = i; profiler.enabled = i === 3; patchPrefs({ tab: i }); dock.replaceChildren(panels[i][1].root); if (i === 4) tabs.children[4]?.classList.remove("ping"); [...tabs.children].forEach((b, k) => { b.classList.toggle("on", k === i); if (k === i) b.setAttribute("aria-current", "page"); else b.removeAttribute("aria-current"); }); };
+  const show = (i: number) => { if (i === 1 && !viewSettings().display.world3d) i = 0; active = i; profiler.enabled = i === 3; patchPrefs({ tab: i }); dock.replaceChildren(panels[i][1].root); if (i === 4) tabs.children[4]?.classList.remove("ping"); [...tabs.children].forEach((b, k) => { b.classList.toggle("on", k === i || (k === 5 && i === 3)); if (k === i) b.setAttribute("aria-current", "page"); else b.removeAttribute("aria-current"); }); };
   const TAB_INFO = ["The game: click a piece, then a square, or seat a player.", "3D board and projection-mapping preview.", "Live event and narration log.", "Frame timeline, flamegraph and per-node cost. Open it to start capturing.", "Chat with the AI: it sees the game, cameras and setup, and can change them for you."];
   const TAB_SHORT = ["Table", "3D", "Log", "Perf", "AI"]; // phone bar: icon over a one-word label
   panels.forEach(([name], i) => { const b = document.createElement("button"); b.setAttribute("aria-label", name); b.innerHTML = `${icon(["table", "world", "log", "perf", "assistant"][i])}<span class="tl">${name}</span><span class="ts" aria-hidden="true">${TAB_SHORT[i]}</span><kbd>${i + 1}</kbd>`; b.dataset.tip = name; b.dataset.tipBody = TAB_INFO[i]; b.onclick = () => go({ page: PAGES[i] }); tabs.append(b); });
+  // Performance is a developer view: it leaves the tab bar and lives under More, next to Settings. Its tab button stays (hidden) so the tab indices do not move.
+  const perfTab = tabs.children[3] as HTMLElement; perfTab.hidden = true;
+  const moreTab = document.createElement("button"); moreTab.type = "button"; moreTab.setAttribute("aria-haspopup", "menu"); moreTab.setAttribute("aria-label", "More");
+  moreTab.innerHTML = `${icon("gear")}<span class="tl">More</span><span class="ts" aria-hidden="true">More</span>`; moreTab.dataset.moretab = "1";
+  moreTab.onclick = () => { const r = moreTab.getBoundingClientRect(); openContextMenu(r.left, r.bottom + 4, [{ kind: "action", icon: "perf", label: "Performance", run: () => go({ page: "perf" }) }, { kind: "action", icon: "gear", label: "Settings", run: () => go({ page: "settings", step: stepIds[0] }) }]); };
+  tabs.append(moreTab);
+  const altKey = (e: KeyboardEvent) => document.body.classList.toggle("alt", e.altKey); window.addEventListener("keydown", altKey); window.addEventListener("keyup", altKey); window.addEventListener("blur", () => document.body.classList.remove("alt"));
   const sync3d = () => { const on = viewSettings().display.world3d; (tabs.children[1] as HTMLElement).hidden = !on; if (!on && active === 1) go({ page: PAGES[0] }); };
   onViewSettings(sync3d); sync3d();
   assistant.onNudge = () => { if (active !== 4) tabs.children[4]?.classList.add("ping"); };
@@ -476,7 +509,7 @@ export function boot(root: HTMLElement): Boot {
   const syncScenarioPause = () => {
     const playing = scenarioPlaying();
     if (!playing) bus.scenarioPaused = false;
-    scenPause.disabled = !playing;
+    scenPause.disabled = !playing; scenPause.hidden = !playing;
     scenPause.classList.toggle("on", bus.scenarioPaused);
     const label = scenPause.querySelector(".lbl")!;
     const text = bus.scenarioPaused ? "Resume" : "Pause";
@@ -667,7 +700,9 @@ export function boot(root: HTMLElement): Boot {
           const { source } = inputSource();
           const state = source ? graph.states.get(source.id) as { frame?: GrayFrame | null; err?: string } | undefined : undefined;
           const ctx = inputCanvas.getContext("2d");
-          if (ctx) drawFrame(ctx, 480, 360, source?.params.online === false ? null : state?.frame, state?.err || (source ? "Webcam offline" : "Add a webcam in Settings / Cameras"));
+          const shown = source?.params.online === false ? null : state?.frame;
+          paintCamCard(cameraProblem(!!source, source?.params.online !== false, !!shown, state?.err ?? ""));
+          if (ctx && camCard.hidden) drawFrame(ctx, 480, 360, shown, "Starting the camera…");
         }
       }
       else if (active === 1) world.frame(now);
@@ -690,23 +725,23 @@ export function boot(root: HTMLElement): Boot {
       const boardT = boardPending ? "" : chipTone.board(b.fidelity), moveT = chipTone.move(g ? g.moveFidelity : 0), fpsT = chipTone.fps(1000 / frameMs), camT = chipTone.cam(bus.cameras.length), tickT = chipTone.tick(tot / 66);
       const boardPct = boardPending ? "…" : `${Math.round(b.fidelity * 100)}%`;
       const items: Hud[] = [
-        { tone: boardT, html: `<span class="chip${boardT}" ${chipMenuAttrs("board")} data-tip="Board fidelity" data-tip-body="${boardPending ? "The board reading is still settling, or a hand is covering it." : "How sure the fused cameras are about all 64 squares."}" data-tip-rows="Reading:${boardPct}:${b ? b.fidelity : 0}|Healthy:above 80%">${chipIcons.board(b ? b.fidelity : 0)}board ${boardPct}</span>` },
-        { tone: moveT, html: `<span class="chip${moveT}" ${chipMenuAttrs("move")} data-tip="Move confidence" data-tip-body="How sure the tracker is that the last move really happened." data-tip-rows="Reading:${g ? Math.round(g.moveFidelity * 100) : 0}%:${g ? g.moveFidelity : 0}|Healthy:above 80%">${chipIcons.move(g ? g.moveFidelity : 0)}move ${g ? Math.round(g.moveFidelity * 100) : 0}%</span>` },
-        { tone: fpsT, html: `<span class="chip${fpsT}" ${chipMenuAttrs("fps")} data-tip="Frame rate" data-tip-body="How smoothly the page is drawing. Lag spikes mean something is hogging the main thread." data-tip-rows="Average:${frameMs.toFixed(1)} ms|Worst recently:${worstMs.toFixed(0)} ms">${chipIcons.fps(1000 / frameMs)}${Math.round(1000 / frameMs)} fps</span>` },
-        { tone: camT, html: `<span class="chip${camT}" ${chipMenuAttrs("cam")} data-tip="Cameras" data-tip-body="Cameras currently feeding the workflow." data-tip-rows="Active:${bus.cameras.length}">${chipIcons.cam(bus.cameras.length)}${bus.cameras.length} cam</span>` },
+        { tone: boardT, issue: "Board unclear", html: `<span class="chip${boardT}" ${chipMenuAttrs("board")} data-tip="Board fidelity" data-tip-body="${boardPending ? "The board reading is still settling, or a hand is covering it." : "How sure the fused cameras are about all 64 squares."}" data-tip-rows="Reading:${boardPct}:${b ? b.fidelity : 0}|Healthy:above 80%">${chipIcons.board(b ? b.fidelity : 0)}board ${boardPct}</span>` },
+        { tone: moveT, issue: "Last move unsure", html: `<span class="chip${moveT}" ${chipMenuAttrs("move")} data-tip="Move confidence" data-tip-body="How sure the tracker is that the last move really happened." data-tip-rows="Reading:${g ? Math.round(g.moveFidelity * 100) : 0}%:${g ? g.moveFidelity : 0}|Healthy:above 80%">${chipIcons.move(g ? g.moveFidelity : 0)}move ${g ? Math.round(g.moveFidelity * 100) : 0}%</span>` },
+        { tone: fpsT, issue: "Running slowly", html: `<span class="chip${fpsT}" ${chipMenuAttrs("fps")} data-tip="Frame rate" data-tip-body="How smoothly the page is drawing. Lag spikes mean something is hogging the main thread." data-tip-rows="Average:${frameMs.toFixed(1)} ms|Worst recently:${worstMs.toFixed(0)} ms">${chipIcons.fps(1000 / frameMs)}${Math.round(1000 / frameMs)} fps</span>` },
+        { tone: camT, issue: "Camera off", html: `<span class="chip${camT}" ${chipMenuAttrs("cam")} data-tip="Cameras" data-tip-body="Cameras currently feeding the workflow." data-tip-rows="Active:${bus.cameras.length}">${chipIcons.cam(bus.cameras.length)}${bus.cameras.length} cam</span>` },
         { tone: "", html: `<span class="chip" ${chipMenuAttrs("phase")} data-tip="Director phase" data-tip-body="What the experience director is doing right now.">${chipIcons.phase(bus.director?.phase ?? "idle")}${bus.director?.phase ?? "idle"}</span>` },
-        { tone: tickT, html: `<span class="chip${tickT}" ${chipMenuAttrs("tick")} data-tip="Tick cost" data-tip-body="Total time every node spent on the last graph tick. The graph runs at 15 ticks per second." data-tip-rows="Budget:66 ms|Used:${tot.toFixed(1)} ms:${tot / 66}">${chipIcons.tick(tot / 66)}${tot.toFixed(1)} ms/tick</span>` },
+        { tone: tickT, issue: "Running slowly", html: `<span class="chip${tickT}" ${chipMenuAttrs("tick")} data-tip="Tick cost" data-tip-body="Total time every node spent on the last graph tick. The graph runs at 15 ticks per second." data-tip-rows="Budget:66 ms|Used:${tot.toFixed(1)} ms:${tot / 66}">${chipIcons.tick(tot / 66)}${tot.toFixed(1)} ms/tick</span>` },
         ...editChips(),
       ];
-      // Yellow, orange or red readings stay on the bar; healthy ones (green or no tone) move under ⋯.
-      const needsAttention = (c: Hud) => /[yor]/.test(c.tone);
-      const quiet = items.filter((c) => !needsAttention(c));
+      // One status pill says "Ready" or names the worst problem; every reading lives in its menu.
+      const rank = (c: Hud) => "ryo".indexOf(c.tone.trim()[0] ?? "");
+      const problems = items.filter((c) => /[yor]/.test(c.tone)).sort((x, y) => (rank(x) < 0 ? 9 : rank(x)) - (rank(y) < 0 ? 9 : rank(y)));
+      const worst = problems[0], pillTone = worst ? worst.tone.trim() : "g", pillText = worst ? worst.issue ?? "Check details" : "Ready";
+      const pillHtml = `<i class="sdot"></i><span>${pillText}</span>`, pillCls = `chip status ${pillTone}`;
+      if (hudMore.dataset.sig !== pillCls + pillText) { hudMore.dataset.sig = pillCls + pillText; hudMore.className = pillCls; hudMore.innerHTML = pillHtml; hudMore.dataset.tipBody = problems.length ? problems.map((c) => c.issue ?? "Check details").filter((v, i, a) => a.indexOf(v) === i).join(", ") + ". Open for the readings." : "Everything is running normally. Open for the readings."; }
       // Rewrite only when the markup changed: replacing it every 250 ms would rebuild the chips under the pointer and drop their tooltips.
-      const barHtml = items.filter(needsAttention).map((c) => c.html).join(""), menuHtml = quiet.map((c) => c.html).join("");
-      if (barHtml !== hudBarHtml) { hudBarHtml = barHtml; hud.innerHTML = barHtml; }
+      const menuHtml = items.map((c) => c.html).join("");
       if (menuHtml !== hudMenuHtml) { hudMenuHtml = menuHtml; hudMenu.innerHTML = menuHtml; hudMenu.append(buildChips); }
-      hudMore.disabled = quiet.length === 0; // stays in place, just grayed out, so nothing shifts
-      if (!quiet.length) setHudMenu(false);
       syncHistChips(); syncScenarioPause();
       const l = bus.lines[bus.lines.length - 1];
       const text = l ? `${l.name}: ${l.text}` : "";
