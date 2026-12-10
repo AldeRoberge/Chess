@@ -105,6 +105,6 @@ describe("phone bridge", () => {
     const env = { KEYS: { get: async () => null, put: async () => {}, delete: async () => {} }, ASSETS: { fetch: async () => new Response("asset") } } as Env;
     expect((await worker.fetch(new Request("https://alderoberge.com/chess/remote/api/state?code=4321"), env)).status).toBe(503);
     expect((await worker.fetch(new Request("https://alderoberge.com/chess/remote/api/state?code=no"), env)).status).toBe(401);
-    expect(await (await worker.fetch(new Request("https://alderoberge.com/chess/"), env)).text()).toBe("asset");
+    expect((await worker.fetch(new Request("https://alderoberge.com/chess/"), env)).status).toBe(401); // the page itself is behind the Google sign-in
   });
 });
