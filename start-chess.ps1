@@ -228,10 +228,12 @@ if (Test-Path 'public/stockfish') {
 }
 
 # ---- 4. Port ---------------------------------------------------------------
-$port = 5173
-while (-not (Test-PortFree $port) -and $port -lt 5190) { $port++ }
-if ($port -ne 5173) { Warn "Port 5173 busy; using $port instead." } else { Ok "Port $port free" }
-if (-not (Test-PortFree $port)) { Fail 'No free port between 5173 and 5190.' 'Close other dev servers and retry.' }
+# Fixed, unique port (CHESS_PORT overrides): never silently move, so bookmarks and phone links keep working.
+$port = if ($env:CHESS_PORT) { [int]$env:CHESS_PORT } else { 5187 }
+if (Test-PortFree $port) { Ok "Port $port free" } else {
+    $holder = try { (Get-Process -Id (Get-NetTCPConnection -LocalPort $port -State Listen -ErrorAction Stop | Select-Object -First 1).OwningProcess).ProcessName } catch { 'another program' }
+    Fail "Port $port is in use by $holder." 'Close it, or set CHESS_PORT to another port and retry.'
+}
 
 # ---- 5. Dev server (one auto-fix retry) ------------------------------------
 function Start-Server([int]$Port) {

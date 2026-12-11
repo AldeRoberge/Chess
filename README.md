@@ -1,46 +1,46 @@
 <p align="center">
-  <img src="public/knight.svg" width="88" alt="Chess Experience logo">
+  <img src="public/knight.svg" width="88" alt="Logo de Chess Experience">
 </p>
 
 <h1 align="center">Chess Experience</h1>
 
-<p align="center"><b>Play on a real board. The room plays along.</b><br>
-A webcam watches your game, and your table comes alive with voices, weather and light.</p>
+<p align="center"><b>Jouez sur un vrai échiquier. La pièce joue avec vous.</b><br>
+Une webcam suit votre partie, et votre table prend vie avec des voix, de la météo et de la lumière.</p>
 
 <p align="center">
-  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue.svg" alt="MIT license"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/licence-MIT-blue.svg" alt="Licence MIT"></a>
   <img src="https://img.shields.io/badge/node-LTS-339933?logo=node.js&logoColor=white" alt="Node.js LTS">
-  <img src="https://img.shields.io/badge/runs%20in-your%20browser-1769c2" alt="Runs in your browser">
-  <img src="https://img.shields.io/badge/hardware-one%20webcam-555" alt="One webcam is enough">
+  <img src="https://img.shields.io/badge/fonctionne%20dans-votre%20navigateur-1769c2" alt="Fonctionne dans votre navigateur">
+  <img src="https://img.shields.io/badge/mat%C3%A9riel-une%20webcam-555" alt="Une webcam suffit">
 </p>
 
 <p align="center">
-  <a href="https://alderoberge.com/chess/">Try it live</a> ·
-  <a href="docs/guide.md">Full guide</a> ·
-  <a href="LICENSE">License</a> ·
-  <a href="README.fr.md">Français</a>
+  <a href="https://alderoberge.com/chess/">Essayer en ligne</a> ·
+  <a href="docs/guide.md">Guide complet (anglais)</a> ·
+  <a href="LICENSE">Licence</a> ·
+  <a href="README.en.md">English</a>
 </p>
 
 <p align="center">
-  <img src="docs/screenshots/table.png" width="820" alt="The Game tab: a live board read from the cameras, the move list and the commentator's line">
+  <img src="docs/screenshots/table.png" width="820" alt="L'onglet Partie : l'échiquier lu par les caméras, la liste des coups et la réplique du commentateur">
 </p>
 
-## See it in action
+## En action
 
 <table>
   <tr>
-    <td width="33%"><img src="docs/images/room-projector.jpg" width="260" alt="The room: a projector beams the board and the Move Tracker onto the table"></td>
-    <td width="33%"><img src="docs/images/board-grid.jpg" width="260" alt="The board with a green projected grid around the pieces"></td>
-    <td width="33%"><img src="docs/images/move-tracker.jpg" width="260" alt="The Move Tracker panel showing the detected position and the next move"></td>
+    <td width="33%"><img src="docs/images/room-projector.jpg" width="260" alt="La pièce : un projecteur diffuse l'échiquier et le Move Tracker sur la table"></td>
+    <td width="33%"><img src="docs/images/board-grid.jpg" width="260" alt="L'échiquier avec une grille verte projetée autour des pièces"></td>
+    <td width="33%"><img src="docs/images/move-tracker.jpg" width="260" alt="Le panneau Move Tracker affichant la position détectée et le prochain coup"></td>
   </tr>
   <tr>
-    <td align="center"><sub>The projector lights the table with the live board and Move Tracker.</sub></td>
-    <td align="center"><sub>The projected grid follows the board as you play.</sub></td>
-    <td align="center"><sub>Move Tracker: the position read from the camera and the next move.</sub></td>
+    <td align="center"><sub>Le projecteur éclaire la table avec l'échiquier en direct et le Move Tracker.</sub></td>
+    <td align="center"><sub>La grille projetée suit l'échiquier pendant la partie.</sub></td>
+    <td align="center"><sub>Move Tracker : la position lue par la caméra et le prochain coup.</sub></td>
   </tr>
 </table>
 
-## Get started
+## Pour commencer
 
 ```sh
 git clone https://github.com/AldeRoberge/Chess
@@ -50,52 +50,52 @@ npm run setup:stockfish
 npm run dev
 ```
 
-Open **http://localhost:5555**. A short guided setup walks you through your camera, your board and the mood. That's it.
+Ouvrez **http://localhost:5187**. Une courte configuration guidée vous accompagne : votre caméra, votre échiquier et l'ambiance. C'est tout.
 
-On Windows, you can also just double-click `start-chess.bat`.
+Sous Windows, un double-clic sur `launch.bat` suffit aussi.
 
-No camera yet? No problem. Pick a **virtual camera** in the setup and watch a 3D hand play a full game for you.
+Pas encore de caméra ? Aucun problème. Choisissez une **caméra virtuelle** dans la configuration et regardez une main en 3D jouer une partie complète pour vous.
 
-## What it does
+## Ce que ça fait
 
-♟️ **You play on a real board.** Ordinary pieces, no special sensors, no app to tap.
+♟️ **Vous jouez sur un vrai échiquier.** Des pièces ordinaires, aucun capteur spécial, aucune application à toucher.
 
-📷 **A webcam follows the game.** Every move is read from the camera and checked against the rules, so it never invents a move you didn't play.
+📷 **Une webcam suit la partie.** Chaque coup est lu par la caméra et vérifié selon les règles : elle n'invente jamais un coup que vous n'avez pas joué.
 
-🎙️ **Two commentators talk about it.** In French or English, reacting to captures, checks and blunders, with Stockfish whispering ideas.
+🎙️ **Deux commentateurs en parlent.** En français ou en anglais, ils réagissent aux prises, aux échecs et aux gaffes, pendant que Stockfish souffle des idées.
 
-⛈️ **The room reacts.** Rain, snow and thunder, a winter forest or a fire watchtower, lights and projectors on your walls.
+⛈️ **La pièce réagit.** Pluie, neige et tonnerre, une forêt d'hiver ou une tour de guet en feu, des lumières et des projecteurs sur vos murs.
 
-📱 **Your phone joins in.** Type a short code to watch the board, see the cameras, scroll through the moves, or play from your couch.
+📱 **Votre téléphone s'invite.** Entrez un court code pour voir l'échiquier et les caméras, parcourir les coups ou jouer depuis le divan.
 
 <table>
   <tr>
-    <td width="50%"><img src="docs/screenshots/setup-board.png" alt="Setup: drag four handles onto the board corners"></td>
-    <td width="50%"><img src="docs/screenshots/setup-scenes.png" alt="Setup: pick a scene, here a snowy winter forest"></td>
+    <td width="50%"><img src="docs/screenshots/setup-board.png" alt="Configuration : glisser quatre poignées sur les coins de l'échiquier"></td>
+    <td width="50%"><img src="docs/screenshots/setup-scenes.png" alt="Configuration : choisir une scène, ici une forêt d'hiver enneigée"></td>
   </tr>
   <tr>
-    <td align="center"><sub>Show the camera where the board is: drag four corners.</sub></td>
-    <td align="center"><sub>Pick the atmosphere. The weather follows the game.</sub></td>
+    <td align="center"><sub>Montrez l'échiquier à la caméra : glissez quatre coins.</sub></td>
+    <td align="center"><sub>Choisissez l'ambiance. La météo suit la partie.</sub></td>
   </tr>
   <tr>
-    <td width="50%"><img src="docs/screenshots/3d-mapping.png" alt="World tab: the room in 3D with projector beams"></td>
-    <td width="50%"><img src="docs/screenshots/log.png" alt="Log tab: every move becomes a line of commentary"></td>
+    <td width="50%"><img src="docs/screenshots/3d-mapping.png" alt="Onglet Monde : la pièce en 3D avec les faisceaux des projecteurs"></td>
+    <td width="50%"><img src="docs/screenshots/log.png" alt="Onglet Journal : chaque coup devient une ligne de commentaire"></td>
   </tr>
   <tr>
-    <td align="center"><sub>Map projectors onto your room, in 3D.</sub></td>
-    <td align="center"><sub>Every move becomes a line of commentary.</sub></td>
+    <td align="center"><sub>Projetez sur les murs de votre pièce, en 3D.</sub></td>
+    <td align="center"><sub>Chaque coup devient une ligne de commentaire.</sub></td>
   </tr>
 </table>
 
-## Good to know
+## Bon à savoir
 
-- 🧩 **It's all nodes.** Under the hood, cameras, readers, the tracker, voices and lights are boxes wired together, like TouchDesigner or Resolume. Simple mode hides them; **Show nodes** reveals them.
-- 🎯 **Calibrate once.** Set up a few positions on your board and Chess Experience tunes itself to your pieces, lighting and camera.
-- 🪶 **Light on hardware.** Runs smoothly on a laptop with an old GTX 1060.
-- 🧪 **Well tested.** Whole games are played through the full pipeline in tests, under bad light, noise and failing cameras.
+- 🧩 **Tout est en nœuds.** Sous le capot, caméras, lecteurs, suivi des coups, voix et lumières sont des boîtes reliées entre elles, comme dans TouchDesigner ou Resolume. Le mode simple les cache ; **Show nodes** les montre.
+- 🎯 **Calibrez une fois.** Placez quelques positions sur votre échiquier et Chess Experience s'ajuste à vos pièces, à votre éclairage et à votre caméra.
+- 🪶 **Léger.** Tourne bien sur un portable avec une vieille GTX 1060.
+- 🧪 **Bien testé.** Des parties entières passent par tout le système dans les tests, sous un mauvais éclairage, du bruit et des caméras qui flanchent.
 
-## Learn more
+## En savoir plus
 
-- 📘 [Full guide](docs/guide.md): setup, phone remote, calibration, projectors, voices and how the vision works
-- 🎮 [Live version](https://alderoberge.com/chess/): open it on your computer, then join from your phone
-- 📜 [MIT License](LICENSE)
+- 📘 [Guide complet](docs/guide.md) (en anglais) : configuration, téléphone, calibration, projecteurs, voix et fonctionnement de la vision
+- 🎮 [Version en ligne](https://alderoberge.com/chess/) : ouvrez-la sur votre ordinateur, puis rejoignez la partie avec votre téléphone
+- 📜 [Licence MIT](LICENSE)

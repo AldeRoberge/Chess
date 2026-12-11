@@ -8,7 +8,7 @@ import { detectBoardCorners } from "../setup/corners";
 import { effectiveKey } from "../net/vendorFetch";
 import type { CameraDevice } from "../setup/devices";
 import { evaluateEnv, runCheckAction, type Env } from "../setup/system";
-import { BUILD, buildBadge, ciBadge, latestCi, type CiRun } from "../setup/buildInfo";
+import { BUILD, buildBadge, ciBadge, infoLinks, latestCi, type CiRun } from "../setup/buildInfo";
 import { fmtCorners, parseCorners } from "../plugins/shared";
 import { CornerPicker } from "./cornerPicker";
 import { activate, adjust, isFocusable, valueText, type AutoAction, type Item } from "./menu";
@@ -872,6 +872,10 @@ export class SetupWizard {
       chip.dataset.tip = v.href ? "Latest CI run" : "Build"; chip.dataset.tipBody = v.tip;
       if (v.href) { const a = chip as HTMLAnchorElement; a.href = v.href; a.target = "_blank"; a.rel = "noopener noreferrer"; }
       row.append(chip);
+    }
+    for (const l of infoLinks(import.meta.env.BASE_URL)) {
+      const a = document.createElement("a"); a.className = "chip"; a.textContent = l.label; a.href = l.href; a.target = "_blank"; a.rel = "noopener";
+      row.append(a);
     }
   }
 

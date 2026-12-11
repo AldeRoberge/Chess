@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { BUILD, buildBadge, ciBadge, latestCi, short, type CiRun } from "./buildInfo";
+import { BUILD, buildBadge, ciBadge, latestCi, parseChangelog, short, versionLine, type CiRun } from "./buildInfo";
 
 const NOW = Date.parse("2026-11-18T12:00:00Z");
 const ago5 = NOW - 5 * 60_000;
@@ -80,4 +80,22 @@ describe("ciBadge", () => {
     expect(ciBadge(null)).toMatchObject({ tone: "", text: "CI unavailable" });
     expect(ciBadge(null).href).toBeUndefined();
   });
+});
+
+describe("versionLine and parseChangelog", () => {
+  it("formats version, age and short commit", () => {
+    expect(versionLine({ version: "0.1.212", time: NOW - 11 * 60_000, commit: "59abe3d1111" }, NOW)).toBe("v0.1.212 · 11 min ago · 59abe3d");
+    expect(versionLine({ version: "0.1.1", time: NOW, commit: "" }, NOW)).toBe("v0.1.1 · just now");
+  });
+  it("puts the version on the build chip when known", () => {
+    expect(buildBadge({ time: NOW, commit: "1234567", version: "0.1.9" }, undefined, NOW).text).toBe("v0.1.9 · build just now · 1234567");
+  });
+  it("reads dated sections with their English and French lines", () => {
+    const md = "# Changelog\n\n## 2026-12-10\n- A thing.\n  fr: Une chose.\n- No french.\n\n## 2026-12-09\n- Older.\n";
+    expect(parseChangelog(md)).toEqual([
+      { date: "2026-12-10", entries: [{ en: "A thing.", fr: "Une chose." }, { en: "No french.", fr: "" }] },
+      { date: "2026-12-09", entries: [{ en: "Older.", fr: "" }] },
+    ]);
+  });
+  it("exposes a build stamp with a MAJOR.MINOR.BUILD version", () => { expect(BUILD.version).toMatch(/^\d+\.\d+\.\d+$/); });
 });

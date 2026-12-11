@@ -70,7 +70,7 @@ import type { GraphJSON } from "./core/types";
 import { STEPS } from "./ui/wizardSteps";
 import { boardSeedForCamera } from "./mapping/boardSeed";
 import { icon, withIcon, setPressed } from "./ui/icons";
-import { BUILD, buildBadge, ciBadge, latestCi, type CiRun } from "./setup/buildInfo";
+import { BUILD, buildBadge, ciBadge, infoLinks, latestCi, type CiRun } from "./setup/buildInfo";
 import { appMode, appTheme, onAppTheme, setAppMode, setAppTheme, type ModePref } from "./ui/appTheme";
 import { initMenuBar, menuBarHtml, setChecked } from "./ui/menubar";
 import { installJoinBadge } from "./ui/joinBadge";
@@ -406,10 +406,21 @@ export function boot(root: HTMLElement): Boot {
       if (v.href) { const a = chip as HTMLAnchorElement; a.href = v.href; a.target = "_blank"; a.rel = "noopener noreferrer"; }
       buildChips.append(chip);
     }
+    if (liveVersion !== BUILD.version) {
+      const u = document.createElement("button"); u.className = "chip warn"; u.textContent = `Update to v${liveVersion}`; u.onclick = () => location.reload();
+      buildChips.prepend(u);
+    }
+    for (const l of infoLinks(import.meta.env.BASE_URL)) {
+      const a = document.createElement("a"); a.className = "chip"; a.textContent = l.label; a.href = l.href; a.target = "_blank"; a.rel = "noopener";
+      buildChips.append(a);
+    }
   };
+  // A newer deploy changes version.json: show an Update chip (never reloads by itself, so a game in progress is safe).
+  let liveVersion = BUILD.version;
+  const askVersion = () => { void fetch(`${import.meta.env.BASE_URL}version.json`, { cache: "no-store" }).then((r) => (r.ok ? r.json() : null)).then((j) => { if (j?.version && j.version !== liveVersion) { liveVersion = j.version; drawBuild(); } }).catch(() => {}); };
   const askCi = () => { void latestCi().then((r) => { ci = r; drawBuild(); }); };
-  drawBuild(); askCi();
-  setInterval(drawBuild, 30_000); setInterval(askCi, 300_000);
+  drawBuild(); askCi(); askVersion();
+  setInterval(drawBuild, 30_000); setInterval(askCi, 300_000); setInterval(askVersion, 120_000);
   document.getElementById("reset")!.onclick = () => notify("This clears the saved workflow, setup and preferences, then reloads the page.", [{ label: "Reset workflow", run: () => { addBackup("Before reset", graph.toJSON(), loadSetup(), false); localStorage.removeItem(KEY); clearSetup(); clearPrefs(); location.reload(); } }], "warn", { title: "Reset this workflow?" });
   const doExport = () => { const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([serializeCe(graph.toJSON(), loadSetup())], { type: "application/json" })); a.download = ceFileName(); a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000); };
   document.getElementById("export")!.onclick = doExport;

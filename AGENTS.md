@@ -102,9 +102,9 @@ I paste each command into a fresh PowerShell window, so every command:
 ## This project
 
 - **What it is:** chess-experience, a real-time chess table: webcams read a physical game, a legality-checked tracker drives narration, Stockfish, scenes, DMX and projection (Vite app in `src/`, Cloudflare Worker in `worker/`, `ml/`, `bridge/`).
-- **Run:** `cd "C:\Users\demersa\Documents\GitHub\Chess"; .\start-chess.bat`
+- **Run:** `cd "C:\Users\demersa\Documents\GitHub\Chess"; .\launch.bat`
 - **Check:** `cd "C:\Users\demersa\Documents\GitHub\Chess"; npm run typecheck; npx vitest run <changed test files>` (`npm run check` before a big push).
-- `README.md` is English here.
+- `README.md` is Québec French, `README.en.md` is English. Dev server: port 5187 (`CHESS_PORT` overrides), built preview: 5555. Version `MAJOR.MINOR.BUILD` is stamped by `vite.config.ts` (also `version.json`); `/status` and `/changelog` are static pages (`src/infoPage.ts`); the API is described in `public/openapi.json`.
 - Many sessions edit this folder at once, uncommitted, in one working tree. A reset already wiped a dozen sessions' edits once. Before any operation that could discard changes and that I asked for (a pull, a branch switch), save a snapshot first: `git diff HEAD > ..\chess-backup-<name>.patch`, then tell me what could be lost. Keep GitHub Desktop's pull, discard and stash actions away from this folder while sessions are active.
 - Trunk-based: commit to `main` directly, no feature branches or PRs for routine work.
 - Older request logs live in `docs/requests/`; new tasks use `handoffs/`.

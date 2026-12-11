@@ -16,7 +16,7 @@ git clone https://github.com/AldeRoberge/Chess
 cd Chess
 npm ci
 npm run setup:stockfish   # copies the Stockfish engine into public/
-npm run dev               # http://localhost:5173
+npm run dev               # http://localhost:5187
 ```
 
 Before opening a pull request, run the same checks CI runs:

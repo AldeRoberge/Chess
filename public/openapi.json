@@ -1,0 +1,68 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Chess XP API proxy",
+    "version": "1.0.0",
+    "description": "Cloudflare Worker behind https://alderoberge.com/chess. Every path needs a Google sign-in cookie except /api/health. OpenAI and ElevenLabs keys stay on the server."
+  },
+  "servers": [{ "url": "https://alderoberge.com/chess/api" }],
+  "paths": {
+    "/health": {
+      "get": {
+        "summary": "Liveness probe",
+        "description": "Public. Reports the deployed version and which dependencies are configured.",
+        "responses": {
+          "200": {
+            "description": "Service is running",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Health" } } }
+          }
+        }
+      }
+    },
+    "/status": {
+      "get": {
+        "summary": "Which vendor keys are available",
+        "responses": { "200": { "description": "Key availability", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Keys" } } } } }
+      }
+    },
+    "/keys": {
+      "put": {
+        "summary": "Save or clear vendor keys",
+        "security": [{ "adminPassphrase": [] }],
+        "requestBody": { "content": { "application/json": { "schema": { "type": "object", "properties": { "openai": { "type": "string" }, "elevenlabs": { "type": "string" } } } } } },
+        "responses": { "200": { "description": "Key availability after the change", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Keys" } } } }, "401": { "description": "Wrong passphrase" } }
+      }
+    },
+    "/openai/{path}": {
+      "post": {
+        "summary": "Proxy to OpenAI (chat/completions, models)",
+        "parameters": [{ "name": "path", "in": "path", "required": true, "schema": { "type": "string", "enum": ["chat/completions", "models"] } }],
+        "responses": { "200": { "description": "OpenAI response, passed through" }, "429": { "description": "Rate or daily limit reached" } }
+      }
+    },
+    "/elevenlabs/{path}": {
+      "post": {
+        "summary": "Proxy to ElevenLabs (text-to-speech, voices)",
+        "parameters": [{ "name": "path", "in": "path", "required": true, "schema": { "type": "string" } }],
+        "responses": { "200": { "description": "ElevenLabs response, passed through" }, "429": { "description": "Rate or daily limit reached" } }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": { "adminPassphrase": { "type": "http", "scheme": "bearer" } },
+    "schemas": {
+      "Keys": { "type": "object", "properties": { "openai": { "type": "boolean" }, "elevenlabs": { "type": "boolean" } } },
+      "Health": {
+        "type": "object",
+        "properties": {
+          "status": { "type": "string", "example": "ok" },
+          "service": { "type": "string" },
+          "version": { "type": "string", "example": "0.1.212" },
+          "time": { "type": "string", "format": "date-time" },
+          "checkedInMs": { "type": "integer" },
+          "dependencies": { "type": "object", "additionalProperties": { "type": "boolean" } }
+        }
+      }
+    }
+  }
+}

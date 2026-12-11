@@ -34,6 +34,13 @@ describe("worker", () => {
     expect((await call(env, "openai/models")).status).toBe(200);
   });
 
+  it("answers /health without a sign-in, with the built version and which keys are configured", async () => {
+    const { env } = mk({ OPENAI_API_KEY: "secret", ASSETS: { fetch: async () => new Response(JSON.stringify({ version: "0.1.42" })) } });
+    const res = await call(env, "health", {}, null, false);
+    expect(res.status).toBe(200);
+    expect(await res.json()).toMatchObject({ status: "ok", service: "chess-experience", version: "0.1.42", dependencies: { openai: true, elevenlabs: false, bridge: false } });
+  });
+
   it("serves assets outside /chess/api/", async () => {
     const { env } = mk();
     expect((await worker.fetch(new Request("https://alderoberge.com/chess/"), env)).status).toBe(401);
